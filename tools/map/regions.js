@@ -162,9 +162,9 @@ const SEA_ZONES = [
   { id:null,             name:'(fuera de juego)',        seeds:[[50,42],[51,40],[49,45]] }
 ];
 
-// Datos de estado v3 (aprox., [DISEÑO] salvo la escala de VP):
+// Datos de estado v3, todos [DISEÑO] y aprox. (la escala de VP sigue la indicación [DISEÑO] del pack v3):
 // [vp, población en miles, fábricas civiles, militares, astilleros, infraestructura, aluminio, cromo, tungsteno]
-// VP con la escala del juego: capitales 20-50, ciudades importantes 5-19, resto 1-4.
+// VP: capitales 20-50, ciudades importantes 5-19, resto 1-4 ([DISEÑO] del pack v3).
 // Los edificios suman, por país: DEU 32/28/6, GBR 30/12/18, FRA 26/14/10, ITA 16/10/8, SOV 40/30/6 (+ ocupados).
 const STATE_DATA = {
   GB_SCOTLAND:[5,5000,4,1,4,3,0,0,0], GB_NORTH:[10,14000,8,4,4,4,0,0,0], GB_WEST:[5,9000,5,3,3,4,0,0,0],

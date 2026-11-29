@@ -334,7 +334,7 @@ const CONFIG = {
   schemaVersion: 7,
   defaultSeed: 19390901,
   startDateUTC: Date.UTC(1939, 8, 1),          // 1 de septiembre de 1939
-  politicalPowerPerDay: 2,
+  politicalPowerPerDay: 2,                     // [DISEÑO]
   regionYieldPerDay: 1,                        // multiplicador de recursos de regiones propias
   speedMs: { 1: 1000, 2: 450, 3: 150 },        // ms por día en avance automático
   autosaveEveryDays: 7,
@@ -386,7 +386,7 @@ const COUNTRIES = {
   ALB: { id:'ALB', name:'Albania',           short:'AB',  color:'#8a5a46', faction:'Neutral' }   // solo como core
 };
 
-// Países jugables: valores iniciales de diseño (aprox., no datos históricos exactos).
+// [DISEÑO] Países jugables: valores iniciales propios (aprox., no datos del juego ni históricos exactos).
 // civFactories/milFactories/dockyards ya no se usan: desde la v7 salen de los edificios de cada estado.
 // testOccupations: regiones precargadas como ocupadas por el jugador para probar la Fase 2.
 const PLAYABLE = {
@@ -411,7 +411,7 @@ const PLAYABLE_ORDER = ['DEU', 'GBR', 'FRA', 'ITA', 'SOV'];
 // Guerras al 1-sep-1939 (simplificado: Reino Unido y Francia declaran el 3-sep; se adelanta al inicio).
 const INITIAL_WARS = [['DEU','POL'], ['GBR','DEU'], ['FRA','DEU'], ['SLO','POL']];
 
-// [REAL] Barra superior del juego: estos 9 recursos, en este orden (los 4 primeros siempre visibles).
+// [REAL] (pack v3, 1B) Recursos de la barra superior del juego, en este orden. Que los 4 primeros estén siempre visibles es una indicación de la tarea, no un dato [REAL].
 const NATIONAL_RESOURCES = [
   { key:'politicalPower', label:'Poder político',     short:'Poder',    icon:'pp' },
   { key:'stability',      label:'Estabilidad',        short:'Estab.',   icon:'stab', pct:true },
@@ -427,8 +427,8 @@ const NATIONAL_RESOURCES = [
 /* ---------- 1C: economía base ---------- */
 const ECONOMY = {
   productionPerBuilding: 5,   // [DISEÑO] puntos de producción por día de cada fábrica militar o astillero asignado
-  maxAssignedPerLine: 15,     // [REAL] máximo de fábricas por línea
-  conscription: 0.025,        // [REAL] ley de reclutamiento limitado: 2.5% de la población es reclutable
+  maxAssignedPerLine: 15,     // [DISEÑO] máximo de fábricas por línea (de memoria del juego, sin fuente verificada)
+  conscription: 0.025,        // [DISEÑO] 2.5% de la población es reclutable (de memoria: reclutamiento limitado; sin fuente verificada)
   manpowerDaysToFill: 365,    // [DISEÑO] la población reclutable entra en la reserva a lo largo de un año
   fuelPerOil: 1,              // [DISEÑO] combustible por unidad de petróleo producida al día
   missingResourceFactor: 0.5, // [DISEÑO] una línea sin alguno de sus recursos produce al 50%
