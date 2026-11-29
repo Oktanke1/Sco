@@ -255,6 +255,14 @@
   .res-table .neg { color: var(--bad); } .res-table .pos { color: var(--good); }
   #btn-menu { flex: 0 0 44px; }
   nav.bottom button { font-size: 14px; }
+  .law-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .law { text-align: left; padding: 8px; display: flex; flex-direction: column; gap: 2px; font-size: 14px; border-width: 2px; }
+  .law span { color: var(--muted); font-weight: 400; font-size: 14px; }
+  .law.on { border-color: var(--gold); background: rgba(201,162,74,.15); }
+  .thr { display: flex; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); opacity: .6; }
+  .thr.on { opacity: 1; }
+  .thr > span { flex: 0 0 44px; font-weight: 700; color: var(--gold); }
+  .thr small { display: block; color: var(--muted); font-size: 14px; }
   .mark-net { fill: none; stroke: #8fc3ff; stroke-width: 2; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
   .mark-disputed { fill: none; stroke: #e07b39; stroke-width: 2.5; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; }
 </style>
@@ -331,7 +339,7 @@
 const CONFIG = {
   saveKey: 'frente1939_save',
   legacySaveKeys: ['mareas_de_ceniza_save'],  // guardado de la v1 (mapa ficticio)
-  schemaVersion: 7,
+  schemaVersion: 8,
   defaultSeed: 19390901,
   startDateUTC: Date.UTC(1939, 8, 1),          // 1 de septiembre de 1939
   politicalPowerPerDay: 2,                     // [DISEÑO]
@@ -339,10 +347,6 @@ const CONFIG = {
   speedMs: { 1: 1000, 2: 450, 3: 150 },        // ms por día en avance automático
   autosaveEveryDays: 7,
   alertResistance: 50,                         // umbral de "resistencia alta" en el resumen
-  // Estabilidad del ocupante -> modificador del objetivo de resistencia (se usa en la Fase 2).
-  // mod = (stabilityNeutral - estabilidad) * stabilityFactor  => estabilidad alta baja la resistencia.
-  stabilityNeutral: 50,
-  stabilityFactor: 0.2,
   labelZoom: 1.3,                              // px por unidad de mapa a partir de la cual se ven regiones
   maxZoomFactor: 9
 };
@@ -389,20 +393,22 @@ const COUNTRIES = {
 // [DISEÑO] Países jugables: valores iniciales propios (aprox., no datos del juego ni históricos exactos).
 // civFactories/milFactories/dockyards ya no se usan: desde la v7 salen de los edificios de cada estado.
 // testOccupations: regiones precargadas como ocupadas por el jugador para probar la Fase 2.
+// Bohemia-Moravia, Albania y Dodecaneso ya eran ocupaciones en 1939: empiezan con 70% de cumplimiento [REAL].
+// ideology: histórica, decide qué leyes de ocupación puede usar el país.
 const PLAYABLE = {
-  DEU: { politicalPower:50, stability:65, warSupport:45, manpower:500, civFactories:32, milFactories:28, dockyards:6,  steel:120, oil:60,
+  DEU: { ideology:'fascism', politicalPower:50, stability:65, warSupport:45, manpower:500, civFactories:32, milFactories:28, dockyards:6,  steel:120, oil:60,
          extraWars: [],
-         testOccupations: [ { region:'CZ_BOHMEN', compliance:35, resistance:25 }, { region:'POL_POMORZE', compliance:5, resistance:45 }, { region:'POL_POZNAN', compliance:12, resistance:35 } ] },
-  GBR: { politicalPower:50, stability:70, warSupport:30, manpower:450, civFactories:30, milFactories:12, dockyards:18, steel:90,  oil:80,
+         testOccupations: [ { region:'CZ_BOHMEN', compliance:70, resistance:8 }, { region:'POL_POMORZE', compliance:5, resistance:45 }, { region:'POL_POZNAN', compliance:12, resistance:35 } ] },
+  GBR: { ideology:'democracy', politicalPower:50, stability:70, warSupport:30, manpower:450, civFactories:30, milFactories:12, dockyards:18, steel:90,  oil:80,
          extraWars: [],
          testOccupations: [ { region:'DE_NORDWEST', compliance:8, resistance:50 }, { region:'DE_POMMERN', compliance:3, resistance:62 }, { region:'DE_OSTPR', compliance:15, resistance:40 } ] },
-  FRA: { politicalPower:50, stability:55, warSupport:25, manpower:450, civFactories:26, milFactories:14, dockyards:10, steel:90,  oil:40,
+  FRA: { ideology:'democracy', politicalPower:50, stability:55, warSupport:25, manpower:450, civFactories:26, milFactories:14, dockyards:10, steel:90,  oil:40,
          extraWars: [],
          testOccupations: [ { region:'DE_SUDWEST', compliance:20, resistance:30 }, { region:'DE_RUHR', compliance:5, resistance:55 }, { region:'DE_BAYERN', compliance:10, resistance:45 } ] },
-  ITA: { politicalPower:50, stability:60, warSupport:35, manpower:400, civFactories:16, milFactories:10, dockyards:8,  steel:60,  oil:20,
+  ITA: { ideology:'fascism', politicalPower:50, stability:60, warSupport:35, manpower:400, civFactories:16, milFactories:10, dockyards:8,  steel:60,  oil:20,
          extraWars: [],
-         testOccupations: [ { region:'AL_NORTH', compliance:30, resistance:20 }, { region:'AL_SOUTH', compliance:18, resistance:35 }, { region:'GR_DODEC', compliance:45, resistance:15 } ] },
-  SOV: { politicalPower:50, stability:50, warSupport:40, manpower:900, civFactories:40, milFactories:30, dockyards:6,  steel:150, oil:120,
+         testOccupations: [ { region:'AL_NORTH', compliance:70, resistance:5 }, { region:'AL_SOUTH', compliance:70, resistance:12 }, { region:'GR_DODEC', compliance:70, resistance:2 } ] },
+  SOV: { ideology:'communism', politicalPower:50, stability:50, warSupport:40, manpower:900, civFactories:40, milFactories:30, dockyards:6,  steel:150, oil:120,
          extraWars: [['SOV','POL']],  // aprox.: la invasión del 17 de sep se adelanta al inicio
          testOccupations: [ { region:'POL_LWOW', compliance:10, resistance:50 }, { region:'POL_POLESIE', compliance:22, resistance:30 }, { region:'POL_WILNO', compliance:6, resistance:58 } ] }
 };
@@ -464,46 +470,87 @@ const MAP_MODES = [
   { id:'supply',     label:'Suministro' }
 ];
 
-/* ---------- Fase 2: ocupación, cumplimiento y resistencia ----------
-   Tablas portadas sin cambios desde la versión de mapa ficticio (leyes, plantillas, umbrales).
-   Solo se reescalan los costos de mano de obra a la economía de 1939 (x5). */
-const OCCUPATION = {
-  occupyCost: 100,             // mano de obra para ocupar (antes 20)
-  minOccupyCost: 40,           // costo mínimo con descuentos de inteligencia (antes 8)
-  undergroundDiscount: 5,      // -5 de costo por cada 5 de resistencia local (red clandestina)
-  sabotageDiscount: 25,        // -25 de costo si la región está sabotada (antes 5)
-  startResistance: 30,         // resistencia al ocupar
-  disputedStartResistance: 50, // resistencia al reconquistar una región en disputa
-  baseResistance: 30,
-  foreignCoreBonus: 15,        // "core del enemigo" = coreOf != país del jugador
-  vpFactor: 2,
-  garrisonCompleteMod: -10,
-  garrisonIncompleteMod: 15,
-  incompleteLawFactor: 0.5,    // con guarnición incompleta la ley actúa al 50%
-  complianceFactor: 0.2,
-  garrisonBase: 2,             // supresión requerida = 2 + VP + extra de la ley
-  complianceBonusAt: 50, complianceBonusMult: 1.25,  // +25% recursos con cumplimiento >= 50
-  factoryAt: 80, factorySteel: 1                    // +1 "fábrica" (+1 acero/día) con cumplimiento >= 80
+/* ---------- Fase 2 v3: ocupación, resistencia y cumplimiento (La Résistance) ---------- */
+const TIME_SCALE = 1;   // [DISEÑO] multiplica SOLO las tasas diarias de resistencia y cumplimiento (1 = ritmo real)
+const OCCUPATION = {    // costos de ocupar (Fase 3 v2, [DISEÑO]); se revisarán en la Fase 3 v3
+  occupyCost: 100, minOccupyCost: 40, undergroundDiscount: 5, sabotageDiscount: 25
 };
+const RESISTANCE = {
+  base: 35,                                   // [REAL]
+  capitulated: 10,                            // [REAL] país objetivo capituló (capitulación aún no modelada: 0)
+  exileBase: 2, exilePerLegitimacy: 0.18, exileCap: 20,   // [REAL] gobierno en el exilio (aún no modelado: 0)
+  claim: -5,                                  // [REAL] el ocupante reclama el estado (reclamaciones aún no modeladas: 0)
+  atPeace: -10,                               // [REAL] ocupante en paz
+  compliancePerPoint: 0.5, complianceCap: 50, // [REAL]
+  stabilityPerPoint: 0.2, stabilityCap: 20,   // [REAL] por punto por debajo de 100
+  smallPop1k: -50, smallPop10k: -20,          // [REAL] < 1.000 habitantes / 1.000-10.000 habitantes
+  rootOutFirst: -10, rootOutExtraEfficiency: 0.5,   // [REAL] Eliminar resistencia
+  contagion: 0.5,                             // [REAL] +0.5 × diferencia con el vecino de objetivo más alto
+  floor: 10,                                  // [REAL] piso para todo salvo el cumplimiento
+  startOnOccupy: 1, min: 0.01,                // [REAL]
+  growth: 0.2, decay: 0.1,                    // [REAL] por día
+  activityPerPoint: 0.312,                    // [REAL] % de probabilidad diaria por punto de resistencia
+  activityEquipmentLoss: 0.02, activityManpowerLoss: 0.016,   // [REAL] por evento
+  independenceAt: 90,                         // [REAL]
+  rebelDivisionsMin: 2, rebelDivisionsMax: 6  // [REAL]; reparto según fábricas = [SUPUESTO]
+};
+// applied: si el efecto ya actúa en este prototipo (si no, se muestra solo como texto)
+const RESISTANCE_THRESHOLDS = [   // [REAL]
+  { at: 25, name: 'Resistencia organizada',    effect: '+50% a la probabilidad de penetrar guarniciones', applied: false },
+  { at: 50, name: 'Resistencia envalentonada', effect: '+100% al daño a guarniciones', applied: true },
+  { at: 75, name: 'Levantamiento',             effect: 'velocidad de divisiones -50%, suministros locales -50%, desgaste +30%, no se puede redesplegar', applied: false },
+  { at: 90, name: 'Rebelión',                  effect: 'fábricas locales -3% y eventos de rebelión: el estado se declara independiente', applied: true }
+];
+const COMPLIANCE = {
+  growth: 0.075,                 // [REAL] por día
+  claimGrowth: 0.05, peaceGrowth: 0.10,   // [REAL] +5% / +10% al crecimiento
+  decayPerPoint: 0.00083,        // [REAL] por día y punto de cumplimiento
+  startNonCoreAtGameStart: 70,   // [REAL]
+  transferFactor: 0.5            // [REAL] el nuevo dueño recibe 0.5 × el cumplimiento anterior
+};
+const COMPLIANCE_THRESHOLDS = [   // [REAL] [SUPUESTO: se evalúan por estado]
+  { at: 15, name: 'Informantes',                 effect: '+25% a la detección enemiga contrarrestada', applied: false },
+  { at: 25, name: 'Policía local',               effect: 'guarniciones requeridas -25%', applied: true, garrison: -0.25 },
+  { at: 40, name: 'Fuerza laboral reorganizada', effect: 'recursos y fábricas locales +10%', applied: true, output: 0.10 },
+  { at: 60, name: 'Programa de voluntarios',     effect: 'población reclutable +20%', applied: true, recruitable: 0.20 },
+  { at: 80, name: 'Nuevo régimen',               effect: 'se activa el evento de gobierno colaboracionista', applied: false }
+];
+// [REAL] puntos conocidos: 100% de cumplimiento = 100% fábricas, 105% recursos, 40.5% mano de obra; 70% = 80% fábricas.
+// [SUPUESTO] recta que pasa por esos puntos (fábricas: 33.3% al 0%); recursos y mano de obra escalan igual.
+const COMPLIANCE_YIELD = { factoriesAt70: 0.80, factoriesAt100: 1.00, resourcesAt100: 1.05, manpowerAt100: 0.405 };
+const GARRISON = {
+  suppressionPerResistance: 0.75, resistanceMin: 10, resistanceMax: 50,   // [REAL]
+  unitManpower: 1, unitEquipment: 1   // [DISEÑO] cada unidad de guarnición usa 1k de mano de obra y 1 lote de equipo
+};
+const TEMPLATES = {   // [DISEÑO] supresión por unidad y equipo que usa
+  inf: { name: 'Infantería', sup: 1,   equipment: 'infantry' },
+  cav: { name: 'Caballería', sup: 1.5, equipment: 'infantry' },
+  arm: { name: 'Autos blindados', sup: 2.5, equipment: 'armored_car' }
+};
+// [REAL] res = objetivo de resistencia; comp = ganancia de cumplimiento (se suma a +0.075; null = no cambia);
+// garr = guarniciones requeridas; dmg = daño a guarniciones; resources / factories = multiplicador [DISEÑO] sobre el rendimiento.
 const LAWS = {
-  civil:   { name: 'Gobierno civil',     goal: 'Cumplimiento', rec: 0.10, res: -5,  compliance: 0.8,  garr: 0,
-             desc: 'Recursos 10%. Resistencia -5. Cumplimiento +0.8/día.' },
-  militar: { name: 'Gobernador militar', goal: 'Supresión',    rec: 0.30, res: -15, compliance: 0.1,  garr: 2,
-             desc: 'Recursos 30%. Resistencia -15. Cumplimiento +0.1/día. Pide +2 de guarnición.' },
-  cuotas:  { name: 'Cuotas duras',       goal: 'Explotación',  rec: 1.00, res: 15,  compliance: -0.5, garr: 0,
-             desc: 'Recursos 100%. Resistencia +15. Cumplimiento -0.5/día.' }
+  no_garrison:        { name: 'Sin guarnición',      res: 40,  comp: null,   garr: -1.00, dmg: 0,     resources: 0,    factories: 0 },
+  civilian_oversight: { name: 'Supervisión civil',   res: 0,   comp: 0,      garr: -0.25, dmg: -0.25, resources: 0,    factories: 0 },
+  local_police:       { name: 'Policía local',       res: -15, comp: -0.025, garr: -0.35, dmg: -0.50, resources: 0,    factories: 0 },
+  secret_police:      { name: 'Policía secreta',     res: -30, comp: -0.04,  garr: -0.15, dmg: -0.15, resources: 0.05, factories: 0.05 },
+  military_governor:  { name: 'Gobernador militar',  res: -35, comp: -0.045, garr: 0,     dmg: 0,     resources: 0.10, factories: 0 },
+  forced_labor:       { name: 'Trabajo forzado',     res: -40, comp: -0.08,  garr: 0.15,  dmg: 0.30,  resources: 0.40, factories: 0.05 },
+  harsh_quotas:       { name: 'Cuotas duras',        res: -40, comp: -0.08,  garr: 0.15,  dmg: 0.50,  resources: 0.05, factories: 0.25 },
+  martial_law:        { name: 'Ley marcial',         res: -60, comp: -0.055, garr: 0,     dmg: 0,     resources: 0.10, factories: 0 },
+  brutal_oppression:  { name: 'Opresión brutal',     res: -75, comp: -0.11,  garr: 0.25,  dmg: 1.00,  resources: 0.10, factories: 0,
+                        ideology: 'fascism', complianceDecay: 1.00 },   // [SUPUESTO] el "decaimiento +100%" se aplica al cumplimiento
+  free_workers:       { name: 'Trabajadores libres', res: -15, comp: -0.025, garr: -0.15, dmg: 0.25,  resources: 0.30, factories: 0.20, ideology: 'communism' },
+  local_autonomy:     { name: 'Autonomía local',     res: 10,  comp: 0.02,   garr: -0.40, dmg: -0.25, resources: 0,    factories: 0,    ideology: 'democracy' }
 };
-const TEMPLATES = {
-  inf: { name: 'Infantería ligera', sup: 1 },
-  cav: { name: 'Caballería',        sup: 1.5 },
-  arm: { name: 'Autos blindados',   sup: 2.5 }
+const DEFAULT_LAW = 'civilian_oversight';   // [REAL]
+const IDEOLOGY_NAMES = { fascism: 'fascistas', communism: 'comunistas', democracy: 'democracias' };
+// [DISEÑO] Equipo inicial en reserva (lotes), para las guarniciones.
+const START_EQUIPMENT = {
+  DEU: { infantry: 80, support: 10, armored_car: 10 }, GBR: { infantry: 60, support: 10, armored_car: 10 },
+  FRA: { infantry: 60, support: 10, armored_car: 10 }, ITA: { infantry: 50, support: 5, armored_car: 5 },
+  SOV: { infantry: 100, support: 10, armored_car: 10 }
 };
-const GARRISON_POOL = { inf: 10, cav: 3, arm: 1 };   // unidades de guarnición disponibles al empezar
-const BAND_NAMES = ['Estable', 'Sabotajes ocasionales', 'Sabotajes frecuentes', 'Revuelta'];
-const BAND_PROD  = [1, 0.8, 0.5, 0];
-const BAND_SAB   = [0, 0.04, 0.12, 0];    // probabilidad diaria de sabotaje
-const BAND_LOSS  = [0, 5, 10, 0];         // acero perdido por sabotaje
-const BAND_COLOR = ['#6fae5a', '#d9a441', '#e07b39', '#c4533f'];
 
 /* ---------- Fase 3: agencia de inteligencia ---------- */
 const AGENCY = {
@@ -515,7 +562,6 @@ const AGENCY = {
   recruitCost: 50,                 // mano de obra (antes 10)
   espionageChance: 0.03,
   catchBase: 0.25, catchPerOp: 0.20, catchInterrogator: 0.25,
-  rootOutBonus: 8,                 // - objetivo de resistencia por operativo (máx. 2 por región)
   propagandaStep: 0.3,             // - estabilidad del país objetivo por día y operativo
   propagandaFloor: 20,
   stabilityRecovery: 0.1,
@@ -999,8 +1045,10 @@ function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
 function bandOf(x) { return x < 31 ? 0 : x < 61 ? 1 : x < 81 ? 2 : 3; }
 
 function newRegionState(r) {
-  return { ownerCountry: r.ownerCountry, coreOf: r.coreOf, compliance: 0, resistance: 0,
-           law: 'civil', garrison: { tpl: 'inf', units: 0 }, disputed: false,
+  const historicOccupation = r.ownerCountry !== r.coreOf;   // [REAL] estados no core ocupados al inicio: 70% de cumplimiento
+  return { ownerCountry: r.ownerCountry, coreOf: r.coreOf, compliance: historicOccupation ? COMPLIANCE.startNonCoreAtGameStart : 0,
+           resistance: historicOccupation ? RESISTANCE.startOnOccupy : 0,
+           law: DEFAULT_LAW, garrison: { tpl: 'inf', manpower: 0, equipment: 0 }, disputed: false, rebelDivisions: 0,
            network: 0, underground: 0, sabotagedUntil: 0, collab: false, rootOut: 0 };
 }
 
@@ -1028,20 +1076,23 @@ function createBaseState(playerCountry, seed) {
     },
     atWar: [...INITIAL_WARS, ...p.extraWars].map(w => [...w]),
     regions,
-    pool: { ...GARRISON_POOL },
     log: [],
     agency: { exists: false, level: 0, project: null },
     operatives: [], operations: [], nextId: 1,
     enemyStability: {},
     intel: { infiltrated: {}, reports: [] },
     templates: [], productionLines: [], ships: [],
-    equipment: { infantry: 0, support: 0, armored_car: 0 },
+    equipment: { ...START_EQUIPMENT[playerCountry] },
     unlockedHulls: [...HULL_ORDER],  // la investigación (fase futura) los irá desbloqueando con unlockHull()
     fleets: [], routes: [], battleLog: []
   };
 }
 
-function createInitialState(playerCountry, seed) { return syncBuildings(setupNaval(createBaseState(playerCountry, seed))); }
+function createInitialState(playerCountry, seed) {
+  const s = setupNaval(createBaseState(playerCountry, seed));
+  for (const id of occupiedRegionIds(s)) reinforceGarrison(s, id);
+  return syncBuildings(s);
+}
 
 // Vista completa de una región: datos estáticos de la tabla + dinámicos del estado.
 function getRegion(state, id) { return { ...REGION_BY_ID[id], ...state.regions[id], id }; }
@@ -1056,8 +1107,9 @@ function isHostile(state, c) {
   return isAtWar(state, state.playerCountry, c) || COUNTRIES[c].faction !== COUNTRIES[state.playerCountry].faction;
 }
 
+// [REAL] +0.2 por cada punto de estabilidad por debajo de 100, hasta +20
 function stabilityResistanceModifier(stability) {
-  return Math.round((CONFIG.stabilityNeutral - stability) * CONFIG.stabilityFactor * 10) / 10;
+  return Math.min(RESISTANCE.stabilityCap, Math.max(0, 100 - stability) * RESISTANCE.stabilityPerPoint);
 }
 
 // PRNG reproducible (mulberry32). nextRandom es puro; rnd muta una copia ya clonada.
@@ -1070,43 +1122,87 @@ function nextRandom(state) {
 function rnd(s) { const [v, n] = nextRandom(s); s.rngState = n.rngState; return v; }
 
 /* ---------- Ocupación ---------- */
-function garrisonSupply(r) { return TEMPLATES[r.garrison.tpl].sup * r.garrison.units; }
-function garrisonRequired(r) { return OCCUPATION.garrisonBase + vpTier(REGION_BY_ID[r.id].vp) + LAWS[r.law].garr; }
-function garrisonOk(r) { return garrisonSupply(r) >= garrisonRequired(r); }
+const round6 = (x) => Math.round(x * 1e6) / 1e6;
+function playerIdeology(s) { return PLAYABLE[s.playerCountry]?.ideology || null; }
+function lawAllowed(s, lawKey) { const l = LAWS[lawKey]; return !!l && (!l.ideology || l.ideology === playerIdeology(s)); }
+function atPeace(s) { return enemiesOf(s, s.playerCountry).length === 0; }
+function complianceThresholdOn(c, key) { return COMPLIANCE_THRESHOLDS.filter(t => t[key] && c >= t.at).reduce((a, t) => a + t[key], 0); }
 
-// Desglose del objetivo de resistencia (se muestra en la UI para verificar la fórmula).
-function resistanceBreakdown(state, id) {
-  const r = getRegion(state, id), O = OCCUPATION;
-  const complete = garrisonOk(r);
+/* Guarnición [REAL]: supresión requerida = 0.75 × resistencia (usada entre 10 y 50) × (1 + ley + cumplimiento ≥25) */
+function garrisonRequired(s, id) {
+  const r = s.regions[id], law = LAWS[r.law], G = GARRISON;
+  const base = G.suppressionPerResistance * clamp(r.resistance, G.resistanceMin, G.resistanceMax);
+  const mod = 1 + law.garr + complianceThresholdOn(r.compliance, 'garrison');
+  return Math.max(0, base * mod);
+}
+function garrisonUnits(g) { return Math.min(g.manpower / GARRISON.unitManpower, g.equipment / GARRISON.unitEquipment); }
+function garrisonSupply(s, id) { const g = s.regions[id].garrison; return TEMPLATES[g.tpl].sup * garrisonUnits(g); }
+// [SUPUESTO] eficiencia = min(1, supresión asignada / requerida)
+function garrisonEfficiency(s, id) { const req = garrisonRequired(s, id); return req <= 0 ? 1 : Math.min(1, garrisonSupply(s, id) / req); }
+function garrisonOk(s, id) { return garrisonEfficiency(s, id) >= 1 - 1e-9; }
+function garrisonTargetUnits(s, id) { const req = garrisonRequired(s, id); return req <= 0 ? 0 : Math.ceil(req / TEMPLATES[s.regions[id].garrison.tpl].sup - 1e-9); }
+
+// Desglose del objetivo de resistencia [REAL] con el orden [SUPUESTO]:
+// base + modificadores (salvo cumplimiento) → piso 10 → − cumplimiento (máx. 50) → piso 0.
+function resistanceBreakdown(state, id, noContagion) {
+  const r = getRegion(state, id), R = RESISTANCE, law = LAWS[r.law], eff = garrisonEfficiency(state, id);
+  const popPeople = r.population * 1000;
+  const agents = r.rootOut || 0;
   const terms = [
-    ['Base', O.baseResistance],
-    ['Core de otro país', r.coreOf !== state.playerCountry ? O.foreignCoreBonus : 0],
-    [`VP ${r.vp} (tramo del juego)`, vpResistanceBonus(r.vp)],
-    [`Ley: ${LAWS[r.law].name}${complete ? '' : ' (al 50%)'}`, LAWS[r.law].res * (complete ? 1 : O.incompleteLawFactor)],
-    [complete ? 'Guarnición completa' : 'Guarnición incompleta', complete ? O.garrisonCompleteMod : O.garrisonIncompleteMod],
-    [`Cumplimiento ${Math.round(r.compliance * 10) / 10} × ${O.complianceFactor}`, -r.compliance * O.complianceFactor],
+    ['Base', R.base],
+    ['País capituló (no modelado)', 0],
+    ['Gobierno en el exilio (no modelado)', 0],
+    ['Reclamación del ocupante (no modelada)', 0],
+    ['Ocupante en paz', atPeace(state) ? R.atPeace : 0],
+    [`VP ${r.vp}`, vpResistanceBonus(r.vp)],
     [`Estabilidad ${state.nation.stability}%`, stabilityResistanceModifier(state.nation.stability)],
-    [`Eliminar resistencia (${r.rootOut || 0} agentes)`, -AGENCY.rootOutBonus * (r.rootOut || 0)]
+    ['Población pequeña', popPeople < 1000 ? R.smallPop1k : popPeople < 10000 ? R.smallPop10k : 0],
+    [`Ley: ${law.name}${eff < 1 ? ` (× eficiencia ${Math.round(eff * 100)}%)` : ''}`, law.res * eff],
+    [`Eliminar resistencia (${agents} agente${agents === 1 ? '' : 's'})`, agents ? R.rootOutFirst * (1 + (agents - 1) * R.rootOutExtraEfficiency) : 0]
   ];
-  const total = terms.reduce((s, t) => s + t[1], 0);
-  return { terms, total, target: clamp(total, 0, 100) };
+  if (!noContagion) {
+    const own = resistanceBreakdown(state, id, true).target;
+    const nb = r.neighbors.filter(n => isOccupiedByPlayer(state, n)).map(n => resistanceBreakdown(state, n, true).target);
+    const hi = nb.length ? Math.max(...nb) : 0;
+    terms.push(['Contagio del vecino más alto', hi > own ? R.contagion * (hi - own) : 0]);
+  }
+  const pre = terms.reduce((t, x) => t + x[1], 0);
+  const floored = Math.max(R.floor, pre);
+  const compMod = Math.min(R.complianceCap, r.compliance * R.compliancePerPoint);
+  const target = Math.min(100, Math.max(0, floored - compMod));
+  return { terms, pre, floored, compMod, target, total: target };
 }
 function resistanceTarget(state, id) { return resistanceBreakdown(state, id).target; }
 
+// Rendimiento por cumplimiento [REAL en 70% y 100%, interpolación lineal = SUPUESTO]
+function factoryYield(c) { const Y = COMPLIANCE_YIELD; return Math.max(0, Y.factoriesAt70 + (c - 70) * (Y.factoriesAt100 - Y.factoriesAt70) / 30); }
+function resourceYield(c) { return factoryYield(c) * COMPLIANCE_YIELD.resourcesAt100; }
+function manpowerYield(c) { return factoryYield(c) * COMPLIANCE_YIELD.manpowerAt100; }
+// Multiplicadores de un estado ocupado por el jugador (ley escalada por la eficiencia de la guarnición)
+function occupiedOutput(s, id) {
+  const r = s.regions[id], law = LAWS[r.law], eff = garrisonEfficiency(s, id), out = 1 + complianceThresholdOn(r.compliance, 'output');
+  return {
+    factories: factoryYield(r.compliance) * (1 + law.factories * eff) * out * (r.resistance >= RESISTANCE.independenceAt ? 0.97 : 1),
+    resources: resourceYield(r.compliance) * (1 + law.resources * eff) * out,
+    manpower: manpowerYield(r.compliance) * (1 + complianceThresholdOn(r.compliance, 'recruitable'))
+  };
+}
+
 // [REAL] Tramos de VP para la resistencia: 0-4 = 0, 5-19 = +5, 20-49 = +10, 50+ = +20
 function vpResistanceBonus(vp) { return vp >= 50 ? 20 : vp >= 20 ? 10 : vp >= 5 ? 5 : 0; }
-// [DISEÑO provisional hasta la Fase 2 v3] nivel 1-5 a partir de los VP, para la guarnición requerida
-function vpTier(vp) { return vp >= 50 ? 5 : vp >= 20 ? 4 : vp >= 10 ? 3 : vp >= 5 ? 2 : 1; }
 function recruitablePop(r) { return r.population * ECONOMY.conscription; }   // miles
 
-// Edificios nacionales = suma de los estados propios (los ocupados cuentan completos hasta la Fase 2 v3)
+// Edificios nacionales = estados propios completos + estados ocupados según su rendimiento por cumplimiento
 function syncBuildings(s) {
-  const b = { civFactories: 0, milFactories: 0, dockyards: 0 };
+  const b = { civFactories: 0, milFactories: 0, dockyards: 0 }, occ = { civFactories: 0, milFactories: 0, dockyards: 0 };
   for (const [id, r] of Object.entries(s.regions)) {
     if (r.ownerCountry !== s.playerCountry) continue;
     const rb = REGION_BY_ID[id].buildings;
-    b.civFactories += rb.civFactories; b.milFactories += rb.milFactories; b.dockyards += rb.dockyards;
+    const f = isOccupiedByPlayer(s, id) ? occupiedOutput(s, id).factories : 1;
+    const tgt = f === 1 ? b : occ;
+    for (const k of Object.keys(b)) tgt[k] += rb[k] * f;
   }
+  for (const k of Object.keys(b)) b[k] += Math.floor(occ[k] + 1e-9);   // fábricas de estados ocupados según cumplimiento
   Object.assign(s.nation, b);
   // si se pierden edificios, se recortan las asignaciones de las líneas
   for (const kind of ['mil', 'dock']) {
@@ -1129,12 +1225,9 @@ function regionIncome(state, id) {
   const out = { steel: 0, oil: 0, aluminium: 0, tungsten: 0, chromium: 0, rubber: 0, manpower: 0 };
   const r = getRegion(state, id);
   if (r.ownerCountry !== state.playerCountry) return out;
-  let mult = 1;
-  const occ = isOccupiedByPlayer(state, id);
-  if (occ) mult = LAWS[r.law].rec * BAND_PROD[bandOf(r.resistance)] * (r.compliance >= OCCUPATION.complianceBonusAt ? OCCUPATION.complianceBonusMult : 1);
-  for (const k of Object.keys(RESOURCES)) out[k] = (r.resources[k] || 0) * CONFIG.regionYieldPerDay * mult;
-  out.manpower = recruitablePop(r) / ECONOMY.manpowerDaysToFill * mult;
-  if (occ && r.compliance >= OCCUPATION.factoryAt) out.steel += OCCUPATION.factorySteel;
+  const o = isOccupiedByPlayer(state, id) ? occupiedOutput(state, id) : { resources: 1, manpower: 1 };
+  for (const k of Object.keys(RESOURCES)) out[k] = (r.resources[k] || 0) * CONFIG.regionYieldPerDay * o.resources;
+  out.manpower = recruitablePop(r) / ECONOMY.manpowerDaysToFill * o.manpower;
   return out;
 }
 
@@ -1220,23 +1313,30 @@ function productionDay(s, ev) {
   s.productionLines = keep;
 }
 
-function availableUnits(state, tpl, exceptId) {
-  let used = 0;
-  for (const id of occupiedRegionIds(state)) {
-    const g = state.regions[id].garrison;
-    if (id !== exceptId && g.tpl === tpl) used += g.units;
-  }
-  return state.pool[tpl] - used;
-}
-function setGarrison(state, id, tpl, units) {
+// El jugador elige la plantilla; las unidades se asignan solas [REAL]
+function setGarrisonTemplate(state, id, tpl) {
   if (!isOccupiedByPlayer(state, id) || !TEMPLATES[tpl]) return state;
-  const n = clone(state);
-  n.regions[id].garrison = { tpl, units: clamp(units, 0, Math.max(0, availableUnits(n, tpl, id))) };
+  const n = clone(state), g = n.regions[id].garrison;
+  if (g.tpl === tpl) return state;
+  // devuelve a la reserva lo que tenía la plantilla anterior
+  n.nation.manpower += g.manpower; n.equipment[TEMPLATES[g.tpl].equipment] += g.equipment;
+  n.regions[id].garrison = { tpl, manpower: 0, equipment: 0 };
+  reinforceGarrison(n, id);
   return n;
 }
 function setLaw(state, id, law) {
-  if (!isOccupiedByPlayer(state, id) || !LAWS[law]) return state;
-  const n = clone(state); n.regions[id].law = law; return n;
+  if (!isOccupiedByPlayer(state, id) || !lawAllowed(state, law)) return state;
+  const n = clone(state); n.regions[id].law = law; reinforceGarrison(n, id); return n;
+}
+// Lleva la guarnición a las unidades necesarias tomando (o devolviendo) mano de obra y equipo de la reserva (muta s)
+function reinforceGarrison(s, id) {
+  const g = s.regions[id].garrison, eq = TEMPLATES[g.tpl].equipment, units = garrisonTargetUnits(s, id);
+  const needM = units * GARRISON.unitManpower, needE = units * GARRISON.unitEquipment;
+  if (g.manpower > needM) { s.nation.manpower += g.manpower - needM; g.manpower = needM; }
+  else { const t = Math.max(0, Math.min(needM - g.manpower, s.nation.manpower)); g.manpower += t; s.nation.manpower -= t; }
+  if (g.equipment > needE) { s.equipment[eq] += g.equipment - needE; g.equipment = needE; }
+  else { const t = Math.max(0, Math.min(needE - g.equipment, s.equipment[eq])); g.equipment += t; s.equipment[eq] -= t; }
+  g.manpower = round6(g.manpower); g.equipment = round6(g.equipment);
 }
 
 function adjacentToPlayer(state, id) { return REGION_BY_ID[id].neighbors.some(nb => state.regions[nb].ownerCountry === state.playerCountry); }
@@ -1260,10 +1360,12 @@ function occupy(state, id) {
   if (!canOccupy(state, id)) return state;
   const n = clone(state), r = n.regions[id];
   n.nation.manpower -= occupyCost(state, id);
-  let res = r.disputed ? OCCUPATION.disputedStartResistance : OCCUPATION.startResistance, comp = 0, extra = '';
-  if (r.collab) { res = Math.min(res, 25); comp = 25; extra = ' (gobierno títere: empieza con cumplimiento 25)'; }
-  Object.assign(r, { ownerCountry: n.playerCountry, resistance: res, compliance: comp, disputed: false, law: 'civil',
-    garrison: { tpl: 'inf', units: 0 }, network: 0, underground: 0, sabotagedUntil: 0, collab: false, rootOut: 0 });
+  // [REAL] resistencia 1% al ocupar; el nuevo dueño recibe 0.5 × el cumplimiento anterior
+  let comp = r.compliance * COMPLIANCE.transferFactor, extra = '';
+  if (r.collab) { comp = Math.max(comp, 25); extra = ' (gobierno títere: empieza con cumplimiento 25)'; }   // Fase 3 v2 [DISEÑO]
+  Object.assign(r, { ownerCountry: n.playerCountry, resistance: RESISTANCE.startOnOccupy, compliance: comp, disputed: false, law: DEFAULT_LAW,
+    garrison: { tpl: 'inf', manpower: 0, equipment: 0 }, rebelDivisions: 0, network: 0, underground: 0, sabotagedUntil: 0, collab: false, rootOut: 0 });
+  reinforceGarrison(n, id);
   // la invasión naval termina al ocupar la región
   for (const f of n.fleets) if (!f.ai && f.mission === 'invasion' && f.target === id) { f.mission = null; f.target = null; f.clearDays = 0; }
   syncBuildings(n);
@@ -1848,33 +1950,65 @@ function navalDay(s0, s, ev) {
   }
 }
 
+/* ---------- Ocupación diaria (Fase 2 v3) ---------- */
+function crossed(list, before, after) {
+  const up = list.filter(t => before < t.at && after >= t.at), down = list.filter(t => before >= t.at && after < t.at);
+  return { up, down };
+}
+function occupationDay(s0, s, ev) {
+  const R = RESISTANCE, C = COMPLIANCE, TS = TIME_SCALE;
+  const ids = occupiedRegionIds(s0);
+  const targets = Object.fromEntries(ids.map(id => [id, resistanceTarget(s0, id)]));   // todos con el estado de inicio del día
+  const effs = Object.fromEntries(ids.map(id => [id, garrisonEfficiency(s0, id)]));
+  for (const id of ids) {
+    const r = s.regions[id], name = REGION_BY_ID[id].name, law = LAWS[r.law], eff = effs[id];
+    const res0 = r.resistance, comp0 = r.compliance;
+    // resistencia: +0.2/día hacia el objetivo, −0.1/día si el objetivo es menor [REAL]
+    const t = targets[id];
+    if (r.resistance < t) r.resistance = Math.min(t, r.resistance + R.growth * TS);
+    else if (r.resistance > t) r.resistance = Math.max(t, r.resistance - R.decay * TS);
+    r.resistance = round6(clamp(r.resistance, R.min, 100));
+    // cumplimiento: (+0.075 + ley × eficiencia) × bonos − 0.00083 × cumplimiento [REAL]
+    if (law.comp !== null) {
+      const growth = (C.growth + law.comp * eff) * (1 + (atPeace(s0) ? C.peaceGrowth : 0));
+      const decay = C.decayPerPoint * r.compliance * (1 + (law.complianceDecay || 0));
+      r.compliance = round6(clamp(r.compliance + (growth - decay) * TS, 0, 100));
+    }
+    // umbrales
+    const cr = crossed(RESISTANCE_THRESHOLDS, res0, r.resistance), cc = crossed(COMPLIANCE_THRESHOLDS, comp0, r.compliance);
+    for (const x of cr.up) ev.push({ region: id, type: 'warn', important: x.at >= 75, text: `${name}: resistencia ${x.at}% · ${x.name} (${x.effect}).` });
+    for (const x of cr.down) ev.push({ region: id, type: 'good', text: `${name}: la resistencia baja de ${x.at}% (${x.name}).` });
+    for (const x of cc.up) ev.push({ region: id, type: 'good', text: `${name}: cumplimiento ${x.at}% · ${x.name} (${x.effect}).` });
+    for (const x of cc.down) ev.push({ region: id, type: 'warn', text: `${name}: el cumplimiento baja de ${x.at}% (${x.name}).` });
+    // independencia rebelde al 90% [REAL]
+    if (r.resistance >= R.independenceAt) {
+      const b = REGION_BY_ID[id].buildings;
+      const divs = clamp(R.rebelDivisionsMin + Math.floor((b.civFactories + b.milFactories + b.dockyards) / 2), R.rebelDivisionsMin, R.rebelDivisionsMax); // [SUPUESTO]
+      Object.assign(r, { ownerCountry: r.coreOf, disputed: true, rootOut: 0, rebelDivisions: divs, resistance: 0, compliance: 0, law: DEFAULT_LAW });
+      r.garrison = { tpl: r.garrison.tpl, manpower: 0, equipment: 0 };   // la guarnición se pierde
+      if (!isAtWar(s, s.playerCountry, r.coreOf)) s.atWar.push([s.playerCountry, r.coreOf]);
+      ev.push({ region: id, type: 'warn', important: true, text: `¡Rebelión en ${name}! Se declara independiente (${countryName(r.coreOf)}) con ${divs} divisiones. Hay que reconquistarla.` });
+      continue;
+    }
+    // actividad de resistencia: 0.312% × resistencia, una tirada al día [REAL][SUPUESTO]
+    const p = R.activityPerPoint * r.resistance / 100;
+    if (rnd(s) < p) {
+      const g = r.garrison;
+      const mult = Math.max(0, 1 + law.dmg) * (r.resistance >= 50 ? 2 : 1);   // daño a guarniciones: ley y umbral del 50% [SUPUESTO]
+      const le = g.equipment * Math.min(1, R.activityEquipmentLoss * mult), lm = g.manpower * Math.min(1, R.activityManpowerLoss * mult);
+      g.equipment = round6(g.equipment - le); g.manpower = round6(g.manpower - lm);
+      ev.push({ region: id, type: 'warn', quiet: true, text: `Actividad de la resistencia en ${name}: la guarnición pierde ${fmt1(le)} de equipo y ${fmt1(lm)}k de mano de obra.` });
+    }
+    reinforceGarrison(s, id);
+  }
+}
+
 /* ---------- Avance de un día ---------- */
 function advanceDay(s0) {
   const s = clone(s0), ev = [];
   syncBuildings(s);
   applyDailyIncome(s.nation, computeDailyIncome(s0));
-  for (const id of occupiedRegionIds(s0)) {
-    const r = s.regions[id], name = REGION_BY_ID[id].name;
-    const before = bandOf(r.resistance);
-    const target = resistanceTarget(s0, id);
-    r.resistance = clamp(r.resistance + clamp(target - r.resistance, -1, 1), 0, 100);
-    let dc = LAWS[r.law].compliance;
-    if (dc > 0 && !garrisonOk(getRegion(s0, id))) dc *= 0.5;
-    r.compliance = clamp(r.compliance + dc, 0, 100);
-    const after = bandOf(r.resistance);
-    if (after !== before) ev.push({ region: id, type: after > before ? 'warn' : 'good',
-      text: `${name}: la resistencia ${after > before ? 'sube' : 'baja'} a «${BAND_NAMES[after]}».` });
-    if (after === 3) {
-      // revuelta: la región vuelve a su país core y queda en disputa
-      Object.assign(r, { ownerCountry: r.coreOf, disputed: true, rootOut: 0 });
-      r.garrison.units = 0;
-      ev.push({ region: id, type: 'warn', important: true, text: `¡Revuelta en ${name}! Queda en disputa: hay que reconquistarla.` });
-    } else if (BAND_SAB[after] > 0 && rnd(s) < BAND_SAB[after]) {
-      const loss = Math.min(BAND_LOSS[after], Math.floor(s.nation.steel));
-      s.nation.steel -= loss;
-      ev.push({ region: id, type: 'warn', text: `Sabotaje en ${name}: se pierden ${loss} de acero.` });
-    }
-  }
+  occupationDay(s0, s, ev);
   intelDay(s, ev);
   productionDay(s, ev);
   shipyardDay(s, ev);
@@ -1903,7 +2037,7 @@ function computeAlerts(state) {
   return {
     highResistance: occ.filter(id => state.regions[id].resistance >= CONFIG.alertResistance)
                        .sort((a, b) => state.regions[b].resistance - state.regions[a].resistance),
-    noGarrison: occ.filter(id => !garrisonOk(getRegion(state, id))),
+    noGarrison: occ.filter(id => !garrisonOk(state, id)),
     disputed: Object.keys(state.regions).filter(id => state.regions[id].disputed),
     captured: state.operatives.filter(o => o.status === 'captured'),
     operations: state.operations
@@ -1924,7 +2058,7 @@ function migrate(saved) {
       for (const k of Object.keys(base)) if (r[k] === undefined || r[k] === null) r[k] = base[k];
     }
     Object.assign(s, {
-      pool: { ...GARRISON_POOL }, log: [], agency: { exists: false, level: 0, project: null },
+      pool: {}, log: [], agency: { exists: false, level: 0, project: null },
       operatives: [], operations: [], nextId: 1, enemyStability: {}, intel: { infiltrated: {}, reports: [] }, version: 3
     });
   }
@@ -1973,6 +2107,21 @@ function migrate(saved) {
     let freeD = s.nation.dockyards;
     for (const l of s.productionLines) { l.assigned = Math.min(freeD, ECONOMY.maxAssignedPerLine, 3); freeD -= l.assigned; }
     s.version = 7;
+  }
+  if (s.version === 7) {
+    // v8 (Fase 2 v3): leyes reales, guarnición con mano de obra y equipo, divisiones rebeldes
+    const lawMap = { civil: 'civilian_oversight', militar: 'military_governor', cuotas: 'harsh_quotas' };
+    const eqStart = START_EQUIPMENT[s.playerCountry] || START_EQUIPMENT.DEU;
+    for (const k of Object.keys(eqStart)) s.equipment[k] = (s.equipment[k] || 0) + eqStart[k];
+    for (const [id, r] of Object.entries(s.regions)) {
+      r.law = lawMap[r.law] || (LAWS[r.law] ? r.law : DEFAULT_LAW);
+      r.garrison = { tpl: TEMPLATES[r.garrison?.tpl] ? r.garrison.tpl : 'inf', manpower: 0, equipment: 0 };
+      r.rebelDivisions = r.rebelDivisions || 0;
+      if (s.regions[id].ownerCountry === s.playerCountry && r.coreOf !== s.playerCountry) r.resistance = Math.max(RESISTANCE.min, r.resistance);
+    }
+    delete s.pool;
+    s.version = 8;
+    for (const id of occupiedRegionIds(s)) reinforceGarrison(s, id);
   }
   return s.version === CONFIG.schemaVersion ? { state: s, migratedFrom: v < CONFIG.schemaVersion ? v : null } : { state: null };
 }
@@ -2028,6 +2177,7 @@ const NAV_ICONS = {
 
 function fmt(n) { return Math.round(n).toLocaleString('es'); }
 function fmt1(n) { return (Math.round(n * 10) / 10).toLocaleString('es'); }
+function signedN(n, d) { const v = Math.round(n * 10 ** d) / 10 ** d; return (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(v).toLocaleString('es', { maximumFractionDigits: d }); }
 function signed(n) { const v = Math.round(n * 10) / 10; return (v > 0 ? '+' : '') + v.toLocaleString('es'); }
 function countryDot(c) { return `<span class="dot" style="background:${COUNTRIES[c]?.color || '#777'}"></span>`; }
 function countryName(c) { return COUNTRIES[c]?.name || c; }
@@ -2345,9 +2495,16 @@ function setupGestures() {
 }
 
 /* ---------- Componentes ---------- */
+// marks: lista de porcentajes donde dibujar una marca de umbral
 function bar(label, value, color, marks) {
+  const m = Array.isArray(marks) ? marks : [];
   return `<div class="bar-row"><div class="bar-head"><span>${label}</span><strong>${fmt1(value)}</strong></div>
-    <div class="bar"><span style="width:${clamp(value, 0, 100)}%;background:${color}"></span>${marks ? '<u style="left:31%"></u><u style="left:61%"></u><u style="left:81%"></u>' : ''}</div></div>`;
+    <div class="bar"><span style="width:${clamp(value, 0, 100)}%;background:${color}"></span>${m.map(x => `<u style="left:${x}%"></u>`).join('')}</div></div>`;
+}
+function resColor(v) { return v >= 75 ? 'var(--bad)' : v >= 50 ? '#e07b39' : v >= 25 ? 'var(--warn)' : 'var(--good)'; }
+const RES_MARKS = RESISTANCE_THRESHOLDS.map(t => t.at), COMP_MARKS = COMPLIANCE_THRESHOLDS.map(t => t.at);
+function thresholdList(list, value) {
+  return list.map(t => `<div class="thr ${value >= t.at ? 'on' : ''}"><span>${t.at}%</span><div><b>${t.name}</b><small>${t.effect}${t.applied ? '' : ' · solo texto por ahora'}</small></div></div>`).join('');
 }
 function prog(label, pct, right) {
   return `<div class="bar-row"><div class="bar-head"><span>${label}</span><strong>${right}</strong></div>
@@ -2357,28 +2514,46 @@ function prog(label, pct, right) {
 /* ---------- Ficha de región ---------- */
 function occupationBlock(id) {
   const r = getRegion(state, id), law = LAWS[r.law];
-  const req = garrisonRequired(r), sup = garrisonSupply(r), ok = sup >= req;
-  const b = bandOf(r.resistance), inc = regionIncome(state, id), bd = resistanceBreakdown(state, id);
-  const avail = availableUnits(state, r.garrison.tpl, id);
+  const req = garrisonRequired(state, id), sup = garrisonSupply(state, id), eff = garrisonEfficiency(state, id);
+  const inc = regionIncome(state, id), bd = resistanceBreakdown(state, id), out = occupiedOutput(state, id);
+  const g = r.garrison, tpl = TEMPLATES[g.tpl], units = garrisonTargetUnits(state, id);
+  const base = GARRISON.suppressionPerResistance * clamp(r.resistance, GARRISON.resistanceMin, GARRISON.resistanceMax);
+  const compG = complianceThresholdOn(r.compliance, 'garrison');
   return `
     <div class="section">Ocupación</div>
-    ${bar(`Resistencia (objetivo ${fmt1(bd.target)})`, r.resistance, BAND_COLOR[b], true)}
-    ${bar('Cumplimiento', r.compliance, 'var(--good)')}
-    <div class="card"><div class="row"><b style="color:${BAND_COLOR[b]}">${BAND_NAMES[b]}</b><span class="mut">Producción ${Math.round(BAND_PROD[b] * 100)}%</span></div>
-      <div class="mut">Rinde por día: acero ${fmt1(inc.steel)}, petróleo ${fmt1(inc.oil)}, mano de obra ${fmt1(inc.manpower)}${r.compliance >= OCCUPATION.factoryAt ? ' (incluye +1 fábrica)' : ''}</div>
-      ${r.rootOut ? `<div class="mut">Operativos eliminando resistencia: ${r.rootOut} (−${AGENCY.rootOutBonus * r.rootOut} al objetivo)</div>` : ''}
-    </div>
-    <details class="card"><summary>Cómo se calcula el objetivo (${fmt1(bd.total)})</summary>
-      ${bd.terms.filter(t => t[1] !== 0).map(t => `<div class="kv"><span>${t[0]}</span><span>${signed(t[1])}</span></div>`).join('')}
-      <div class="kv"><span><b>Total</b>${bd.total !== bd.target ? ' (limitado a 0–100)' : ''}</span><span><b>${fmt1(bd.target)}</b></span></div>
+    ${bar(`Resistencia (objetivo ${fmt1(bd.target)})`, r.resistance, resColor(r.resistance), RES_MARKS)}
+    ${bar('Cumplimiento', r.compliance, 'var(--good)', COMP_MARKS)}
+    <div class="mut">Actividad de la resistencia: ${fmt1(RESISTANCE.activityPerPoint * r.resistance)}% de probabilidad diaria</div>
+    <details class="card"><summary>Cómo se calcula el objetivo (${fmt1(bd.target)})</summary>
+      ${bd.terms.map(t => `<div class="kv"><span>${t[0]}</span><span>${signedN(t[1], 2)}</span></div>`).join('')}
+      <div class="kv"><span>Suma (sin cumplimiento)</span><span>${fmt1(bd.pre)}</span></div>
+      <div class="kv"><span>Piso de ${RESISTANCE.floor}</span><span>${fmt1(bd.floored)}</span></div>
+      <div class="kv"><span>Cumplimiento ${fmt1(r.compliance)} × 0.5 (máx. 50)</span><span>${signed(-bd.compMod)}</span></div>
+      <div class="kv"><span><b>Objetivo</b> (piso 0)</span><span><b>${fmt1(bd.target)}</b></span></div>
     </details>
+    <details class="card"><summary>Umbrales</summary>
+      <div class="mut">Resistencia</div>${thresholdList(RESISTANCE_THRESHOLDS, r.resistance)}
+      <div class="mut" style="margin-top:8px">Cumplimiento</div>${thresholdList(COMPLIANCE_THRESHOLDS, r.compliance)}
+    </details>
+    <div class="card"><div class="mut">Rendimiento (cumplimiento ${fmt1(r.compliance)}%, ley y umbrales): fábricas ${Math.round(out.factories * 100)}% · recursos ${Math.round(out.resources * 100)}% · mano de obra ${Math.round(out.manpower * 100)}%</div>
+      <div class="mut">Rinde por día: acero ${fmt1(inc.steel)} · petróleo ${fmt1(inc.oil)} · mano de obra ${fmt1(inc.manpower)}k</div>
+      <div class="note">Simplificación [SUPUESTO]: recta que pasa por 70% → 80% de fábricas y 100% → 100% fábricas, 105% recursos, 40.5% mano de obra.</div></div>
     <div class="section">Ley de ocupación</div>
-    <div class="btns">${Object.keys(LAWS).map(k => `<button class="${r.law === k ? 'on' : ''}" data-act="law" data-v="${k}"><b>${LAWS[k].name}</b><span>${LAWS[k].goal}</span></button>`).join('')}</div>
-    <div class="note">${law.desc}</div>
-    <div class="section">Guarnición ${ok ? '<span class="tag ok">completa</span>' : '<span class="tag bad">incompleta</span>'}</div>
-    <div class="btns">${Object.keys(TEMPLATES).map(k => `<button class="${r.garrison.tpl === k ? 'on' : ''}" data-act="tpl" data-v="${k}"><b>${TEMPLATES[k].name}</b><span>sup. ${TEMPLATES[k].sup} · libres ${availableUnits(state, k, id)}</span></button>`).join('')}</div>
-    <div class="step"><button data-act="units" data-d="-1"${r.garrison.units <= 0 ? ' disabled' : ''}>−</button><b>${r.garrison.units} unidades</b><button data-act="units" data-d="1"${r.garrison.units >= avail ? ' disabled' : ''}>+</button></div>
-    <div class="note">Supresión ${fmt1(sup)} de ${fmt1(req)} requeridos (2 + VP ${r.vp}${law.garr ? ` + ${law.garr} de la ley` : ''}). Con guarnición incompleta la ley actúa al 50%.</div>`;
+    <div class="law-grid">${Object.entries(LAWS).map(([k, l]) => { const ok = lawAllowed(state, k);
+      return `<button class="law ${r.law === k ? 'on' : ''}" data-act="law" data-v="${k}"${ok ? '' : ' disabled'}><b>${l.name}</b>
+        <span>Resist. ${signedN(l.res, 0)} · Cumpl. ${l.comp === null ? 'no cambia' : signedN(l.comp, 3) + '/día'}</span>
+        <span>Guarn. ${signedN(l.garr * 100, 0)}% · Daño ${signedN(l.dmg * 100, 0)}%</span>
+        <span>Rec. ${signedN(l.resources * 100, 0)}% · Fáb. ${signedN(l.factories * 100, 0)}%</span>
+        ${l.ideology && !ok ? `<span>Solo ${IDEOLOGY_NAMES[l.ideology]}</span>` : ''}</button>`; }).join('')}</div>
+    <div class="section">Guarnición ${eff >= 1 - 1e-9 ? '<span class="tag ok">eficiencia 100%</span>' : `<span class="tag bad">eficiencia ${Math.round(eff * 100)}%</span>`}</div>
+    <div class="btns">${Object.entries(TEMPLATES).map(([k, t]) => `<button class="${g.tpl === k ? 'on' : ''}" data-act="tpl" data-v="${k}"><b>${t.name}</b><span>supresión ${t.sup} · ${EQUIPMENT[t.equipment].name.toLowerCase()} (${fmt1(state.equipment[t.equipment])})</span></button>`).join('')}</div>
+    <div class="card">
+      <div class="kv"><span>Supresión requerida</span><span>0.75 × ${fmt1(clamp(r.resistance, GARRISON.resistanceMin, GARRISON.resistanceMax))} × (1 ${signedN((law.garr + compG) * 100, 0).replace(/^([+−±])/, '$1 ')}%) = <b>${fmt1(req)}</b></span></div>
+      <div class="kv"><span>Unidades asignadas (automático)</span><span>${fmt1(garrisonUnits(g))} de ${units}</span></div>
+      <div class="kv"><span>Mano de obra / equipo en la guarnición</span><span>${fmt1(g.manpower)}k / ${fmt1(g.equipment)} lotes</span></div>
+      <div class="kv"><span>Supresión asignada</span><span>${fmt1(sup)} (eficiencia ${Math.round(eff * 100)}%)</span></div>
+      <div class="note">La eficiencia escala los efectos de la ley [SUPUESTO: min(1, asignada / requerida)]. Base sin ley ni cumplimiento: ${fmt1(base)}.</div>
+    </div>`;
 }
 
 function foreignBlock(id) {
@@ -2390,7 +2565,7 @@ function foreignBlock(id) {
   }
   const cost = occupyCost(state, id), why = occupyBlocker(state, id);
   h += `<div class="section">${r.disputed ? 'Reconquista' : 'Ocupación'}</div>
-    <div class="note">Ocupar cuesta ${cost} de mano de obra${cost < OCCUPATION.occupyCost ? ' (rebajado por tu inteligencia)' : ''}.${r.disputed ? ` Reconquistarla empieza con resistencia ${OCCUPATION.disputedStartResistance}.` : ''}${why ? ' ' + why : ''}</div>
+    <div class="note">Ocupar cuesta ${cost} de mano de obra${cost < OCCUPATION.occupyCost ? ' (rebajado por tu inteligencia)' : ''}.${r.disputed ? ` Estado rebelde con ${r.rebelDivisions} divisiones.` : ''} Al ocuparlo: resistencia ${RESISTANCE.startOnOccupy}% y ${Math.round(COMPLIANCE.transferFactor * 100)}% del cumplimiento actual (${fmt1(r.compliance)}).${why ? ' ' + why : ''}</div>
     <button class="big" data-act="occupy"${why ? ' disabled' : ''}>${r.disputed ? 'Reconquistar' : 'Ocupar'} (${cost} mano de obra)</button>`;
   return h;
 }
@@ -2527,7 +2702,7 @@ function assignHtml() {
     const pr = menuReason('propaganda', o.id);
     h += `<button class="opt" data-act="pick" data-k="propaganda"${pr ? ' disabled' : ''}><b>Propaganda</b><small>${pr || `Baja ${AGENCY.propagandaStep} por día la estabilidad del país que elijas.`}</small></button>`;
     const rr = menuReason('rootout', o.id);
-    h += `<button class="opt" data-act="pick" data-k="rootout"${rr ? ' disabled' : ''}><b>Eliminar resistencia</b><small>${rr || `Baja ${AGENCY.rootOutBonus} el objetivo de resistencia de una región ocupada (máx. 2 operativos por región).`}</small></button>`;
+    h += `<button class="opt" data-act="pick" data-k="rootout"${rr ? ' disabled' : ''}><b>Eliminar resistencia</b><small>${rr || `−10 al objetivo de resistencia de un estado ocupado; el 2.º agente aporta la mitad (−5). Máx. 2 por estado.`}</small></button>`;
     h += '<div class="section">Operaciones</div>';
     for (const k of Object.keys(OPS)) {
       const def = OPS[k], why = menuReason(k, o.id), team = pickTeam(state, k, o.id);
@@ -2946,19 +3121,19 @@ function empireHtml() {
     <div class="sub">Bando: ${FACTIONS[c.faction].name}</div>
     ${bar('Estabilidad', n.stability, 'var(--good)')}
     ${bar('Apoyo a la guerra', n.warSupport, 'var(--bad)')}
-    <div class="note">Estabilidad ${n.stability}% → ${signed(stabMod)} al objetivo de resistencia de tus regiones ocupadas.</div>
+    <div class="note">Estabilidad ${n.stability}% → ${signed(stabMod)} al objetivo de resistencia de tus estados ocupados (+0.2 por punto bajo 100, máx. +20).</div>
     <div class="section">Economía</div>
     <div class="kv"><span>Poder político</span><span>${fmt(n.politicalPower)}</span></div>
     <div class="kv"><span>Fábricas civiles (libres)</span><span>${freeCivil(state)} / ${n.civFactories}</span></div>
     <div class="kv"><span>Fábricas militares</span><span>${n.milFactories}</span></div>
     <div class="kv"><span>Astilleros</span><span>${n.dockyards}</span></div>
     <div class="kv"><span>Acero / Combustible / Mano de obra</span><span>${fmt(n.steel)} / ${fmt(n.fuel)} / ${fmt(n.manpower)}k</span></div>
-    <div class="kv"><span>Guarniciones libres</span><span>${Object.keys(TEMPLATES).map(k => `${TEMPLATES[k].name.split(' ')[0]} ${availableUnits(state, k, null)}`).join(' · ')}</span></div>
+    <div class="kv"><span>Equipo en reserva (lotes)</span><span>${Object.entries(EQUIPMENT).map(([k, e]) => `${e.name.replace('Equipo de ', '')} ${fmt1(state.equipment[k])}`).join(' · ')}</span></div>
     <div class="section">En guerra con</div>
     <div class="btn-list">${enemies.length ? enemies.map(e => `<span class="tag">${countryDot(e)}${countryName(e)}</span>`).join('') : '<span class="empty">Ningún país. Solo puedes ocupar regiones de países con los que estés en guerra.</span>'}</div>
     <div class="section">Regiones ocupadas (${occ.length})</div>
-    ${occ.map(id => { const r = getRegion(state, id), b = bandOf(r.resistance); return `<div class="card tap" data-go="${id}"><div class="row"><b>${r.name}</b>${garrisonOk(r) ? '<span class="tag ok">Guarnición completa</span>' : '<span class="tag bad">Guarnición incompleta</span>'}</div>
-      ${bar('Resistencia', r.resistance, BAND_COLOR[b], true)}${bar('Cumplimiento', r.compliance, 'var(--good)')}<div class="mut">${LAWS[r.law].name}</div></div>`; }).join('') || '<div class="empty">Ninguna</div>'}
+    ${occ.map(id => { const r = getRegion(state, id), eff = garrisonEfficiency(state, id); return `<div class="card tap" data-go="${id}"><div class="row"><b>${r.name}</b>${eff >= 1 - 1e-9 ? '<span class="tag ok">Guarnición 100%</span>' : `<span class="tag bad">Guarnición ${Math.round(eff * 100)}%</span>`}</div>
+      ${bar(`Resistencia (objetivo ${fmt1(resistanceTarget(state, id))})`, r.resistance, resColor(r.resistance), RES_MARKS)}${bar('Cumplimiento', r.compliance, 'var(--good)', COMP_MARKS)}<div class="mut">${LAWS[r.law].name}</div></div>`; }).join('') || '<div class="empty">Ninguna</div>'}
     ${disp.length ? `<div class="section">En disputa</div><div class="btn-list">${disp.map(id => `<button data-go="${id}">${REGION_BY_ID[id].name} · reconquistar</button>`).join('')}</div>` : ''}
     <div class="section">Registro</div>
     <div class="card log">${state.log.length ? state.log.slice(0, 25).map(t => `<div>${t}</div>`).join('') : '<span class="mut">Sin eventos todavía.</span>'}</div>`;
@@ -2972,8 +3147,8 @@ function outlinerHtml() {
     <div class="sub">Alertas de tu imperio</div>
     <div class="section">Resistencia alta (≥ ${CONFIG.alertResistance})</div>
     ${a.highResistance.map(id => row(id, `Resistencia ${fmt1(state.regions[id].resistance)} · objetivo ${fmt1(resistanceTarget(state, id))}`)).join('') || '<div class="empty">Ninguna región</div>'}
-    <div class="section">Guarniciones incompletas</div>
-    ${a.noGarrison.map(id => { const r = getRegion(state, id); return row(id, `Supresión ${fmt1(garrisonSupply(r))} de ${fmt1(garrisonRequired(r))}`); }).join('') || '<div class="empty">Todas completas</div>'}
+    <div class="section">Guarniciones insuficientes</div>
+    ${a.noGarrison.map(id => row(id, `Supresión ${fmt1(garrisonSupply(state, id))} de ${fmt1(garrisonRequired(state, id))} (${Math.round(garrisonEfficiency(state, id) * 100)}%)`)).join('') || '<div class="empty">Todas al 100%</div>'}
     ${a.disputed.length ? `<div class="section">En disputa</div>${a.disputed.map(id => row(id, 'Revuelta: hay que reconquistarla')).join('')}` : ''}
     <div class="section">Operaciones</div>
     ${a.operations.map(op => `<div class="alert"><div class="txt">${OPS[op.key].name}<small>${targetName(OPS[op.key], op.target)} · ${op.daysLeft} días · ${op.chance}%</small></div><button data-act="tab" data-v="intel">Ver</button></div>`).join('') || '<div class="empty">Sin operaciones activas</div>'}
@@ -3061,8 +3236,9 @@ function tick(n) {
   const r = advanceDays(state, n);
   state = r.state;
   refresh();
-  r.events.slice(0, 3).forEach(e => toast(e.text, e.type));
-  if (r.events.length > 3) toast(`+${r.events.length - 3} eventos más en Informes y Registro.`);
+  const loud = r.events.filter(e => !e.quiet);
+  loud.slice(0, 3).forEach(e => toast(e.text, e.type));
+  if (loud.length > 3) toast(`+${loud.length - 3} eventos más en Informes y Registro.`);
   return r.events;
 }
 function manualAdvance(n) { tick(n); saveGame(state); }
@@ -3131,8 +3307,7 @@ function onAct(el) {
   switch (a) {
     case 'tab': closeSheet(); switchTab(v); return;
     case 'law': return commit(setLaw(state, reg, v));
-    case 'tpl': return commit(setGarrison(state, reg, v, state.regions[reg].garrison.units));
-    case 'units': { const g = state.regions[reg].garrison; return commit(setGarrison(state, reg, g.tpl, g.units + parseInt(el.dataset.d, 10))); }
+    case 'tpl': return commit(setGarrisonTemplate(state, reg, v));
     case 'occupy': { const next = occupy(state, reg); if (next !== state) toast(`Ocupas ${REGION_BY_ID[reg].name}`, 'good'); return commit(next); }
     case 'agency': return commit(startAgencyProject(state));
     case 'recruit': return commit(recruitOperative(state));
