@@ -222,7 +222,7 @@
   .chips.wrap { flex-wrap: wrap; margin-bottom: 10px; }
   .chips.wrap .chip { color: var(--text); }
   .chips.wrap .chip.on { color: #20180a; }
-  .ship-svg { width: 100%; height: auto; display: block; margin-top: 6px; }
+  .ship-svg { width: 100%; height: auto; display: block; margin-top: 8px; border-radius: 10px; border: 1px solid #2c4150; }
   .slot-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .slot { min-height: 56px; text-align: left; display: flex; flex-direction: column; justify-content: center; border-style: dashed; font-size: 15px; }
   .slot small { color: var(--muted); font-weight: 400; font-size: 14px; }
@@ -502,6 +502,31 @@ const HULLS = {
   battleship:    { name: 'Acorazado',      cost: 320, slots: 10, weight: 150, speed: 26, hp: 220, role: 'Línea de batalla',       len: 1.00 },
   carrier:       { name: 'Portaaviones',   cost: 280, slots: 8,  weight: 120, speed: 28, hp: 150, role: 'Proyección aérea',       len: 0.95, flat: true },
   submarine:     { name: 'Submarino',      cost: 55,  slots: 3,  weight: 15,  speed: 22, hp: 30,  role: 'Incursión de convoyes',  len: 0.50, sub: true }
+};
+// Vista cenital (diseño propio): L = eslora y B = manga en px del plano (400×112), bow = largo de la proa.
+// Ranuras: x = 0 (popa) … 1 (proa); y = -1 (babor, arriba) … 1 (estribor, abajo); label = zona de la cubierta.
+// deck: detalles dibujados (puente, chimeneas, isla…), con las mismas coordenadas.
+const HULL_LAYOUTS = {
+  destroyer: { L: 310, B: 42, bow: 75,
+    slots: [ { x: .80, y: 0, label: 'Proa' }, { x: .63, y: 0, label: 'Superestructura' }, { x: .41, y: 0, label: 'Centro' }, { x: .15, y: 0, label: 'Popa' } ],
+    deck: [ ['bridge', .68, .76, .55], ['funnel', .53], ['funnel', .29] ] },
+  light_cruiser: { L: 330, B: 52, bow: 82,
+    slots: [ { x: .84, y: 0, label: 'Proa A' }, { x: .73, y: 0, label: 'Proa B' }, { x: .52, y: -.62, label: 'Babor' }, { x: .52, y: .62, label: 'Estribor' }, { x: .14, y: 0, label: 'Popa' } ],
+    deck: [ ['bridge', .60, .67, .6], ['funnel', .46], ['funnel', .36], ['mast', .27] ] },
+  heavy_cruiser: { L: 350, B: 60, bow: 88,
+    slots: [ { x: .86, y: 0, label: 'Proa A' }, { x: .76, y: 0, label: 'Proa B' }, { x: .645, y: 0, label: 'Puente' }, { x: .45, y: -.64, label: 'Babor' }, { x: .45, y: .64, label: 'Estribor' }, { x: .23, y: 0, label: 'Popa X' }, { x: .11, y: 0, label: 'Popa Y' } ],
+    deck: [ ['bridge', .60, .69, .62], ['funnel', .50], ['funnel', .38], ['mast', .31] ] },
+  battleship: { L: 380, B: 76, bow: 92,
+    slots: [ { x: .88, y: 0, label: 'Proa A' }, { x: .78, y: 0, label: 'Proa B' }, { x: .665, y: 0, label: 'Puente' }, { x: .56, y: -.66, label: 'Babor 1' }, { x: .56, y: .66, label: 'Estribor 1' },
+             { x: .41, y: -.66, label: 'Babor 2' }, { x: .41, y: .66, label: 'Estribor 2' }, { x: .33, y: 0, label: 'Centro' }, { x: .22, y: 0, label: 'Popa X' }, { x: .11, y: 0, label: 'Popa Y' } ],
+    deck: [ ['bridge', .62, .71, .55], ['funnel', .55, 1.25], ['funnel', .45, 1.1], ['mast', .385] ] },
+  carrier: { L: 380, B: 62, bow: 70, flightDeck: true,
+    slots: [ { x: .80, y: 0, label: 'Ascensor proa' }, { x: .55, y: 0, label: 'Ascensor centro' }, { x: .30, y: 0, label: 'Ascensor popa' }, { x: .62, y: .80, label: 'Isla' },
+             { x: .80, y: -.86, label: 'Proa babor' }, { x: .45, y: -.86, label: 'Babor' }, { x: .18, y: -.86, label: 'Popa babor' }, { x: .22, y: .86, label: 'Popa estribor' } ],
+    deck: [ ['island', .54, .70] ] },
+  submarine: { L: 300, B: 30, bow: 60, sub: true,
+    slots: [ { x: .74, y: 0, label: 'Proa' }, { x: .50, y: 0, label: 'Torre' }, { x: .24, y: 0, label: 'Popa' } ],
+    deck: [ ['tower', .44, .58] ] }
 };
 const HULL_ORDER = ['destroyer', 'light_cruiser', 'heavy_cruiser', 'battleship', 'carrier', 'submarine'];
 // onlyHull: cascos permitidos (si falta, cualquiera). immature: resta fiabilidad.
@@ -1908,22 +1933,73 @@ function assignHtml() {
 }
 
 /* ---------- Flota > Astillero (Fase 4) ---------- */
-function shipSvg(hullKey, modules, clickable) {
-  const h = HULLS[hullKey], W = 360, H = 96, L = 340 * h.len, x0 = (W - L) / 2, y = 46, hh = h.sub ? 22 : 26;
-  const bow = x0 + L, sq = Math.min(28, (L - 40) / h.slots - 4);
-  let hull;
-  if (h.sub) hull = `<path d="M${x0 + 12} ${y} h${L - 40} q28 ${hh / 2} 0 ${hh} h-${L - 40} a12 ${hh / 2} 0 0 1 0 -${hh}z" fill="#55605a" stroke="#c9a24a" stroke-width="1.5"/>
-      <rect x="${x0 + L * 0.4}" y="${y - 12}" width="${L * 0.14}" height="13" rx="3" fill="#55605a" stroke="#c9a24a" stroke-width="1.5"/>`;
-  else hull = `<path d="M${x0 + 10} ${y} H${bow - 34} L${bow} ${y + hh / 2} L${bow - 34} ${y + hh} H${x0 + 10} Q${x0} ${y + hh} ${x0} ${y + hh - 10} V${y + 10} Q${x0} ${y} ${x0 + 10} ${y}z" fill="#55605a" stroke="#c9a24a" stroke-width="1.5"/>
-      ${h.flat ? `<rect x="${x0 + 4}" y="${y - 6}" width="${L - 30}" height="6" fill="#6b7458" stroke="#c9a24a" stroke-width="1"/>` : ''}`;
-  const span = (L - 50) / h.slots;
-  const slots = modules.map((m, i) => {
-    const sx = x0 + 12 + i * span + (span - sq) / 2, sy = h.sub ? y + (hh - sq) / 2 : y - sq - (h.flat ? 8 : 2);
-    return `<g ${clickable ? `data-act="slot" data-i="${i}" style="cursor:pointer"` : ''}>
-      <rect x="${sx.toFixed(1)}" y="${sy.toFixed(1)}" width="${sq.toFixed(1)}" height="${sq.toFixed(1)}" rx="4" fill="${m ? (MODULES[m].immature ? '#6b4a2a' : '#3d4a36') : 'rgba(0,0,0,.25)'}" stroke="${m ? '#c9a24a' : '#7a7a6a'}" stroke-dasharray="${m ? '' : '3 2'}"/>
-      <text x="${(sx + sq / 2).toFixed(1)}" y="${(sy + sq / 2 + 4).toFixed(1)}" text-anchor="middle" font-size="${Math.min(11, sq * 0.42).toFixed(1)}" font-weight="700" fill="${m ? '#f3efe2' : '#9a9580'}">${m ? MODULES[m].short : i + 1}</text></g>`;
+// Icono cenital de cada módulo (apunta a la proa = derecha; rot gira según la ranura)
+function moduleIcon(m, rot) {
+  const g = (inner) => `<g transform="rotate(${rot})">${inner}</g>`;
+  const turret = (r, n, len, w) => {
+    const off = n === 1 ? [0] : n === 2 ? [-w, w] : [-w * 1.6, 0, w * 1.6];
+    return g(off.map(o => `<rect x="${r * 0.4}" y="${o - 1}" width="${len}" height="2.2" rx="1" fill="#2b2f2c" stroke="#d7d2c2" stroke-width=".5"/>`).join('') +
+      `<path d="M${-r} ${-r * 0.8} Q${-r} ${-r} ${-r * 0.6} ${-r} H${r * 0.5} Q${r * 1.1} 0 ${r * 0.5} ${r} H${-r * 0.6} Q${-r} ${r} ${-r} ${r * 0.8}z" fill="#7d8780" stroke="#e2dccb" stroke-width="1"/>`);
+  };
+  switch (m) {
+    case 'light_gun':  return turret(5.5, 1, 10, 0);
+    case 'medium_gun': return turret(7.5, 2, 13, 2);
+    case 'heavy_gun':  return turret(10, 3, 18, 2.4);
+    case 'torpedo':    return `<g transform="rotate(${rot + (rot === 0 ? -25 : 0)})">${[-4, 0, 4].map(o => `<rect x="-9" y="${o - 1.5}" width="18" height="3" rx="1.5" fill="#55605a" stroke="#d7d2c2" stroke-width=".6"/>`).join('')}<circle r="3" fill="#7d8780" stroke="#e2dccb"/></g>`;
+    case 'aa':         return g(`${[-3, -1, 1, 3].map(o => `<rect x="1" y="${o - .5}" width="7" height="1.1" fill="#2b2f2c"/>`).join('')}<rect x="-4" y="-4.5" width="8" height="9" rx="2" fill="#8a948c" stroke="#e2dccb" stroke-width=".8"/>`);
+    case 'armor':      return `<path d="M0 -8 L7 -5 V1 C7 5 3 7.5 0 8.5 C-3 7.5 -7 5 -7 1 V-5z" fill="#6f6a5e" stroke="#e2dccb" stroke-width="1"/><path d="M0 -5 V6 M-4 0 H4" stroke="#e2dccb" stroke-width=".8"/>`;
+    case 'engine':     return `<ellipse rx="8" ry="5.5" fill="#4a4f4b" stroke="#e2dccb" stroke-width="1"/><ellipse rx="5" ry="3" fill="#161816"/>`;
+    case 'radar':      return `<circle r="3.5" fill="#7d8780" stroke="#e2dccb"/><rect x="-1.2" y="-9" width="2.4" height="18" rx="1" fill="#c9a24a"/><path d="M-1 -9 H3 M-1 9 H3" stroke="#c9a24a" stroke-width="1.2"/>`;
+    case 'hangar':     return `<rect x="-9" y="-9" width="18" height="18" fill="#454a46" stroke="#e2dccb" stroke-width="1"/><path d="M-9 -9 L9 9 M9 -9 L-9 9" stroke="#e2dccb" stroke-width=".6" opacity=".6"/>`;
+    case 'pressure_hull': return `<circle r="7" fill="none" stroke="#e2dccb" stroke-width="1.2"/><circle r="4" fill="none" stroke="#e2dccb" stroke-width="1"/><circle r="1.5" fill="#e2dccb"/>`;
+    default: return '';
+  }
+}
+function slotRotation(sl) { return sl.y < -0.3 ? -90 : sl.y > 0.3 ? 90 : sl.x < 0.35 ? 180 : 0; }
+
+function shipSvg(hullKey, modules, act) {
+  const lay = HULL_LAYOUTS[hullKey], W = 400, H = 112, cy = 54;
+  const x0 = (W - lay.L) / 2, X = (f) => x0 + f * lay.L, Y = (f) => cy + f * lay.B / 2, hb = lay.B / 2;
+  const sternX = x0, bowStart = x0 + lay.L - lay.bow, tip = x0 + lay.L;
+  const armorCount = modules.filter(m => m === 'armor').length;
+  // casco: popa redondeada, costados rectos y proa afilada
+  const hull = lay.sub
+    ? `M${sternX + hb} ${cy - hb} H${bowStart} C${tip - 10} ${cy - hb} ${tip} ${cy - 5} ${tip} ${cy} C${tip} ${cy + 5} ${tip - 10} ${cy + hb} ${bowStart} ${cy + hb} H${sternX + hb} A${hb} ${hb} 0 0 1 ${sternX + hb} ${cy - hb}z`
+    : `M${sternX + 6} ${cy - hb * 0.82} Q${sternX + 10} ${cy - hb} ${sternX + 24} ${cy - hb} H${bowStart} Q${tip - lay.bow * 0.35} ${cy - hb * 0.92} ${tip} ${cy} Q${tip - lay.bow * 0.35} ${cy + hb * 0.92} ${bowStart} ${cy + hb} H${sternX + 24} Q${sternX + 10} ${cy + hb} ${sternX + 6} ${cy + hb * 0.82} Q${sternX - 2} ${cy} ${sternX + 6} ${cy - hb * 0.82}z`;
+  let deck = '';
+  if (lay.flightDeck) {
+    const fx0 = X(0.02), fx1 = X(0.97), fw = lay.B * 1.12;
+    deck += `<path d="M${fx0} ${cy - fw / 2} H${fx1 - 18} L${fx1} ${cy - fw / 2 + 10} V${cy + fw / 2 - 10} L${fx1 - 18} ${cy + fw / 2} H${fx0}z" fill="#59605a" stroke="#c9c3b2" stroke-width="1"/>
+      <path d="M${fx0 + 8} ${cy} H${fx1 - 8}" stroke="#e8e2cf" stroke-width="1" stroke-dasharray="8 6"/>
+      <path d="M${fx0 + 8} ${cy - fw / 2 + 4} H${fx1 - 20} M${fx0 + 8} ${cy + fw / 2 - 4} H${fx1 - 20}" stroke="#e8e2cf" stroke-width=".6" opacity=".5"/>`;
+  } else if (!lay.sub) {
+    deck += `<path d="M${sternX + 14} ${cy} H${bowStart + lay.bow * 0.55}" stroke="#8b8676" stroke-width=".6" opacity=".7"/>`;
+    for (let k = -1; k <= 1; k += 2) deck += `<path d="M${sternX + 18} ${cy + k * hb * 0.5} H${bowStart + lay.bow * 0.2}" stroke="#8b8676" stroke-width=".4" opacity=".45"/>`;
+    deck += `<path d="M${tip - 8} ${cy} L${tip - lay.bow * 0.45} ${cy - hb * 0.45} M${tip - 8} ${cy} L${tip - lay.bow * 0.45} ${cy + hb * 0.45}" stroke="#8b8676" stroke-width=".6" opacity=".6"/>`;
+  }
+  for (const d of lay.deck) {
+    const [kind, a, b, c] = d;
+    if (kind === 'bridge') deck += `<rect x="${X(a)}" y="${cy - hb * c}" width="${X(b) - X(a)}" height="${lay.B * c}" rx="4" fill="#9ba49c" stroke="#e2dccb" stroke-width=".8"/><rect x="${X(b) - 6}" y="${cy - hb * c * 0.6}" width="4" height="${lay.B * c * 0.6}" fill="#3a3f3b"/>`;
+    if (kind === 'funnel') { const k = b || 1; deck += `<ellipse cx="${X(a)}" cy="${cy}" rx="${7 * k}" ry="${Math.min(hb * 0.55, 6 * k)}" fill="#4a4f4b" stroke="#e2dccb" stroke-width=".8"/><ellipse cx="${X(a)}" cy="${cy}" rx="${4.5 * k}" ry="${Math.min(hb * 0.35, 3.5 * k)}" fill="#141614"/>`; }
+    if (kind === 'mast') deck += `<circle cx="${X(a)}" cy="${cy}" r="2.5" fill="#c9c3b2"/><path d="M${X(a)} ${cy - hb * 0.7} V${cy + hb * 0.7}" stroke="#c9c3b2" stroke-width=".8"/>`;
+    if (kind === 'island') deck += `<rect x="${X(a)}" y="${cy + lay.B * 0.42}" width="${X(b) - X(a)}" height="${lay.B * 0.26}" rx="3" fill="#9ba49c" stroke="#e2dccb" stroke-width=".8"/>`;
+    if (kind === 'tower') deck += `<rect x="${X(a)}" y="${cy - hb * 0.6}" width="${X(b) - X(a)}" height="${lay.B * 0.6}" rx="${hb * 0.6}" fill="#7d8780" stroke="#e2dccb" stroke-width=".8"/>`;
+  }
+  const slots = lay.slots.map((sl, i) => {
+    const m = modules[i], cx = X(sl.x), sy = Y(sl.y);
+    const attrs = act ? `data-act="${act}" data-i="${i}" style="cursor:pointer"` : '';
+    const ring = m ? '' : `<circle r="9" fill="rgba(10,20,26,.55)" stroke="#c9a24a" stroke-width="1" stroke-dasharray="3 2"/><text y="3.5" text-anchor="middle" font-size="10" font-weight="700" fill="#c9a24a">${i + 1}</text>`;
+    const warn = m && MODULES[m].immature ? `<circle cx="9" cy="-9" r="3" fill="#d9a441"/>` : '';
+    return `<g transform="translate(${cx.toFixed(1)},${sy.toFixed(1)})" ${attrs}><circle r="17" fill="transparent"/>${m ? moduleIcon(m, slotRotation(sl)) : ring}${warn}</g>`;
   }).join('');
-  return `<svg class="ship-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${h.name}"><path d="M0 ${y + hh - 4} Q90 ${y + hh - 8} 180 ${y + hh - 4} T360 ${y + hh - 4} V${H} H0z" fill="#1d2a33"/>${hull}${slots}</svg>`;
+  return `<svg class="ship-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${HULLS[hullKey].name} visto desde arriba">
+    <defs><pattern id="bp-${hullKey}" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20" fill="none" stroke="rgba(143,195,255,.08)" stroke-width="1"/></pattern>
+      <linearGradient id="hg-${hullKey}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6c736b"/><stop offset=".5" stop-color="#8a9188"/><stop offset="1" stop-color="#5e655d"/></linearGradient></defs>
+    <rect width="${W}" height="${H}" fill="#14222b"/><rect width="${W}" height="${H}" fill="url(#bp-${hullKey})"/>
+    <path d="${hull}" fill="url(#hg-${hullKey})" stroke="${armorCount ? '#cfc6ae' : '#2a2e2b'}" stroke-width="${armorCount ? 1.5 + armorCount * 1.2 : 1.5}"/>
+    ${deck}${slots}
+    <text x="8" y="${H - 8}" font-size="10" fill="rgba(201,162,74,.8)">POPA</text><text x="${W - 8}" y="${H - 8}" font-size="10" text-anchor="end" fill="rgba(201,162,74,.8)">PROA ›</text>
+  </svg>`;
 }
 function statTiles(st, hullKey) {
   const h = HULLS[hullKey];
@@ -1952,9 +2028,9 @@ function designerHtml() {
     <div class="chips wrap">${HULL_ORDER.map(k => `<button class="chip ${d.hull === k ? 'on' : ''}" data-act="hull" data-v="${k}">${HULLS[k].name}</button>`).join('')}</div>
     <div class="card"><div class="row"><b>${h.name}</b><span class="mut">${h.role}</span></div>
       <div class="mut">Costo ${h.cost} · ${h.slots} ranuras · peso ${h.weight} · velocidad ${h.speed} · vida ${h.hp}</div>
-      ${shipSvg(d.hull, d.modules, true)}
+      ${shipSvg(d.hull, d.modules, 'slot')}
     </div>
-    <div class="slot-grid">${d.modules.map((m, i) => `<button class="slot ${m ? 'full' : ''}" data-act="slot" data-i="${i}"><small>Ranura ${i + 1}</small>${m ? MODULES[m].name : '+ Vacía'}</button>`).join('')}</div>
+    <div class="slot-grid">${d.modules.map((m, i) => `<button class="slot ${m ? 'full' : ''}" data-act="slot" data-i="${i}"><small>${i + 1} · ${HULL_LAYOUTS[d.hull].slots[i].label}</small>${m ? MODULES[m].name : '+ Vacía'}</button>`).join('')}</div>
     <div class="section">Estadísticas</div>
     ${statTiles(st, d.hull)}
     <div class="note">Producción: ${st.buildDays} días por barco (ceil(${st.cost} / ${SHIPYARD.costPerBuildDay})) · ${fmt1(st.cost)} de acero por barco.</div>
@@ -2005,7 +2081,7 @@ function moduleOptionsHtml(hullKey, current, act) {
 }
 function moduleSheetHtml() {
   const d = ui.design, i = ui.slotPick;
-  return `<h2>Ranura ${i + 1}</h2><div class="sub">${HULLS[d.hull].name} · elige un módulo</div>${moduleOptionsHtml(d.hull, d.modules[i], 'setmod')}`;
+  return `<h2>Ranura ${i + 1} · ${HULL_LAYOUTS[d.hull].slots[i].label}</h2><div class="sub">${HULLS[d.hull].name} · elige un módulo</div>${moduleOptionsHtml(d.hull, d.modules[i], 'setmod')}`;
 }
 function saveSheetHtml() {
   const d = ui.design, st = designStats(d.hull, d.modules), ok = state.nation.navalXp >= st.xpCost;
@@ -2032,9 +2108,9 @@ function refitSheetHtml() {
   const rf = ui.refit, sh = getShip(state, rf.shipId);
   if (!sh) return '<h2>Refit</h2><div class="empty">Barco no encontrado.</div>';
   let h = `<h2>Refit: ${sh.name}</h2><div class="sub">Cambia UN módulo · ${Math.round(SHIPYARD.refitCostFactor * 100)}% del costo del módulo nuevo en acero · ${SHIPYARD.refitXp} exp. naval · ${SHIPYARD.refitDays} días en dique</div>`;
-  h += shipSvg(sh.hull, sh.modules, false);
+  h += shipSvg(sh.hull, sh.modules, rf.step === 'slot' ? 'refitslot' : null);
   if (rf.step === 'slot') {
-    h += `<div class="section">Elige la ranura</div><div class="slot-grid">${sh.modules.map((m, i) => `<button class="slot ${m ? 'full' : ''}" data-act="refitslot" data-i="${i}"><small>Ranura ${i + 1}</small>${m ? MODULES[m].name : 'Vacía'}</button>`).join('')}</div>`;
+    h += `<div class="section">Elige la ranura</div><div class="slot-grid">${sh.modules.map((m, i) => `<button class="slot ${m ? 'full' : ''}" data-act="refitslot" data-i="${i}"><small>${i + 1} · ${HULL_LAYOUTS[sh.hull].slots[i].label}</small>${m ? MODULES[m].name : 'Vacía'}</button>`).join('')}</div>`;
   } else if (rf.step === 'module') {
     h += `<div class="row" style="margin:6px 0"><b>Ranura ${rf.slot + 1}: nuevo módulo</b><button data-act="refitback">Atrás</button></div>${moduleOptionsHtml(sh.hull, sh.modules[rf.slot], 'refitmod')}`;
   } else {
