@@ -183,6 +183,7 @@
   }
   .pick .badge { flex: 0 0 52px; width: 52px; height: 52px; }
   .pick .info { flex: 1; }
+  .pick .date-badge { display: flex; align-items: center; justify-content: center; background: var(--panel-2); font-weight: 700; font-size: 15px; border-radius: 8px; }
   .pick .info b { font-size: 17px; display: block; }
   .pick .info span { font-size: 14px; color: var(--muted); font-weight: 400; display: block; }
 
@@ -344,9 +345,9 @@
 const CONFIG = {
   saveKey: 'frente1939_save',
   legacySaveKeys: ['mareas_de_ceniza_save'],  // guardado de la v1 (mapa ficticio)
-  schemaVersion: 13,
+  schemaVersion: 14,
   defaultSeed: 19390901,
-  startDateUTC: Date.UTC(1939, 8, 1),          // 1 de septiembre de 1939
+  startDateUTC: Date.UTC(1939, 8, 1),          // escenario de prueba (y guardados anteriores a la v14)
   politicalPowerPerDay: 2,                     // [DISEÑO]
   regionYieldPerDay: 1,                        // multiplicador de recursos de regiones propias
   speedMs: { 1: 1000, 2: 450, 3: 150 },        // ms por día en avance automático
@@ -391,8 +392,9 @@ const COUNTRIES = {
   GRE: { id:'GRE', name:'Grecia',            short:'GR',  color:'#6fb0cf', faction:'Neutral' },
   TUR: { id:'TUR', name:'Turquía',           short:'TR',  color:'#9c7d5c', faction:'Neutral' },
   SUI: { id:'SUI', name:'Suiza',             short:'CH',  color:'#b65f70', faction:'Neutral' },
-  CZE: { id:'CZE', name:'Checoslovaquia',    short:'CS',  color:'#4f8ea3', faction:'Neutral' },  // solo como core
-  ALB: { id:'ALB', name:'Albania',           short:'AB',  color:'#8a5a46', faction:'Neutral' }   // solo como core
+  CZE: { id:'CZE', name:'Checoslovaquia',    short:'CS',  color:'#4f8ea3', faction:'Neutral' },  // independiente en 1936 y 1939
+  ALB: { id:'ALB', name:'Albania',           short:'AB',  color:'#8a5a46', faction:'Neutral' },  // independiente en 1936 y 1939
+  AUT: { id:'AUT', name:'Austria',           short:'AT',  color:'#b8a27a', faction:'Neutral' }   // independiente en 1936
 };
 
 // [DISEÑO] Países jugables: valores iniciales propios (aprox., no datos del juego ni históricos exactos).
@@ -421,6 +423,26 @@ const PLAYABLE_ORDER = ['DEU', 'GBR', 'FRA', 'ITA', 'SOV'];
 
 // Guerras al 1-sep-1939 (simplificado: Reino Unido y Francia declaran el 3-sep; se adelanta al inicio).
 const INITIAL_WARS = [['DEU','POL'], ['GBR','DEU'], ['FRA','DEU'], ['SLO','POL']];
+
+// Fechas de inicio, como los dos marcadores de HOI4. [APROX.] Fronteras y bandos reconstruidos de memoria (no verificados contra HOI4).
+// owners: estado → país que lo posee y lo tiene como core en esa fecha (el mapa base es el de septiembre de 1939).
+// Ninguna de las dos fechas empieza con guerras entre estos países; no hay ocupaciones de prueba.
+// test1939: el escenario de prueba anterior (guerra de septiembre de 1939 y 3 ocupaciones de prueba por país).
+const START_DATES = {
+  '1936': { label: '1 de enero de 1936', year: 1936, utc: Date.UTC(1936, 0, 1), wars: [],
+    lead: 'Paz en Europa. Austria, Checoslovaquia y Albania son independientes.',
+    owners: { DE_AUSTRIA: 'AUT', CZ_BOHMEN: 'CZE', SK: 'CZE', AL_NORTH: 'ALB', AL_SOUTH: 'ALB' },
+    factions: { POL: 'Neutral' } },   // [NO VERIFICADO] Polonia sin bando hasta la garantía británica (marzo de 1939)
+  '1939': { label: '1 de enero de 1939', year: 1939, utc: Date.UTC(1939, 0, 1), wars: [],
+    lead: 'Alemania ya tiene Austria y los Sudetes. Checoslovaquia y Albania siguen independientes.',
+    owners: { CZ_BOHMEN: 'CZE', SK: 'CZE', AL_NORTH: 'ALB', AL_SOUTH: 'ALB' },
+    factions: { POL: 'Neutral' } },
+  test1939: { label: '1 de septiembre de 1939 · prueba', year: 1939, utc: Date.UTC(1939, 8, 1), wars: INITIAL_WARS, test: true,
+    lead: 'Escenario de prueba: guerra ya declarada y 3 regiones ocupadas por país.', owners: {}, factions: {} }
+};
+const START_DATE_ORDER = ['1936', '1939', 'test1939'];
+function startDef(s) { return START_DATES[(s && s.startDate) || 'test1939'] || START_DATES.test1939; }
+function factionOf(s, c) { return startDef(s).factions[c] || COUNTRIES[c].faction; }
 
 // [SUPUESTO] (pack v3, 1B) Lista y orden de la barra superior: no verificados. Que los 4 primeros estén siempre visibles es una indicación de la tarea.
 const NATIONAL_RESOURCES = [
@@ -642,6 +664,7 @@ const NAVY_DESIGNS = {
   ss:          { name: 'Submarino',                   hull: 'submarine',  modules: ['sub_torpedo_1', 'hydrophones', 'sub_torpedo_1'] }
 };
 // ships: [diseño, ['nombre', …]] o [diseño, cantidad, 'prefijo'] (se numeran). Las flotas de más de 12 barcos se dividen.
+// La lista base es la de septiembre de 1939; NAVY_DATE_CHANGES la ajusta a cada fecha de inicio.
 const STARTING_NAVIES = {
   GBR: { prefix: 'HMS ', fleets: [   // Queen Elizabeth y Valiant estaban en reconstrucción: no se incluyen
     { name: 'Home Fleet', zone: 'NORTH_SEA', ships: [['bb_modern', ['Nelson', 'Rodney']], ['bb_old', ['Royal Oak', 'Royal Sovereign', 'Ramillies']], ['bc', ['Hood', 'Renown', 'Repulse']],
@@ -681,6 +704,27 @@ const STARTING_NAVIES = {
 
 const ENEMY_TEST_OCCUPATIONS = {
   GBR: [ { region: 'POL_POZNAN', owner: 'DEU', compliance: 0, resistance: 20 } ]
+};
+
+// [APROX.] Cambios por fecha, de memoria (alta en servicio y reconstrucciones). without: buques que aún no estaban o estaban en reconstrucción;
+// with: [flota, diseño, nombres] que sí estaban; counts: 'flota|diseño' → cantidad de destructores/submarinos numerados.
+const NAVY_DATE_CHANGES = {
+  '1939': {
+    GBR: { without: ['Renown', 'Belfast', 'Edinburgh', 'Gloucester'], counts: { 'Home Fleet|dd': 16 } },
+    DEU: { without: ['Scharnhorst', 'Admiral Hipper', 'Blücher'], counts: { 'Flota de Alta Mar|dd': 16, 'U-Boote|ss': 46 } },
+    FRA: { without: ['Strasbourg'] }
+  },
+  '1936': {
+    GBR: { without: ['Repulse', 'Warspite', 'Ark Royal', 'Southampton', 'Glasgow', 'Sheffield', 'Newcastle', 'Aurora', 'Belfast', 'Edinburgh', 'Penelope', 'Gloucester', 'Liverpool'],
+           with: [['Flota del Mediterráneo', 'bb_modern', ['Queen Elizabeth', 'Valiant']]],
+           counts: { 'Home Fleet|dd': 0, 'Flota del Mediterráneo|dd': 0 }, addCounts: [['Flota del Mediterráneo', 'dd_old', 16, 'Destructor V/W ']] },
+    DEU: { without: ['Scharnhorst', 'Gneisenau', 'Admiral Hipper', 'Blücher', 'Admiral Graf Spee'], counts: { 'Flota de Alta Mar|dd': 0, 'U-Boote|ss': 12 } },
+    FRA: { without: ['Dunkerque', 'Strasbourg', 'Gloire', 'Montcalm', 'Georges Leygues', 'Jean de Vienne', 'Marseillaise', 'La Galissonnière'] },
+    ITA: { without: ['Conte di Cavour', 'Giulio Cesare', 'Giuseppe Garibaldi', 'Duca degli Abruzzi', 'Eugenio di Savoia'],
+           with: [['Primera Escuadra', 'bb_old', ['Andrea Doria', 'Caio Duilio']]] },
+    SOV: { without: ['Kirov'] },
+    POL: { without: ['Błyskawica', 'Grom', 'Orzeł', 'Sęp'] }
+  }
 };
 
 /* ---------- Fase 4: astillero (clases genéricas, valores de diseño) ---------- */
@@ -1205,19 +1249,22 @@ function newRegionState(r) {
            contact: false, boost: 0, collaboration: 0, sabotagedUntil: 0, rootOut: 0, escortRequired: false, garrisonPending: false };
 }
 
-function createBaseState(playerCountry, seed) {
-  const p = PLAYABLE[playerCountry];
+function createBaseState(playerCountry, seed, startDate = '1939') {
+  const p = PLAYABLE[playerCountry], sd = START_DATES[startDate] || START_DATES['1939'];
   const regions = {};
-  for (const r of REGIONS_DATA) regions[r.id] = newRegionState(r);
-  for (const occ of p.testOccupations) {
-    Object.assign(regions[occ.region], { ownerCountry: playerCountry, compliance: occ.compliance, resistance: occ.resistance });
-  }
-  for (const occ of ENEMY_TEST_OCCUPATIONS[playerCountry] || []) {
-    Object.assign(regions[occ.region], { ownerCountry: occ.owner, compliance: occ.compliance, resistance: occ.resistance });
+  for (const r of REGIONS_DATA) regions[r.id] = newRegionState(sd.owners[r.id] ? { ...r, ownerCountry: sd.owners[r.id], coreOf: sd.owners[r.id] } : r);
+  if (sd.test) {
+    for (const occ of p.testOccupations) {
+      Object.assign(regions[occ.region], { ownerCountry: playerCountry, compliance: occ.compliance, resistance: occ.resistance });
+    }
+    for (const occ of ENEMY_TEST_OCCUPATIONS[playerCountry] || []) {
+      Object.assign(regions[occ.region], { ownerCountry: occ.owner, compliance: occ.compliance, resistance: occ.resistance });
+    }
   }
   const s = (seed ?? CONFIG.defaultSeed) >>> 0;
   return {
     version: CONFIG.schemaVersion,
+    startDate: START_DATES[startDate] ? startDate : '1939',
     seed: s,
     rngState: s,
     day: 0,
@@ -1230,7 +1277,7 @@ function createBaseState(playerCountry, seed) {
       fuel: START_STOCKS[playerCountry].fuel, convoys: START_STOCKS[playerCountry].convoys,
       navalXp: SHIPYARD.startNavalXp
     },
-    atWar: [...INITIAL_WARS, ...p.extraWars].map(w => [...w]),
+    atWar: sd.test ? [...INITIAL_WARS, ...p.extraWars].map(w => [...w]) : sd.wars.map(w => [...w]),
     regions,
     log: [],
     agency: { exists: false, project: null, upgrades: { crypto: 0, defense: 0, intel: 0, operations: 0, training: 0 }, spymaster: false },
@@ -1246,12 +1293,19 @@ function createBaseState(playerCountry, seed) {
 }
 
 // Lista de barcos de una marina: [{ name, design, fleet, zone }]
-function navyShips(country) {
+function navyShips(country, dateKey) {
   const nv = STARTING_NAVIES[country]; if (!nv) return [];
+  const ch = (NAVY_DATE_CHANGES[dateKey] || {})[country] || {};
+  const without = new Set(ch.without || []), counts = ch.counts || {};
   const out = [];
-  for (const f of nv.fleets) for (const [d, a, pre] of f.ships) {
-    const names = Array.isArray(a) ? a.map(n => nv.prefix + n) : Array.from({ length: a }, (_, i) => `${pre}${i + 1}`);
-    for (const name of names) out.push({ name, design: d, fleet: f.name, zone: f.zone });
+  for (const f of nv.fleets) {
+    const groups = [...f.ships, ...(ch.with || []).filter(w => w[0] === f.name).map(w => [w[1], w[2]]),
+      ...(ch.addCounts || []).filter(w => w[0] === f.name).map(w => [w[1], w[2], w[3]])];
+    for (const [d, a, pre] of groups) {
+      const n = counts[f.name + '|' + d] ?? a;
+      const names = Array.isArray(a) ? a.filter(x => !without.has(x)).map(x => nv.prefix + x) : Array.from({ length: n }, (_, i) => `${pre}${i + 1}`);
+      for (const name of names) out.push({ name, design: d, fleet: f.name, zone: f.zone });
+    }
   }
   return out;
 }
@@ -1259,19 +1313,19 @@ function cleanDesignModules(d) {   // asegura que cada módulo cabe en su ranura
   const def = NAVY_DESIGNS[d];
   return def.modules.map((m, i) => (m && slotAllows(def.hull, i, m) ? m : null));
 }
-// Crea las marinas de 1939: el jugador recibe plantillas, barcos y flotas (en espera); la IA, flotas en patrulla
+// Crea las marinas de la fecha de inicio: el jugador recibe plantillas, barcos y flotas (en espera); la IA, flotas en patrulla
 function setupNavies(s) {
   if (s.historicNavies) return s;
   const P = s.playerCountry;
   for (const c of Object.keys(STARTING_NAVIES)) {
-    const ships = navyShips(c);
+    const ships = navyShips(c, s.startDate);
     const byFleet = {};
     for (const x of ships) (byFleet[x.fleet] ||= { zone: x.zone, list: [] }).list.push(x);
     if (c === P) {
       const tplIds = {};
       for (const d of [...new Set(ships.map(x => x.design))]) {
         const id = s.nextId++; tplIds[d] = id;
-        s.templates.push({ id, name: `${NAVY_DESIGNS[d].name} (${countryName(c)} 1939)`, hull: NAVY_DESIGNS[d].hull, modules: cleanDesignModules(d), historic: true });
+        s.templates.push({ id, name: `${NAVY_DESIGNS[d].name} (${countryName(c)} ${startDef(s).year})`, hull: NAVY_DESIGNS[d].hull, modules: cleanDesignModules(d), historic: true });
       }
       for (const [fname, g] of Object.entries(byFleet)) {
         for (let i = 0; i < g.list.length; i += NAVAL.maxShipsPerFleet) {
@@ -1300,8 +1354,8 @@ function setupNavies(s) {
   s.historicNavies = true;
   return s;
 }
-function createInitialState(playerCountry, seed) {
-  const s = setupNavies(setupNaval(createBaseState(playerCountry, seed)));
+function createInitialState(playerCountry, seed, startDate = '1939') {
+  const s = setupNavies(setupNaval(createBaseState(playerCountry, seed, startDate)));
   for (const id of occupiedRegionIds(s)) reinforceGarrison(s, id);
   return syncBuildings(s);
 }
@@ -1316,7 +1370,7 @@ function occupiedRegionIds(state) { return Object.keys(state.regions).filter(id 
 // Hostil = en guerra contigo o de otro bando (objetivo válido para inteligencia).
 function isHostile(state, c) {
   if (!c || c === state.playerCountry) return false;
-  return isAtWar(state, state.playerCountry, c) || COUNTRIES[c].faction !== COUNTRIES[state.playerCountry].faction;
+  return isAtWar(state, state.playerCountry, c) || factionOf(state, c) !== factionOf(state, state.playerCountry);
 }
 
 // [REAL] +0.2 por cada punto de estabilidad por debajo de 100, hasta +20
@@ -1604,7 +1658,7 @@ function occupyBlocker(state, id) {
   return '';
 }
 function canOccupy(state, id) { return occupyBlocker(state, id) === ''; }
-function addLog(s, text) { s.log.unshift(formatDate(s.day) + ': ' + text); s.log = s.log.slice(0, 80); }
+function addLog(s, text) { s.log.unshift(formatDate(s.day, s) + ': ' + text); s.log = s.log.slice(0, 80); }
 function occupy(state, id) {
   if (!canOccupy(state, id)) return state;
   const n = clone(state), r = n.regions[id];
@@ -1646,10 +1700,10 @@ function enemyWarSupport(s, c) { return (s.enemyWarSupport || {})[c] ?? baseWarS
 function baseWarSupport(c) { return PLAYABLE[c] ? PLAYABLE[c].warSupport : AGENCY.defaultEnemyWarSupport; }
 // Nacionalidades posibles: tu país y aliados (mismo bando) con estados core ocupados por un enemigo [DISEÑO]
 function operativeNationalities(s) {
-  const P = s.playerCountry, fac = COUNTRIES[P].faction, out = [P];
+  const P = s.playerCountry, fac = factionOf(s, P), out = [P];
   for (const r of Object.values(s.regions)) {
     const c = r.coreOf;
-    if (c !== P && !out.includes(c) && COUNTRIES[c] && COUNTRIES[c].faction === fac && r.ownerCountry !== c && isAtWar(s, P, r.ownerCountry)) out.push(c);
+    if (c !== P && !out.includes(c) && COUNTRIES[c] && factionOf(s, c) === fac && r.ownerCountry !== c && isAtWar(s, P, r.ownerCountry)) out.push(c);
   }
   return out;
 }
@@ -1676,7 +1730,7 @@ function startAgencyProject(s, branch) {
 }
 function canBeSpymaster(s) {
   return s.agency.exists && !s.agency.spymaster && totalUpgrades(s) >= AGENCY.spymasterMinUpgrades && s.nation.politicalPower >= AGENCY.spymasterPP
-    && COUNTRIES[s.playerCountry].faction !== 'Neutral';   // independiente y en una facción
+    && factionOf(s, s.playerCountry) !== 'Neutral';   // independiente y en una facción
 }
 function becomeSpymaster(s) {
   if (!canBeSpymaster(s)) return s;
@@ -1781,7 +1835,7 @@ function checkLaunch(s, key, leadId, target) {
   return res;
 }
 function targetName(def, target) { return def.target === 'country' ? 'el gobierno de ' + countryName(target) : REGION_BY_ID[target].name; }
-function pushReport(s, text) { s.intel.reports.unshift(formatDate(s.day) + ': ' + text); s.intel.reports = s.intel.reports.slice(0, 30); }
+function pushReport(s, text) { s.intel.reports.unshift(formatDate(s.day, s) + ': ' + text); s.intel.reports = s.intel.reports.slice(0, 30); }
 function launchOp(s, key, leadId, target) {
   const chk = checkLaunch(s, key, leadId, target);
   if (!chk.ok) return s;
@@ -2010,14 +2064,18 @@ function aiShip(s, key, i) {
 function setupNaval(s) {
   const setup = NAVAL_SETUP[s.playerCountry];
   if (!setup) return s;
-  const routeIds = [];
+  const routeIds = [], test = startDef(s).test;
   for (const r of setup.routes) {
+    const owner = r.owner === 'player' ? s.playerCountry : r.owner;
+    // fechas históricas: solo rutas entre estados propios del dueño (sin las rutas de prueba desde regiones ocupadas)
+    if (!test && ![r.from, r.to].every(id => s.regions[id] && s.regions[id].ownerCountry === owner && s.regions[id].coreOf === owner)) { routeIds.push(null); continue; }
     const id = s.nextId++;
     routeIds.push(id);
     s.routes.push({ id, name: r.name, owner: r.owner === 'player' ? s.playerCountry : r.owner, from: r.from, to: r.to, zones: [...r.zones],
       merchants: Array.from({ length: NAVAL.maxMerchants }, () => newMerchant(s)), pending: [], sunkTotal: 0, cutDays: 0, penaltyUntil: 0, divertedUntil: 0 });
   }
   for (const f of setup.fleets) {
+    if (!test) continue;   // las flotas de prueba de la IA solo existen en el escenario de prueba (en 1936/1939 están las marinas históricas)
     s.fleets.push({ id: s.nextId++, name: f.name, owner: f.owner, ai: true, zone: f.zone, mission: f.mission,
       target: f.route != null ? routeIds[f.route] : null, path: [], hopDaysLeft: 0, clearDays: 0,
       ships: f.ships.map((k, i) => aiShip(s, k, i)) });
@@ -2646,8 +2704,8 @@ function advanceDays(state, n) {
 }
 
 const MONTHS_SHORT = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
-function formatDate(day) {
-  const d = new Date(CONFIG.startDateUTC + day * 86400000);
+function formatDate(day, s = state) {
+  const d = new Date(startDef(s).utc + day * 86400000);
   return `${d.getUTCDate()} ${MONTHS_SHORT[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 }
 
@@ -2828,6 +2886,11 @@ function migrate(saved) {
     // v13: marinas históricas de 1939 (se añaden a lo que ya tenías)
     setupNavies(s);
     s.version = 13;
+  }
+  if (s.version === 13) {
+    // v14: fechas de inicio. Las partidas anteriores son del escenario de prueba (1 de septiembre de 1939).
+    s.startDate = 'test1939';
+    s.version = 14;
   }
   return s.version === CONFIG.schemaVersion ? { state: s, migratedFrom: v < CONFIG.schemaVersion ? v : null } : { state: null };
 }
@@ -3302,7 +3365,7 @@ function regionSheet(id) {
   const atWar = !own && isAtWar(state, state.playerCountry, r.ownerCountry);
   return `
     <h2>${r.name}</h2>
-    <div class="sub">${countryDot(r.ownerCountry)} ${owner.name} · ${FACTIONS[owner.faction].name}</div>
+    <div class="sub">${countryDot(r.ownerCountry)} ${owner.name} · ${FACTIONS[factionOf(state, r.ownerCountry)].name}</div>
     <div class="tags">
       ${foreignCore ? `<span class="tag warn">Core de ${countryName(r.coreOf)}</span>` : `<span class="tag">Core de ${countryName(r.coreOf)}</span>`}
       ${occupied ? '<span class="tag gold">Ocupada por ti</span>' : own ? '<span class="tag ok">Territorio propio</span>' : ''}
@@ -3459,7 +3522,7 @@ function assignHtml() {
     let list;
     if (as.key === 'rootout') list = rootOutTargets().map(id => ({ id, name: REGION_BY_ID[id].name, dot: state.regions[id].coreOf, small: `Objetivo ${fmt1(resistanceTarget(state, id))} · agentes ahí: ${state.regions[id].rootOut}` }));
     else if (as.key === 'propaganda') list = hostileCountries(state).map(c => ({ id: c, name: countryName(c), dot: c, small: `Estabilidad ${fmt1(enemyStability(state, c))}% · apoyo ${fmt1(enemyWarSupport(state, c))}%` }));
-    else if (OPS[as.key].target === 'country') list = validTargets(state, as.key).map(c => ({ id: c, name: countryName(c), dot: c, small: isAtWar(state, state.playerCountry, c) ? 'En guerra contigo' : FACTIONS[COUNTRIES[c].faction].name }));
+    else if (OPS[as.key].target === 'country') list = validTargets(state, as.key).map(c => ({ id: c, name: countryName(c), dot: c, small: isAtWar(state, state.playerCountry, c) ? 'En guerra contigo' : FACTIONS[factionOf(state, c)].name }));
     else list = validTargets(state, as.key).map(id => ({ id, name: REGION_BY_ID[id].name, dot: state.regions[id].ownerCountry,
       small: `${countryName(state.regions[id].ownerCountry)}${state.regions[id].ownerCountry !== state.regions[id].coreOf ? ` ocupa (core de ${countryName(state.regions[id].coreOf)})` : ''} · ${opPreview(as.key, id, o)}` }));
     h += list.map(t => `<button class="opt" data-act="target" data-id="${t.id}"><b>${countryDot(t.dot)} ${t.name}</b><small>${t.small}</small></button>`).join('') || '<div class="empty">No hay objetivos válidos.</div>';
@@ -3937,7 +4000,7 @@ function empireHtml() {
   const stabMod = stabilityResistanceModifier(n.stability);
   return `
     <h2>${countryDot(state.playerCountry)} ${c.name}</h2>
-    <div class="sub">Bando: ${FACTIONS[c.faction].name}</div>
+    <div class="sub">Bando: ${FACTIONS[factionOf(state, state.playerCountry)].name}</div>
     ${bar('Estabilidad', n.stability, 'var(--good)')}
     ${bar('Apoyo a la guerra', n.warSupport, 'var(--bad)')}
     <div class="note">Estabilidad ${n.stability}% → ${signed(stabMod)} al objetivo de resistencia de tus estados ocupados (+0.2 por punto bajo 100, máx. +20).</div>
@@ -4102,20 +4165,30 @@ function switchTab(tab) {
 }
 
 /* ---------- Selector de país ---------- */
-function openPicker(canCancel) {
+// Paso 1: fecha de inicio. Paso 2: país.
+function openPicker(canCancel, dateKey) {
   setPlaying(false);
-  $('picker-body').innerHTML = `
+  ui.pickCancel = canCancel; ui.pickDate = dateKey || null;
+  const sd = dateKey && START_DATES[dateKey];
+  $('picker-body').innerHTML = !sd ? `
     <h1>FRENTE 1939</h1>
-    <div class="lead">1 de septiembre de 1939. Elige tu país. Cada uno empieza con 3 regiones ocupadas de prueba.</div>
+    <div class="lead">Elige la fecha de inicio.</div>
+    ${START_DATE_ORDER.map(k => { const d = START_DATES[k];
+      return `<button class="pick" data-date="${k}"><span class="badge date-badge">${d.test ? 'P' : d.year}</span>
+        <span class="info"><b>${d.label}</b><span>${d.lead}</span></span></button>`; }).join('')}
+    ${canCancel ? '<button class="block" data-pick="">Cancelar</button>' : ''}` : `
+    <h1>${sd.label}</h1>
+    <div class="lead">${sd.lead} Elige tu país.</div>
     ${PLAYABLE_ORDER.map(id => {
-      const c = COUNTRIES[id], p = PLAYABLE[id];
+      const c = COUNTRIES[id], p = PLAYABLE[id], probe = { startDate: dateKey };
+      const ships = navyShips(id, dateKey).length;
       return `<button class="pick" data-pick="${id}">
         <span class="badge" style="background:${c.color}">${c.short}</span>
-        <span class="info"><b>${c.name}</b><span>${FACTIONS[c.faction].name} · Estabilidad ${p.stability}%</span>
-        <span>Ocupa: ${p.testOccupations.map(o => REGION_BY_ID[o.region].name).join(', ')}</span></span>
+        <span class="info"><b>${c.name}</b><span>${FACTIONS[factionOf(probe, id)].name} · Estabilidad ${p.stability}% · ${ships} buques</span>
+        ${sd.test ? `<span>Ocupa: ${p.testOccupations.map(o => REGION_BY_ID[o.region].name).join(', ')}</span>` : ''}</span>
       </button>`;
     }).join('')}
-    ${canCancel ? '<button class="block" data-pick="">Cancelar</button>' : ''}`;
+    <button class="block" data-date="">Cambiar fecha</button>`;
   $('picker').classList.add('open');
 }
 
@@ -4123,12 +4196,12 @@ function focusCapital() {
   const cap = REGIONS_DATA.filter(r => state.regions[r.id].ownerCountry === state.playerCountry).sort((a, b) => b.vp - a.vp || b.area - a.area)[0];
   if (cap) centerOn(cap.labelAt.x, cap.labelAt.y, minScale() * 2.2, false);
 }
-function startGame(country) {
-  state = createInitialState(country);
+function startGame(country, dateKey) {
+  state = createInitialState(country, undefined, dateKey || '1939');
   saveGame(state);
   $('picker').classList.remove('open');
   renderAll(); focusCapital();
-  toast(`Juegas como ${countryName(country)}`);
+  toast(`Juegas como ${countryName(country)} · ${formatDate(0)}`);
 }
 
 function renderAll() { ui.ownerSig = ''; renderHud(); renderNav(); renderMapColors(); setView(ui.view); if (ui.tab !== 'map') switchTab(ui.tab); }
@@ -4281,8 +4354,9 @@ function wireEvents() {
   $('mode-chips').addEventListener('click', (e) => { const b = e.target.closest('[data-mode]'); if (b) { ui.mode = b.dataset.mode; renderMapColors(); } });
   $('sub-chips').addEventListener('click', (e) => { const b = e.target.closest('[data-metric]'); if (b) { ui.occMetric = b.dataset.metric; renderMapColors(); } });
   $('picker').addEventListener('click', (e) => {
+    const d = e.target.closest('[data-date]'); if (d) { openPicker(ui.pickCancel, d.dataset.date || null); return; }
     const b = e.target.closest('[data-pick]'); if (!b) return;
-    if (b.dataset.pick) startGame(b.dataset.pick); else $('picker').classList.remove('open');
+    if (b.dataset.pick) startGame(b.dataset.pick, ui.pickDate); else $('picker').classList.remove('open');
   });
   const handler = (e) => {
     const act = e.target.closest('[data-act]');
