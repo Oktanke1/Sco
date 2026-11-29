@@ -344,7 +344,7 @@
 const CONFIG = {
   saveKey: 'frente1939_save',
   legacySaveKeys: ['mareas_de_ceniza_save'],  // guardado de la v1 (mapa ficticio)
-  schemaVersion: 12,
+  schemaVersion: 13,
   defaultSeed: 19390901,
   startDateUTC: Date.UTC(1939, 8, 1),          // 1 de septiembre de 1939
   politicalPowerPerDay: 2,                     // [DISEÑO]
@@ -622,6 +622,63 @@ const INTEGRATION = {
 const EVENT_RULES = { dailyChance: 0.03, convoySunkChance: 0.5, cooldownDays: 30, maxQueue: 3 };   // [DISEÑO]
 
 // [DISEÑO] Precarga de prueba: estados ocupados por un enemigo al empezar (para operar contra ellos)
+/* ---------- Marinas iniciales de 1939 ---------- */
+// [APROX.] Orden de batalla de septiembre de 1939 reconstruido de memoria: no verificado contra el inicio de HOI4.
+// Buques capitales, portaaviones y cruceros con su nombre real; destructores y submarinos agrupados por tipo con número.
+// [DISEÑO] Cada clase histórica se representa con un diseño 1936 de módulos reales (los cañones de 15", 14", 11"… son "Batería pesada I").
+const NAVY_DESIGNS = {
+  bb_modern:   { name: 'Acorazado (1936)',            hull: 'battleship', modules: ['heavy_battery_1', 'heavy_battery_1', null, 'heavy_battery_1', 'aa_1', 'heavy_engine_1', 'bb_armor_1', 'secondary_1', 'secondary_1', 'aa_1', 'heavy_battery_1'] },
+  bb_old:      { name: 'Acorazado antiguo',           hull: 'battleship', modules: ['heavy_battery_1', 'heavy_battery_1', null, 'heavy_battery_1', 'aa_1', null, 'bb_armor_1', 'secondary_1', 'secondary_1', null, null] },
+  bc:          { name: 'Crucero de batalla',          hull: 'battleship', modules: ['heavy_battery_1', 'heavy_battery_1', null, 'heavy_battery_1', 'aa_1', 'heavy_engine_1', null, 'secondary_1', 'secondary_1', 'aa_1', null] },
+  bc_armored:  { name: 'Acorazado rápido',            hull: 'battleship', modules: ['heavy_battery_1', 'heavy_battery_1', null, 'heavy_battery_1', 'aa_1', 'heavy_engine_1', 'bb_armor_1', 'secondary_1', 'secondary_1', 'aa_1', null] },
+  cv:          { name: 'Portaaviones de escuadra',    hull: 'carrier',    modules: ['hangar', 'hangar', 'hangar', null, 'aa_1', 'aa_1', 'carrier_engine_1', 'aa_1', 'secondary_1'] },
+  cv_small:    { name: 'Portaaviones pequeño',        hull: 'carrier',    modules: ['hangar', 'hangar', null, null, 'aa_1', null, null, null, null] },
+  ca:          { name: 'Crucero pesado',              hull: 'cruiser',    modules: ['hc_battery_1', 'hc_battery_1', null, 'hc_battery_1', 'aa_1', 'cruiser_engine_1', 'cruiser_armor_1', 'torpedo_1', 'aa_1', 'secondary_1', null] },
+  pz:          { name: 'Acorazado de bolsillo',       hull: 'cruiser',    modules: ['hc_battery_1', null, null, 'hc_battery_1', 'aa_1', 'cruiser_engine_1', 'cruiser_armor_1', 'torpedo_1', null, 'secondary_1', 'secondary_1'] },
+  cl:          { name: 'Crucero ligero',              hull: 'cruiser',    modules: ['lc_battery_1', 'lc_battery_1', null, 'lc_battery_1', 'aa_1', 'cruiser_engine_1', 'cruiser_armor_1', 'torpedo_1', 'aa_1', null, null] },
+  cl_old:      { name: 'Crucero ligero antiguo',      hull: 'cruiser',    modules: ['lc_battery_1', 'lc_battery_1', null, null, 'aa_1', null, null, 'torpedo_1', null, null, null] },
+  dd:          { name: 'Destructor moderno',          hull: 'destroyer',  modules: ['light_battery_1', null, 'torpedo_1', 'light_battery_1', 'aa_1', 'light_engine_1', 'torpedo_1', null] },
+  dd_old:      { name: 'Destructor antiguo',          hull: 'destroyer',  modules: ['light_battery_1', null, 'torpedo_1', 'light_battery_1', null, null, null, null] },
+  ss:          { name: 'Submarino',                   hull: 'submarine',  modules: ['sub_torpedo_1', 'hydrophones', 'sub_torpedo_1'] }
+};
+// ships: [diseño, ['nombre', …]] o [diseño, cantidad, 'prefijo'] (se numeran). Las flotas de más de 12 barcos se dividen.
+const STARTING_NAVIES = {
+  GBR: { prefix: 'HMS ', fleets: [   // Queen Elizabeth y Valiant estaban en reconstrucción: no se incluyen
+    { name: 'Home Fleet', zone: 'NORTH_SEA', ships: [['bb_modern', ['Nelson', 'Rodney']], ['bb_old', ['Royal Oak', 'Royal Sovereign', 'Ramillies']], ['bc', ['Hood', 'Renown', 'Repulse']],
+      ['cv', ['Ark Royal']], ['ca', ['Norfolk', 'Suffolk']], ['cl', ['Southampton', 'Glasgow', 'Sheffield', 'Newcastle', 'Aurora', 'Belfast', 'Edinburgh']], ['dd', 24, 'Destructor T/J/K ']] },
+    { name: 'Fuerza del Canal', zone: 'CHANNEL', ships: [['bb_old', ['Resolution', 'Revenge']], ['cv', ['Courageous']], ['cl_old', 8, 'Crucero C/D '], ['dd_old', 20, 'Destructor V/W ']] },
+    { name: 'Flota del Mediterráneo', zone: 'EAST_MED', ships: [['bb_modern', ['Warspite', 'Barham', 'Malaya']], ['cv', ['Glorious']], ['cl', ['Arethusa', 'Penelope', 'Galatea', 'Gloucester', 'Liverpool']],
+      ['cl_old', 4, 'Crucero D '], ['dd', 24, 'Destructor G/H/I ']] },
+    { name: 'Atlántico', zone: 'NORTH_ATLANTIC', ships: [['ca', ['Kent', 'Berwick', 'Cornwall', 'Cumberland', 'London', 'Devonshire', 'Shropshire', 'Sussex', 'Dorsetshire', 'York', 'Exeter']],
+      ['cl', ['Ajax', 'Achilles', 'Neptune', 'Orion', 'Leander']], ['cv', ['Furious']], ['cv_small', ['Eagle', 'Hermes', 'Argus']], ['dd_old', 30, 'Destructor A–F ']] },
+    { name: 'Submarinos', zone: 'NORTH_SEA', ships: [['ss', 45, 'Submarino ']] } ] },
+  DEU: { prefix: '', fleets: [   // Bismarck, Tirpitz y Prinz Eugen aún no estaban en servicio
+    { name: 'Flota de Alta Mar', zone: 'NORTH_SEA', ships: [['bc_armored', ['Scharnhorst', 'Gneisenau']], ['ca', ['Admiral Hipper', 'Blücher']],
+      ['cl', ['Köln', 'Leipzig', 'Nürnberg', 'Königsberg', 'Karlsruhe']], ['cl_old', ['Emden']], ['dd', 22, 'Z ']] },
+    { name: 'Acorazados de bolsillo', zone: 'NORTH_ATLANTIC', ships: [['pz', ['Deutschland', 'Admiral Graf Spee', 'Admiral Scheer']]] },
+    { name: 'U-Boote', zone: 'NORTH_SEA', ships: [['ss', 57, 'U-']] } ] },
+  FRA: { prefix: '', fleets: [
+    { name: 'Force de Raid', zone: 'BISCAY', ships: [['bc_armored', ['Dunkerque', 'Strasbourg']], ['cl', ['Gloire', 'Montcalm', 'Georges Leygues']], ['dd', 8, 'Contratorpedero ']] },
+    { name: 'Flota del Atlántico', zone: 'CHANNEL', ships: [['bb_old', ['Bretagne', 'Provence', 'Lorraine', 'Courbet', 'Paris']], ['cv_small', ['Béarn']],
+      ['cl_old', ['Duguay-Trouin', 'Primauguet', 'Jeanne d’Arc']], ['dd', 12, 'Contratorpedero ']] },
+    { name: 'Escuadra del Mediterráneo', zone: 'WEST_MED', ships: [['ca', ['Algérie', 'Foch', 'Dupleix', 'Colbert', 'Duquesne', 'Tourville', 'Suffren']],
+      ['cl', ['La Galissonnière', 'Jean de Vienne', 'Marseillaise', 'Émile Bertin']], ['cl_old', ['Lamotte-Picquet']], ['dd', 20, 'Torpedero ']] },
+    { name: 'Submarinos', zone: 'WEST_MED', ships: [['ss', 70, 'Sumergible ']] } ] },
+  ITA: { prefix: '', fleets: [   // Andrea Doria y Caio Duilio en reconstrucción; Littorio y Vittorio Veneto entran en 1940
+    { name: 'Primera Escuadra', zone: 'CENTRAL_MED', ships: [['bb_old', ['Conte di Cavour', 'Giulio Cesare']],
+      ['cl', ['Duca degli Abruzzi', 'Giuseppe Garibaldi', 'Eugenio di Savoia', 'Duca d’Aosta', 'Raimondo Montecuccoli', 'Muzio Attendolo']], ['dd', 16, 'Cacciatorpediniere ']] },
+    { name: 'Segunda Escuadra', zone: 'CENTRAL_MED', ships: [['ca', ['Trento', 'Trieste', 'Bolzano', 'Zara', 'Fiume', 'Gorizia', 'Pola']],
+      ['cl_old', ['Alberto di Giussano', 'Alberico da Barbiano', 'Bartolomeo Colleoni', 'Giovanni delle Bande Nere', 'Armando Diaz', 'Luigi Cadorna']], ['dd', 16, 'Cacciatorpediniere ']] },
+    { name: 'Sommergibili', zone: 'CENTRAL_MED', ships: [['ss', 100, 'Sommergibile ']] } ] },
+  SOV: { prefix: '', fleets: [
+    { name: 'Flota del Báltico', zone: 'BALTIC', ships: [['bb_old', ['Marat', 'Oktyabrskaya Revolyutsiya']], ['cl', ['Kirov']], ['dd', 15, 'Destructor ']] },
+    { name: 'Submarinos del Báltico', zone: 'BALTIC', ships: [['ss', 50, 'Submarino ']] },
+    { name: 'Flota del Mar Negro', zone: 'BLACK_SEA', ships: [['bb_old', ['Parizhskaya Kommuna']], ['cl_old', ['Krasny Kavkaz', 'Krasny Krym', 'Chervona Ukraina']], ['dd', 10, 'Destructor '], ['ss', 40, 'Submarino ']] },
+    { name: 'Flota del Norte', zone: 'BARENTS', ships: [['dd', 8, 'Destructor '], ['ss', 15, 'Submarino ']] } ] },
+  POL: { prefix: 'ORP ', fleets: [
+    { name: 'Flota polaca', zone: 'BALTIC', ships: [['dd', ['Błyskawica', 'Grom', 'Burza', 'Wicher']], ['ss', ['Orzeł', 'Wilk', 'Sęp', 'Ryś', 'Żbik']]] } ] }
+};
+
 const ENEMY_TEST_OCCUPATIONS = {
   GBR: [ { region: 'POL_POZNAN', owner: 'DEU', compliance: 0, resistance: 20 } ]
 };
@@ -1188,8 +1245,63 @@ function createBaseState(playerCountry, seed) {
   };
 }
 
+// Lista de barcos de una marina: [{ name, design, fleet, zone }]
+function navyShips(country) {
+  const nv = STARTING_NAVIES[country]; if (!nv) return [];
+  const out = [];
+  for (const f of nv.fleets) for (const [d, a, pre] of f.ships) {
+    const names = Array.isArray(a) ? a.map(n => nv.prefix + n) : Array.from({ length: a }, (_, i) => `${pre}${i + 1}`);
+    for (const name of names) out.push({ name, design: d, fleet: f.name, zone: f.zone });
+  }
+  return out;
+}
+function cleanDesignModules(d) {   // asegura que cada módulo cabe en su ranura con tipo
+  const def = NAVY_DESIGNS[d];
+  return def.modules.map((m, i) => (m && slotAllows(def.hull, i, m) ? m : null));
+}
+// Crea las marinas de 1939: el jugador recibe plantillas, barcos y flotas (en espera); la IA, flotas en patrulla
+function setupNavies(s) {
+  if (s.historicNavies) return s;
+  const P = s.playerCountry;
+  for (const c of Object.keys(STARTING_NAVIES)) {
+    const ships = navyShips(c);
+    const byFleet = {};
+    for (const x of ships) (byFleet[x.fleet] ||= { zone: x.zone, list: [] }).list.push(x);
+    if (c === P) {
+      const tplIds = {};
+      for (const d of [...new Set(ships.map(x => x.design))]) {
+        const id = s.nextId++; tplIds[d] = id;
+        s.templates.push({ id, name: `${NAVY_DESIGNS[d].name} (${countryName(c)} 1939)`, hull: NAVY_DESIGNS[d].hull, modules: cleanDesignModules(d), historic: true });
+      }
+      for (const [fname, g] of Object.entries(byFleet)) {
+        for (let i = 0; i < g.list.length; i += NAVAL.maxShipsPerFleet) {
+          const part = g.list.slice(i, i + NAVAL.maxShipsPerFleet), fid = s.nextId++;
+          const n = Math.ceil(g.list.length / NAVAL.maxShipsPerFleet);
+          s.fleets.push({ id: fid, name: n > 1 ? `${fname} ${i / NAVAL.maxShipsPerFleet + 1}` : fname, owner: P, ai: false, zone: g.zone,
+            mission: null, target: null, targetZone: null, path: [], hopDaysLeft: 0, clearDays: 0 });
+          for (const x of part) {
+            const def = NAVY_DESIGNS[x.design], mods = cleanDesignModules(x.design), st = designStats(def.hull, mods);
+            s.ships.push({ id: s.nextId++, name: x.name, tplId: tplIds[x.design], hull: def.hull, modules: mods, dockDays: 0, refits: 0, builtDay: -1, hp: st.hp, org: st.org, fleetId: fid });
+          }
+        }
+      }
+    } else {
+      for (const [fname, g] of Object.entries(byFleet)) {
+        for (let i = 0; i < g.list.length; i += NAVAL.maxShipsPerFleet) {
+          const part = g.list.slice(i, i + NAVAL.maxShipsPerFleet), n = Math.ceil(g.list.length / NAVAL.maxShipsPerFleet);
+          s.fleets.push({ id: s.nextId++, name: n > 1 ? `${fname} ${i / NAVAL.maxShipsPerFleet + 1}` : fname, owner: c, ai: true, zone: g.zone,
+            mission: 'patrol', target: g.zone, path: [], hopDaysLeft: 0, clearDays: 0,
+            ships: part.map(x => { const def = NAVY_DESIGNS[x.design], mods = cleanDesignModules(x.design), st = designStats(def.hull, mods);
+              return { id: s.nextId++, name: x.name, hull: def.hull, modules: mods, hp: st.hp, org: st.org }; }) });
+        }
+      }
+    }
+  }
+  s.historicNavies = true;
+  return s;
+}
 function createInitialState(playerCountry, seed) {
-  const s = setupNaval(createBaseState(playerCountry, seed));
+  const s = setupNavies(setupNaval(createBaseState(playerCountry, seed)));
   for (const id of occupiedRegionIds(s)) reinforceGarrison(s, id);
   return syncBuildings(s);
 }
@@ -1814,7 +1926,14 @@ function unlockHull(s, hullKey) {
 //   costo = costo del casco + suma(costos de módulos) + costo del casco × suma(costo +%)   [SUPUESTO del pack]
 //   velocidad = velocidad del casco × (1 + suma(% de velocidad))   (las armas restan, los motores suman)
 //   perforación del barco = la mayor (solo informativa; en combate cada arma usa la suya); vida = (vida del casco + PV fijos) × (1 + PV %)
+const DESIGN_CACHE = new Map();
 function designStats(hullKey, modules) {
+  const key = hullKey + '|' + modules.join(',');
+  let v = DESIGN_CACHE.get(key);
+  if (!v) { v = designStatsRaw(hullKey, modules); DESIGN_CACHE.set(key, v); }
+  return v;
+}
+function designStatsRaw(hullKey, modules) {
   const h = HULLS[hullKey], used = modules.filter(Boolean);
   const sum = (k) => used.reduce((t, m) => t + (MODULES[m][k] || 0), 0);
   const cost = h.cost + sum('cost') + h.cost * sum('costPct');
@@ -2704,6 +2823,11 @@ function migrate(saved) {
     for (const b of Object.values(s.battles || {})) b.retreat ||= {};
     Object.assign(s, { pendingEvents: [], eventCooldown: {}, lastConvoyLoss: null });
     s.version = 12;
+  }
+  if (s.version === 12) {
+    // v13: marinas históricas de 1939 (se añaden a lo que ya tenías)
+    setupNavies(s);
+    s.version = 13;
   }
   return s.version === CONFIG.schemaVersion ? { state: s, migratedFrom: v < CONFIG.schemaVersion ? v : null } : { state: null };
 }
