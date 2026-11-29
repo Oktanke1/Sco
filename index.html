@@ -266,6 +266,8 @@
   .bu { padding: 6px 0; border-bottom: 1px solid var(--line); }
   .bu.sunk { opacity: .5; } .bu.out { opacity: .75; }
   .bu .bar-row { margin: 4px 0; }
+  .branch { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
+  .branch > div { flex: 1; } .branch small { display: block; color: var(--muted); font-size: 14px; }
   .mark-net { fill: none; stroke: #8fc3ff; stroke-width: 2; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
   .mark-disputed { fill: none; stroke: #e07b39; stroke-width: 2.5; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; }
 </style>
@@ -342,7 +344,7 @@
 const CONFIG = {
   saveKey: 'frente1939_save',
   legacySaveKeys: ['mareas_de_ceniza_save'],  // guardado de la v1 (mapa ficticio)
-  schemaVersion: 10,
+  schemaVersion: 11,
   defaultSeed: 19390901,
   startDateUTC: Date.UTC(1939, 8, 1),          // 1 de septiembre de 1939
   politicalPowerPerDay: 2,                     // [DISEÑO]
@@ -420,7 +422,7 @@ const PLAYABLE_ORDER = ['DEU', 'GBR', 'FRA', 'ITA', 'SOV'];
 // Guerras al 1-sep-1939 (simplificado: Reino Unido y Francia declaran el 3-sep; se adelanta al inicio).
 const INITIAL_WARS = [['DEU','POL'], ['GBR','DEU'], ['FRA','DEU'], ['SLO','POL']];
 
-// [REAL] (pack v3, 1B) Recursos de la barra superior del juego, en este orden. Que los 4 primeros estén siempre visibles es una indicación de la tarea, no un dato [REAL].
+// [SUPUESTO] (pack v3, 1B) Lista y orden de la barra superior: no verificados. Que los 4 primeros estén siempre visibles es una indicación de la tarea.
 const NATIONAL_RESOURCES = [
   { key:'politicalPower', label:'Poder político',     short:'Poder',    icon:'pp' },
   { key:'stability',      label:'Estabilidad',        short:'Estab.',   icon:'stab', pct:true },
@@ -443,7 +445,7 @@ const ECONOMY = {
   missingResourceFactor: 0.5, // [DISEÑO] una línea sin alguno de sus recursos produce al 50%
   maxLineQuantity: 99
 };
-// [REAL] Recursos del juego. [DISEÑO] Sin comercio ni sectores civiles: el saldo mensual se acumula en reservas.
+// [SUPUESTO] Lista de los seis recursos (no verificada). [DISEÑO] Sin comercio ni sectores civiles: el saldo mensual se acumula en reservas.
 const RESOURCES = {
   steel: { name: 'Acero' }, oil: { name: 'Petróleo' }, aluminium: { name: 'Aluminio' },
   tungsten: { name: 'Tungsteno' }, chromium: { name: 'Cromo' }, rubber: { name: 'Caucho' }
@@ -559,40 +561,59 @@ const START_EQUIPMENT = {
 
 /* ---------- Fase 3: agencia de inteligencia ---------- */
 const AGENCY = {
-  buildDays: 30, factories: 2,     // cada proyecto ocupa 2 fábricas civiles durante 30 días
-  maxLevel: 5,                     // nivel 0 = creada (1 operativo); cada nivel +1 operativo
-  baseSuccess: 55, perLevel: 5, capturedPenalty: 3,
-  captureOnFail: 0.35, captureDays: 10,
-  rescueCost: 75,                  // mano de obra (antes 15)
-  recruitCost: 50,                 // mano de obra (antes 10)
-  espionageChance: 0.03,
-  catchBase: 0.25, catchPerOp: 0.20, catchInterrogator: 0.25,
-  propagandaStep: 0.3,             // - estabilidad del país objetivo por día y operativo
-  propagandaFloor: 20,
-  stabilityRecovery: 0.1,
-  defaultEnemyStability: 60,
-  sabotageDays: 14
+  buildDays: 30, factories: 2,     // [REAL] fábricas civiles durante 30 días; [DISEÑO] 2 fábricas, una obra a la vez
+  upgradesPerBranch: 3,            // [DISEÑO] 3 mejoras por rama (15 en total)
+  operativesPerUpgrades: 5,        // [REAL] +1 operativo cada 5 mejoras
+  maxOperatives: 10,               // [REAL]
+  spymasterPP: 50, spymasterMinUpgrades: 3,   // [REAL]
+  spymasterOperatives: 2,          // [DISEÑO]
+  operationsBonus: 3,              // [DISEÑO] +3% de éxito por mejora de Operaciones
+  defenseBonus: 0.05,              // [DISEÑO] +5% a capturar espías por mejora de Defensa
+  baseSuccess: 55, traitBonus: 20, capturedPenalty: 3,   // [DISEÑO] (penalización por capturados: de la v2)
+  captureOnFail: 0.35, captureDays: 10,                  // [DISEÑO]
+  rescueCost: 15,                  // [DISEÑO] mano de obra (miles)
+  recruitCost: 50,                 // [DISEÑO] reponer un operativo muerto (mano de obra)
+  espionageChance: 0.03,           // [DISEÑO]
+  catchBase: 0.25, catchPerOp: 0.20, catchInterrogator: 0.25,   // [DISEÑO]
+  propagandaStep: 0.3, propagandaFloor: 20,   // [DISEÑO] − estabilidad y apoyo a la guerra por día y operativo
+  stabilityRecovery: 0.1, defaultEnemyStability: 60, defaultEnemyWarSupport: 50,
+  sabotageDays: 14,                // [DISEÑO]
+  contactsTarget: 10,              // [REAL] +10% al objetivo de resistencia
+  boostTarget: 10, boostBonusTarget: 20,   // [REAL] +10%, o +20% con bono
+  collabMin: 30, collabMax: 45, collabCap: 100, collabGovAt: 80   // [REAL]
+};
+const AGENCY_BRANCHES = {   // [REAL] 5 ramas; efectos [DISEÑO]
+  crypto:     { name: 'Criptología',                  effect: 'Sin efecto hasta una fase futura' },
+  defense:    { name: 'Defensa',                      effect: '+5% a capturar espías enemigos por mejora' },
+  intel:      { name: 'Inteligencia',                 effect: 'Nivel 1: estabilidad y apoyo a la guerra enemigos · 2: flotas enemigas · 3: producción sin infiltrar' },
+  operations: { name: 'Operaciones',                  effect: '+3% de éxito en operaciones por mejora' },
+  training:   { name: 'Entrenamiento de operativos',  effect: '+1 rasgo para los operativos nuevos por mejora' }
 };
 const TRAITS = {
   saboteur:     { name: 'Saboteador',   desc: '+20% de éxito en sabotaje' },
   interrogator: { name: 'Interrogador', desc: '+25% de capturar espías enemigos' },
-  infiltrator:  { name: 'Infiltrado',   desc: '-30% de duración al infiltrar' }
+  infiltrator:  { name: 'Infiltrado',   desc: '+20% de éxito al infiltrar' }
 };
 const TRAIT_KEYS = ['saboteur', 'interrogator', 'infiltrator'];
 // Nombres en clave genéricos (no son personajes históricos).
 const OP_NAMES = ['Vega', 'Sorel', 'Marek', 'Ilvane', 'Okoro', 'Tamsin', 'Brandt', 'Qadir', 'Lenhart', 'Yuste', 'Rhodes', 'Idris'];
-// target: 'region' = región de un país hostil · 'country' = gobierno de un país hostil
+// target: 'occupied' = estado ocupado por un país en guerra contigo · 'enemyState' = estado de un país en guerra contigo
+// 'country' = gobierno de un país hostil. Duraciones [DISEÑO]; costo en acero [DISEÑO, de la v2].
 const OPS = {
-  contacts:   { name: 'Hacer contactos de resistencia', days: 10, ops: 1, steel: 10, target: 'region',  needNet: 0,
-                desc: '+20 de red en una región hostil.' },
-  boost:      { name: 'Impulsar resistencia',           days: 10, ops: 1, steel: 15, target: 'region',  needNet: 20,
-                desc: '+15 de resistencia local. Ocupar esa región cuesta menos mano de obra.' },
-  sabotage:   { name: 'Sabotaje dirigido',              days: 7,  ops: 1, steel: 20, target: 'region',  needNet: 20,
-                desc: 'La región queda sabotada 14 días: ocuparla cuesta 25 menos de mano de obra.' },
-  infiltrate: { name: 'Infiltrar gobierno',             days: 14, ops: 2, steel: 25, target: 'country', needNet: 0,
-                desc: 'Revela la producción diaria de ese país.' },
-  collab:     { name: 'Fomentar colaboración',          days: 20, ops: 2, steel: 30, target: 'region',  needNet: 0,
-                desc: 'Crea un gobierno títere local: al ocupar la región empieza con cumplimiento 25 y resistencia 25.' }
+  contacts:   { name: 'Hacer contactos de resistencia', days: 10, ops: 1, steel: 10, target: 'occupied',
+                desc: 'Crea un contacto local: +10% al objetivo de resistencia del estado y habilita las operaciones siguientes.' },
+  boost:      { name: 'Reforzar resistencia',           days: 10, ops: 1, steel: 15, target: 'occupied', needContact: true,
+                desc: '+10% al objetivo de resistencia, o +20% con bono (operativo natural del país del estado) [SUPUESTO].' },
+  sabotage:   { name: 'Sabotaje dirigido',              days: 7,  ops: 1, steel: 20, target: 'occupied', needContact: true,
+                desc: 'Usa los contactos para sabotear el estado 14 días (ocuparlo cuesta 25 menos de mano de obra).' },
+  infiltrate: { name: 'Infiltrar gobierno civil',       days: 14, ops: 2, steel: 25, target: 'country',
+                desc: 'Un activo en el gobierno enemigo: revela su producción.' },
+  collab:     { name: 'Colaboración local',             days: 20, ops: 2, steel: 30, target: 'enemyState',
+                desc: '+30% a +45% de colaboración (hasta 100%). Al ocupar el estado, su cumplimiento inicial es ese %. Con 80%: gobierno colaboracionista (no en democracias).' }
+};
+// [DISEÑO] Precarga de prueba: estados ocupados por un enemigo al empezar (para operar contra ellos)
+const ENEMY_TEST_OCCUPATIONS = {
+  GBR: [ { region: 'POL_POZNAN', owner: 'DEU', compliance: 0, resistance: 20 } ]
 };
 
 /* ---------- Fase 4: astillero (clases genéricas, valores de diseño) ---------- */
@@ -631,7 +652,7 @@ const SLOT_TYPES = {
   flex:         { name: 'Montaje polivalente', allow: ['light_battery_1', 'light_battery_2', 'secondary_1', 'aa_1', 'aa_2', 'torpedo_1', 'torpedo_2', 'radar_1', 'radar_2'] },
   torpedo:      { name: 'Lanzatorpedos',       allow: ['torpedo_1', 'torpedo_2'] },
   aa:           { name: 'Antiaéreo',           allow: ['aa_1', 'aa_2'] },
-  sensor:       { name: 'Control de tiro',     allow: ['radar_1', 'radar_2'] },
+  sensor:       { name: 'Sensores (radar)',    allow: ['radar_1', 'radar_2'] },   // el módulo "control de tiro" del juego no se incluye: [NO VERIFICADO], sin cifras
   deck:         { name: 'Cubierta de vuelo',   allow: ['hangar'] },
   sub_torpedo:  { name: 'Tubos de torpedo',    allow: ['sub_torpedo_1'] },
   sub_sensor:   { name: 'Sensores',            allow: ['hydrophones'] },
@@ -707,7 +728,7 @@ const MODULES = {
   cruiser_engine_1:  { name: 'Motor de crucero I',           icon: 'engine', speed: 0.20, fuel: 12, costPct: 0.15,  hulls: ['cruiser'] },
   heavy_engine_1:    { name: 'Motor pesado I',               icon: 'engine', speed: 0.20, fuel: 20, costPct: 0.175, hulls: ['battleship'] },
   carrier_engine_1:  { name: 'Motor de portaaviones I',      icon: 'engine', speed: 0.30, fuel: 12, costPct: 0.10,  hulls: ['carrier'] },
-  hangar:            { name: 'Hangar',                       icon: 'hangar', squadrons: 2, cost: 200, hulls: ['carrier'] }   // [DISEÑO] (cifras no verificadas)
+  hangar:            { name: 'Hangar',                       icon: 'hangar', squadrons: 2, cost: 200, hulls: ['carrier'], unverified: true }   // [NO VERIFICADO]: sin cifras reales; 2 escuadrones = [DISEÑO] del pack, costo 200 = [DISEÑO]; sin efecto en combate
 };
 const MODULE_ORDER = Object.keys(MODULES);
 
@@ -1113,7 +1134,7 @@ function newRegionState(r) {
   return { ownerCountry: r.ownerCountry, coreOf: r.coreOf, compliance: historicOccupation ? COMPLIANCE.startNonCoreAtGameStart : 0,
            resistance: historicOccupation ? RESISTANCE.startOnOccupy : 0,
            law: DEFAULT_LAW, garrison: { tpl: 'inf', manpower: 0, equipment: 0 }, disputed: false, rebelDivisions: 0,
-           network: 0, underground: 0, sabotagedUntil: 0, collab: false, rootOut: 0 };
+           contact: false, boost: 0, collaboration: 0, sabotagedUntil: 0, rootOut: 0 };
 }
 
 function createBaseState(playerCountry, seed) {
@@ -1122,6 +1143,9 @@ function createBaseState(playerCountry, seed) {
   for (const r of REGIONS_DATA) regions[r.id] = newRegionState(r);
   for (const occ of p.testOccupations) {
     Object.assign(regions[occ.region], { ownerCountry: playerCountry, compliance: occ.compliance, resistance: occ.resistance });
+  }
+  for (const occ of ENEMY_TEST_OCCUPATIONS[playerCountry] || []) {
+    Object.assign(regions[occ.region], { ownerCountry: occ.owner, compliance: occ.compliance, resistance: occ.resistance });
   }
   const s = (seed ?? CONFIG.defaultSeed) >>> 0;
   return {
@@ -1141,9 +1165,9 @@ function createBaseState(playerCountry, seed) {
     atWar: [...INITIAL_WARS, ...p.extraWars].map(w => [...w]),
     regions,
     log: [],
-    agency: { exists: false, level: 0, project: null },
+    agency: { exists: false, project: null, upgrades: { crypto: 0, defense: 0, intel: 0, operations: 0, training: 0 }, spymaster: false },
     operatives: [], operations: [], nextId: 1,
-    enemyStability: {},
+    enemyStability: {}, enemyWarSupport: {},
     intel: { infiltrated: {}, reports: [] },
     templates: [], productionLines: [], ships: [],
     equipment: { ...START_EQUIPMENT[playerCountry] },
@@ -1216,8 +1240,14 @@ function garrisonTargetUnits(s, id) { const req = garrisonRequired(s, id); retur
 
 // Desglose del objetivo de resistencia [REAL] con el orden [SUPUESTO]:
 // base + modificadores (salvo cumplimiento) → piso 10 → − cumplimiento (máx. 50) → piso 0.
+function isOccupiedState(s, id) { const r = s.regions[id]; return r.ownerCountry !== r.coreOf; }
+function occupierStability(s, c) { return c === s.playerCountry ? s.nation.stability : enemyStability(s, c); }
+function countryAtPeace(s, c) { return enemiesOf(s, c).length === 0; }
+// [SUPUESTO] la IA ocupa con Supervisión civil y guarnición al 100%
+function stateGarrisonEff(s, id) { return isOccupiedByPlayer(s, id) ? garrisonEfficiency(s, id) : 1; }
 function resistanceBreakdown(state, id, noContagion) {
-  const r = getRegion(state, id), R = RESISTANCE, law = LAWS[r.law], eff = garrisonEfficiency(state, id);
+  const r = getRegion(state, id), R = RESISTANCE, law = LAWS[r.law], eff = stateGarrisonEff(state, id);
+  const occupier = r.ownerCountry, mine = occupier === state.playerCountry;
   const popPeople = r.population * 1000;
   const agents = r.rootOut || 0;
   const terms = [
@@ -1225,16 +1255,18 @@ function resistanceBreakdown(state, id, noContagion) {
     ['País capituló (no modelado)', 0],
     ['Gobierno en el exilio (no modelado)', 0],
     ['Reclamación del ocupante (no modelada)', 0],
-    ['Ocupante en paz', atPeace(state) ? R.atPeace : 0],
+    ['Ocupante en paz', countryAtPeace(state, occupier) ? R.atPeace : 0],
     [`VP ${r.vp}`, vpResistanceBonus(r.vp)],
-    [`Estabilidad ${state.nation.stability}%`, stabilityResistanceModifier(state.nation.stability)],
+    [`Estabilidad del ocupante ${fmt1(occupierStability(state, occupier))}%`, stabilityResistanceModifier(occupierStability(state, occupier))],
     ['Población pequeña', popPeople < 1000 ? R.smallPop1k : popPeople < 10000 ? R.smallPop10k : 0],
     [`Ley: ${law.name}${eff < 1 ? ` (× eficiencia ${Math.round(eff * 100)}%)` : ''}`, law.res * eff],
-    [`Eliminar resistencia (${agents} agente${agents === 1 ? '' : 's'})`, agents ? R.rootOutFirst * (1 + (agents - 1) * R.rootOutExtraEfficiency) : 0]
+    [`Eliminar resistencia (${agents} agente${agents === 1 ? '' : 's'})`, mine && agents ? R.rootOutFirst * (1 + (agents - 1) * R.rootOutExtraEfficiency) : 0],
+    ['Contactos de resistencia (inteligencia enemiga)', !mine && r.contact ? AGENCY.contactsTarget : 0],
+    ['Reforzar resistencia (inteligencia enemiga)', !mine ? (r.boost || 0) : 0]
   ];
   if (!noContagion) {
     const own = resistanceBreakdown(state, id, true).target;
-    const nb = r.neighbors.filter(n => isOccupiedByPlayer(state, n)).map(n => resistanceBreakdown(state, n, true).target);
+    const nb = r.neighbors.filter(n => isOccupiedState(state, n) && state.regions[n].ownerCountry === occupier).map(n => resistanceBreakdown(state, n, true).target);
     const hi = nb.length ? Math.max(...nb) : 0;
     terms.push(['Contagio del vecino más alto', hi > own ? R.contagion * (hi - own) : 0]);
   }
@@ -1424,7 +1456,7 @@ function reinforceGarrison(s, id) {
 function adjacentToPlayer(state, id) { return REGION_BY_ID[id].neighbors.some(nb => state.regions[nb].ownerCountry === state.playerCountry); }
 function occupyCost(state, id) {
   const r = state.regions[id], O = OCCUPATION;
-  const c = O.occupyCost - Math.floor((r.underground || 0) / 5) * O.undergroundDiscount - ((r.sabotagedUntil || 0) > state.day ? O.sabotageDiscount : 0);
+  const c = O.occupyCost - ((r.sabotagedUntil || 0) > state.day ? O.sabotageDiscount : 0);
   return Math.max(O.minOccupyCost, c);
 }
 // Motivo por el que no se puede ocupar ('' = se puede).
@@ -1443,10 +1475,11 @@ function occupy(state, id) {
   const n = clone(state), r = n.regions[id];
   n.nation.manpower -= occupyCost(state, id);
   // [REAL] resistencia 1% al ocupar; el nuevo dueño recibe 0.5 × el cumplimiento anterior
+  // [REAL] con colaboración local, el cumplimiento inicial es ese %
   let comp = r.compliance * COMPLIANCE.transferFactor, extra = '';
-  if (r.collab) { comp = Math.max(comp, 25); extra = ' (gobierno títere: empieza con cumplimiento 25)'; }   // Fase 3 v2 [DISEÑO]
+  if (r.collaboration > 0) { comp = r.collaboration; extra = ` (colaboración local: cumplimiento inicial ${fmt1(comp)}%)`; }
   Object.assign(r, { ownerCountry: n.playerCountry, resistance: RESISTANCE.startOnOccupy, compliance: comp, disputed: false, law: DEFAULT_LAW,
-    garrison: { tpl: 'inf', manpower: 0, equipment: 0 }, rebelDivisions: 0, network: 0, underground: 0, sabotagedUntil: 0, collab: false, rootOut: 0 });
+    garrison: { tpl: 'inf', manpower: 0, equipment: 0 }, rebelDivisions: 0, contact: false, boost: 0, collaboration: 0, sabotagedUntil: 0, rootOut: 0 });
   reinforceGarrison(n, id);
   // la invasión naval termina al ocupar la región
   for (const f of n.fleets) if (!f.ai && f.mission === 'invasion' && f.target === id) { f.mission = null; f.target = null; f.clearDays = 0; }
@@ -1457,40 +1490,67 @@ function occupy(state, id) {
 
 /* ---------- Inteligencia ---------- */
 function freeCivil(s) { return s.nation.civFactories - (s.agency.project ? AGENCY.factories : 0); }
-function agencyCap(s) { return s.agency.exists ? 1 + s.agency.level : 0; }
+function totalUpgrades(s) { return Object.values(s.agency.upgrades || {}).reduce((t, v) => t + v, 0); }
+// [REAL] 1 operativo al crear la agencia, +1 cada 5 mejoras, máximo 10; maestro espía +2 [DISEÑO]
+function agencyCap(s) {
+  if (!s.agency.exists) return 0;
+  return Math.min(AGENCY.maxOperatives, 1 + Math.floor(totalUpgrades(s) / AGENCY.operativesPerUpgrades) + (s.agency.spymaster ? AGENCY.spymasterOperatives : 0));
+}
 function aliveOps(s) { return s.operatives.filter(o => o.status !== 'dead'); }
 function capturedCount(s) { return s.operatives.filter(o => o.status === 'captured').length; }
 function freeOps(s) { return s.operatives.filter(o => o.status === 'free'); }
 function recruitSlots(s) { return agencyCap(s) - aliveOps(s).length; }
 function getOp(s, id) { return s.operatives.find(o => o.id === id) || null; }
-function enemyStability(s, c) {
-  return s.enemyStability[c] ?? (PLAYABLE[c] ? PLAYABLE[c].stability : AGENCY.defaultEnemyStability);
-}
+function hasTrait(o, k) { return (o.traits || []).includes(k); }
+function enemyStability(s, c) { return s.enemyStability[c] ?? (PLAYABLE[c] ? PLAYABLE[c].stability : AGENCY.defaultEnemyStability); }
 function baseStability(c) { return PLAYABLE[c] ? PLAYABLE[c].stability : AGENCY.defaultEnemyStability; }
-
-function makeOperative(s) {
+function enemyWarSupport(s, c) { return (s.enemyWarSupport || {})[c] ?? baseWarSupport(c); }
+function baseWarSupport(c) { return PLAYABLE[c] ? PLAYABLE[c].warSupport : AGENCY.defaultEnemyWarSupport; }
+// Nacionalidades posibles: tu país y aliados (mismo bando) con estados core ocupados por un enemigo [DISEÑO]
+function operativeNationalities(s) {
+  const P = s.playerCountry, fac = COUNTRIES[P].faction, out = [P];
+  for (const r of Object.values(s.regions)) {
+    const c = r.coreOf;
+    if (c !== P && !out.includes(c) && COUNTRIES[c] && COUNTRIES[c].faction === fac && r.ownerCountry !== c && isAtWar(s, P, r.ownerCountry)) out.push(c);
+  }
+  return out;
+}
+function makeOperative(s, nationality) {
   const name = 'Agente ' + OP_NAMES[Math.floor(rnd(s) * OP_NAMES.length)];
-  const trait = TRAIT_KEYS[Math.floor(rnd(s) * TRAIT_KEYS.length)];
+  const nTraits = Math.min(TRAIT_KEYS.length, 1 + (s.agency.upgrades?.training || 0));   // Entrenamiento: +1 rasgo [DISEÑO]
+  const pool = [...TRAIT_KEYS], traits = [];
+  while (traits.length < nTraits) traits.push(pool.splice(Math.floor(rnd(s) * pool.length), 1)[0]);
   const id = s.nextId++;
-  const o = { id, name: name + ' #' + id, trait, status: 'free', target: null, opId: null, captureLeft: 0 };
+  const o = { id, name: name + ' #' + id, traits, nationality: nationality || s.playerCountry, status: 'free', target: null, opId: null, captureLeft: 0 };
   s.operatives.push(o);
   return o;
 }
-function canStartAgency(s) {
-  if (s.agency.project) return false;
-  if (s.agency.exists && s.agency.level >= AGENCY.maxLevel) return false;
-  return freeCivil(s) >= AGENCY.factories;
+function canStartAgency(s) { return !s.agency.exists && !s.agency.project && freeCivil(s) >= AGENCY.factories; }
+function canUpgrade(s, branch) {
+  return s.agency.exists && !s.agency.project && AGENCY_BRANCHES[branch] && s.agency.upgrades[branch] < AGENCY.upgradesPerBranch && freeCivil(s) >= AGENCY.factories;
 }
-function startAgencyProject(s) {
-  if (!canStartAgency(s)) return s;
+function startAgencyProject(s, branch) {
+  if (branch ? !canUpgrade(s, branch) : !canStartAgency(s)) return s;
   const n = clone(s);
-  n.agency.project = { daysLeft: AGENCY.buildDays, toLevel: n.agency.exists ? n.agency.level + 1 : 0 };
-  addLog(n, n.agency.exists ? 'empieza la mejora de la agencia.' : 'empieza la creación de la agencia de inteligencia.');
+  n.agency.project = { kind: branch ? 'upgrade' : 'create', branch: branch || null, daysLeft: AGENCY.buildDays };
+  addLog(n, branch ? `empieza la mejora de ${AGENCY_BRANCHES[branch].name}.` : 'empieza la creación de la agencia de inteligencia.');
   return n;
 }
-function recruitOperative(s) {
+function canBeSpymaster(s) {
+  return s.agency.exists && !s.agency.spymaster && totalUpgrades(s) >= AGENCY.spymasterMinUpgrades && s.nation.politicalPower >= AGENCY.spymasterPP
+    && COUNTRIES[s.playerCountry].faction !== 'Neutral';   // independiente y en una facción
+}
+function becomeSpymaster(s) {
+  if (!canBeSpymaster(s)) return s;
+  const n = clone(s); n.nation.politicalPower -= AGENCY.spymasterPP; n.agency.spymaster = true;
+  while (aliveOps(n).length < agencyCap(n)) makeOperative(n);
+  addLog(n, `te conviertes en maestro espía de tu facción (−${AGENCY.spymasterPP} de poder político).`);
+  return n;
+}
+function recruitOperative(s, nationality) {
   if (!s.agency.exists || recruitSlots(s) <= 0 || s.nation.manpower < AGENCY.recruitCost) return s;
-  const n = clone(s); n.nation.manpower -= AGENCY.recruitCost; makeOperative(n); return n;
+  if (nationality && !operativeNationalities(s).includes(nationality)) return s;
+  const n = clone(s); n.nation.manpower -= AGENCY.recruitCost; makeOperative(n, nationality); return n;
 }
 function syncRootOut(s) {
   for (const r of Object.values(s.regions)) r.rootOut = 0;
@@ -1532,20 +1592,22 @@ function pickTeam(s, key, leadId) {
   if (!lead || lead.status !== 'free') return null;
   const need = OPS[key].ops;
   const others = freeOps(s).filter(o => o.id !== leadId);
-  if (key === 'infiltrate') others.sort((a, b) => (b.trait === 'infiltrator') - (a.trait === 'infiltrator'));
+  if (key === 'infiltrate') others.sort((a, b) => hasTrait(b, 'infiltrator') - hasTrait(a, 'infiltrator'));
   const team = [lead, ...others.slice(0, need - 1)];
   return team.length === need ? team : null;
 }
-function successChance(s, key, team) {
-  let p = AGENCY.baseSuccess + AGENCY.perLevel * s.agency.level - AGENCY.capturedPenalty * capturedCount(s);
-  for (const o of team) if (key === 'sabotage' && o.trait === 'saboteur') p += 20;
-  return clamp(p, 5, 95);
+// Éxito [DISEÑO]: 55% + 3% por mejora de Operaciones + 20% por rasgo − 3% por operativo capturado
+function successBreakdown(s, key, team) {
+  const parts = [['Base', AGENCY.baseSuccess], [`Operaciones (${s.agency.upgrades.operations})`, AGENCY.operationsBonus * s.agency.upgrades.operations]];
+  if (key === 'sabotage' && team.some(o => hasTrait(o, 'saboteur'))) parts.push(['Saboteador', AGENCY.traitBonus]);
+  if (key === 'infiltrate' && team.some(o => hasTrait(o, 'infiltrator'))) parts.push(['Infiltrado', AGENCY.traitBonus]);
+  if (capturedCount(s)) parts.push([`${capturedCount(s)} capturado(s)`, -AGENCY.capturedPenalty * capturedCount(s)]);
+  return parts;
 }
-function opDuration(key, team) {
-  let d = OPS[key].days;
-  if (key === 'infiltrate' && team.some(o => o.trait === 'infiltrator')) d = Math.ceil(d * 0.7);
-  return d;
-}
+function successChance(s, key, team) { return clamp(successBreakdown(s, key, team).reduce((t, x) => t + x[1], 0), 5, 95); }
+function opDuration(key) { return OPS[key].days; }
+// [SUPUESTO] bono de "Reforzar resistencia": el operativo que dirige es natural del país core del estado
+function boostAmount(s, lead, target) { return lead && lead.nationality === s.regions[target].coreOf ? AGENCY.boostBonusTarget : AGENCY.boostTarget; }
 // Países hostiles con territorio en el mapa (primero los que están en guerra contigo).
 function hostileCountries(s) {
   const owners = new Set(Object.values(s.regions).map(r => r.ownerCountry));
@@ -1553,17 +1615,19 @@ function hostileCountries(s) {
     .sort((a, b) => (isAtWar(s, s.playerCountry, b) - isAtWar(s, s.playerCountry, a)) || countryName(a).localeCompare(countryName(b)));
 }
 function validTargets(s, key) {
-  const def = OPS[key];
+  const def = OPS[key], P = s.playerCountry;
   if (def.target === 'country') return hostileCountries(s).filter(c => !s.intel.infiltrated[c]);
   return Object.keys(s.regions).filter(id => {
     const r = s.regions[id];
-    if (!isHostile(s, r.ownerCountry)) return false;
-    if (r.network < def.needNet) return false;
-    if (key === 'contacts' && r.network >= 100) return false;
+    if (!isAtWar(s, P, r.ownerCountry)) return false;
+    if (def.target === 'occupied' && r.ownerCountry === r.coreOf) return false;   // ocupado por un país en guerra contigo
+    if (def.needContact && !r.contact) return false;
+    if (key === 'contacts' && r.contact) return false;
+    if (key === 'boost' && r.boost >= AGENCY.boostBonusTarget) return false;
     if (key === 'sabotage' && r.sabotagedUntil > s.day) return false;
-    if (key === 'collab' && r.collab) return false;
+    if (key === 'collab' && r.collaboration >= AGENCY.collabCap) return false;
     return true;
-  }).sort((a, b) => s.regions[b].network - s.regions[a].network || REGION_BY_ID[a].name.localeCompare(REGION_BY_ID[b].name));
+  }).sort((a, b) => REGION_BY_ID[a].name.localeCompare(REGION_BY_ID[b].name));
 }
 function checkLaunch(s, key, leadId, target) {
   const def = OPS[key], res = { ok: false, reason: '', team: null, chance: 0, days: 0 };
@@ -1572,10 +1636,10 @@ function checkLaunch(s, key, leadId, target) {
   if (!team) { res.reason = `Necesitas ${def.ops} operativo${def.ops > 1 ? 's libres' : ' libre'}.`; return res; }
   if (s.nation.steel < def.steel) { res.reason = `Faltan recursos: ${def.steel} de acero.`; return res; }
   if (!validTargets(s, key).includes(target)) {
-    res.reason = def.target === 'country' ? 'Elige un país hostil no infiltrado.' : `Elige una región hostil válida${def.needNet ? ` (red ≥ ${def.needNet})` : ''}.`;
+    res.reason = def.target === 'country' ? 'Elige un país hostil no infiltrado.' : def.needContact ? 'Necesitas un contacto de resistencia en ese estado.' : 'Elige un estado válido de un país en guerra contigo.';
     return res;
   }
-  Object.assign(res, { team, chance: successChance(s, key, team), days: opDuration(key, team), ok: true });
+  Object.assign(res, { team, chance: successChance(s, key, team), days: opDuration(key), ok: true });
   return res;
 }
 function targetName(def, target) { return def.target === 'country' ? 'el gobierno de ' + countryName(target) : REGION_BY_ID[target].name; }
@@ -1585,7 +1649,8 @@ function launchOp(s, key, leadId, target) {
   if (!chk.ok) return s;
   const n = clone(s), def = OPS[key];
   n.nation.steel -= def.steel;
-  const opr = { id: n.nextId++, key, target, team: chk.team.map(o => o.id), daysLeft: chk.days, totalDays: chk.days, chance: chk.chance };
+  const opr = { id: n.nextId++, key, target, team: chk.team.map(o => o.id), daysLeft: chk.days, totalDays: chk.days, chance: chk.chance,
+                boost: key === 'boost' ? boostAmount(n, getOp(n, leadId), target) : 0 };
   n.operations.push(opr);
   for (const id of opr.team) { const o = getOp(n, id); o.status = 'op'; o.opId = opr.id; o.target = null; }
   const txt = `empieza «${def.name}» en ${targetName(def, target)} (éxito ${chk.chance}%, ${chk.days} días).`;
@@ -1601,16 +1666,22 @@ function resolveOperation(s, opr, ev) {
   const free = () => team.forEach(o => { if (o.status === 'op') { o.status = 'free'; o.opId = null; } });
   const owner = def.target === 'country' ? opr.target : s.regions[opr.target].ownerCountry;
   const tn = targetName(def, opr.target);
-  if (!isHostile(s, owner)) { free(); report(s, ev, `«${def.name}» cancelada: ${tn} ya no es objetivo hostil.`, 'warn'); return; }
+  const stillValid = def.target === 'country' ? isHostile(s, owner) : isAtWar(s, s.playerCountry, owner);
+  if (!stillValid) { free(); report(s, ev, `«${def.name}» cancelada: ${tn} ya no es un objetivo válido.`, 'warn'); return; }
   if (rnd(s) * 100 < opr.chance) {
-    const r = def.target === 'region' ? s.regions[opr.target] : null;
-    if (opr.key === 'contacts') r.network = Math.min(100, r.network + 20);
-    else if (opr.key === 'boost') r.underground = Math.min(100, r.underground + 15);
+    const r = def.target === 'country' ? null : s.regions[opr.target];
+    let extra = '';
+    if (opr.key === 'contacts') { r.contact = true; extra = ` (+${AGENCY.contactsTarget}% al objetivo de resistencia)`; }
+    else if (opr.key === 'boost') { r.boost = Math.max(r.boost || 0, opr.boost || AGENCY.boostTarget); extra = ` (+${r.boost}% al objetivo)`; }
     else if (opr.key === 'sabotage') r.sabotagedUntil = s.day + 1 + AGENCY.sabotageDays;
     else if (opr.key === 'infiltrate') s.intel.infiltrated[opr.target] = true;
-    else if (opr.key === 'collab') r.collab = true;
+    else if (opr.key === 'collab') {
+      const add = AGENCY.collabMin + Math.floor(rnd(s) * (AGENCY.collabMax - AGENCY.collabMin + 1));
+      r.collaboration = Math.min(AGENCY.collabCap, (r.collaboration || 0) + add);
+      extra = ` (+${add}% → colaboración ${r.collaboration}%${r.collaboration >= AGENCY.collabGovAt ? (playerIdeology(s) === 'democracy' ? '; las democracias no pueden crear gobiernos colaboracionistas' : '; gobierno colaboracionista disponible') : ''})`;
+    }
     free();
-    report(s, ev, `Éxito: «${def.name}» en ${tn}.`, 'good', def.target === 'region' ? opr.target : null);
+    report(s, ev, `Éxito: «${def.name}» en ${tn}${extra}.`, 'good', def.target === 'country' ? null : opr.target);
   } else if (rnd(s) < AGENCY.captureOnFail) {
     const lost = team[0];
     free();
@@ -1624,8 +1695,8 @@ function resolveOperation(s, opr, ev) {
 
 function catchChance(s) {
   const home = freeOps(s);
-  let c = AGENCY.catchBase + AGENCY.catchPerOp * home.length;
-  if (home.some(o => o.trait === 'interrogator')) c += AGENCY.catchInterrogator;
+  let c = AGENCY.catchBase + AGENCY.catchPerOp * home.length + AGENCY.defenseBonus * (s.agency.upgrades?.defense || 0);
+  if (home.some(o => hasTrait(o, 'interrogator'))) c += AGENCY.catchInterrogator;
   return clamp(c, 0, 0.95);
 }
 function enemyProduction(s, c) {
@@ -1644,9 +1715,9 @@ function intelDay(s, ev) {
     s.agency.project.daysLeft--;
     if (s.agency.project.daysLeft <= 0) {
       const pr = s.agency.project; s.agency.project = null;
-      if (!s.agency.exists) { s.agency.exists = true; s.agency.level = 0; } else s.agency.level = pr.toLevel;
-      if (aliveOps(s).length < agencyCap(s)) makeOperative(s);
-      report(s, ev, s.agency.level === 0 ? 'La agencia de inteligencia está lista (1 operativo).' : `La agencia sube a nivel ${s.agency.level} (+1 operativo).`, 'good');
+      if (pr.kind === 'create') { s.agency.exists = true; report(s, ev, 'La agencia de inteligencia está lista (1 operativo).', 'good'); }
+      else { s.agency.upgrades[pr.branch]++; report(s, ev, `Mejora completada: ${AGENCY_BRANCHES[pr.branch].name} ${s.agency.upgrades[pr.branch]}/${AGENCY.upgradesPerBranch} (${totalUpgrades(s)} mejoras).`, 'good'); }
+      while (aliveOps(s).length < agencyCap(s)) { const o = makeOperative(s); report(s, ev, `Nuevo operativo: ${o.name}.`, 'good'); }
     }
   }
   for (const o of s.operatives) {
@@ -1659,13 +1730,14 @@ function intelDay(s, ev) {
   for (const [id, r] of Object.entries(s.regions)) {
     if (r.sabotagedUntil && s.day + 1 >= r.sabotagedUntil) { r.sabotagedUntil = 0; report(s, ev, REGION_BY_ID[id].name + ' se recupera del sabotaje.', '', id); }
   }
-  // propaganda: baja la estabilidad del país objetivo; sin propaganda se recupera
+  // propaganda [REAL]: baja la estabilidad y el apoyo a la guerra del país objetivo; sin propaganda se recuperan
+  s.enemyWarSupport ||= {};
   const prop = {};
   for (const o of s.operatives) if (o.status === 'propaganda') prop[o.target] = (prop[o.target] || 0) + 1;
-  for (const c of new Set([...Object.keys(prop), ...Object.keys(s.enemyStability)])) {
-    const cur = enemyStability(s, c);
-    s.enemyStability[c] = prop[c] ? Math.max(AGENCY.propagandaFloor, cur - AGENCY.propagandaStep * prop[c])
-                                  : Math.min(baseStability(c), cur + AGENCY.stabilityRecovery);
+  for (const c of new Set([...Object.keys(prop), ...Object.keys(s.enemyStability), ...Object.keys(s.enemyWarSupport)])) {
+    const st = enemyStability(s, c), ws = enemyWarSupport(s, c);
+    s.enemyStability[c] = prop[c] ? Math.max(AGENCY.propagandaFloor, st - AGENCY.propagandaStep * prop[c]) : Math.min(baseStability(c), st + AGENCY.stabilityRecovery);
+    s.enemyWarSupport[c] = prop[c] ? Math.max(AGENCY.propagandaFloor, ws - AGENCY.propagandaStep * prop[c]) : Math.min(baseWarSupport(c), ws + AGENCY.stabilityRecovery);
   }
   if (s.agency.exists && rnd(s) < AGENCY.espionageChance) {
     if (rnd(s) < catchChance(s)) report(s, ev, 'Contrainteligencia: un espía enemigo fue capturado.', 'good');
@@ -2249,12 +2321,34 @@ function occupationDay(s0, s, ev) {
   }
 }
 
+// Estados ocupados por la IA: resistencia y cumplimiento con las mismas reglas [REAL]
+// ([SUPUESTO] Supervisión civil y guarnición al 100%). Así las operaciones de inteligencia tienen efecto.
+function aiOccupationDay(s0, s, ev) {
+  const R = RESISTANCE, C = COMPLIANCE, TS = TIME_SCALE, P = s.playerCountry;
+  for (const id of Object.keys(s.regions)) {
+    const r0 = s0.regions[id];
+    if (r0.ownerCountry === r0.coreOf || r0.ownerCountry === P || !COUNTRIES[r0.ownerCountry]) continue;
+    const r = s.regions[id], t = resistanceTarget(s0, id);
+    if (r.resistance < t) r.resistance = Math.min(t, r.resistance + R.growth * TS);
+    else if (r.resistance > t) r.resistance = Math.max(t, r.resistance - R.decay * TS);
+    r.resistance = round6(clamp(r.resistance, R.min, 100));
+    const growth = C.growth * (1 + (countryAtPeace(s0, r.ownerCountry) ? C.peaceGrowth : 0));
+    r.compliance = round6(clamp(r.compliance + (growth - C.decayPerPoint * r.compliance) * TS, 0, 100));
+    if (r.resistance >= R.independenceAt) {
+      const old = r.ownerCountry;
+      Object.assign(r, { ownerCountry: r.coreOf, resistance: 0, compliance: 0, contact: false, boost: 0, disputed: false });
+      ev.push({ region: id, type: isAtWar(s, P, old) ? 'good' : 'warn', important: true, text: `Rebelión en ${REGION_BY_ID[id].name}: se libera de ${countryName(old)}.` });
+    }
+  }
+}
+
 /* ---------- Avance de un día ---------- */
 function advanceDay(s0) {
   const s = clone(s0), ev = [];
   syncBuildings(s);
   applyDailyIncome(s.nation, computeDailyIncome(s0));
   occupationDay(s0, s, ev);
+  aiOccupationDay(s0, s, ev);
   intelDay(s, ev);
   productionDay(s, ev);
   shipyardDay(s, ev);
@@ -2419,6 +2513,25 @@ function migrate(saved) {
     if (notes.length) addLog(s, 'ranuras con tipo: módulos descartados porque no caben en su ranura — ' + notes.join('; ') + '.');
     s.version = 10;
   }
+  if (s.version === 10) {
+    // v11 (Fase 3 v3): mejoras por ramas, rasgos múltiples y nacionalidad, contactos/refuerzo/colaboración por estado
+    const lvl = s.agency.level || 0;
+    s.agency = { exists: !!s.agency.exists, upgrades: { crypto: 0, defense: Math.max(0, Math.min(3, lvl - 3)), intel: 0, operations: Math.min(3, lvl), training: 0 },
+      spymaster: false, project: s.agency.project ? { kind: s.agency.exists ? 'upgrade' : 'create', branch: s.agency.exists ? 'operations' : null, daysLeft: s.agency.project.daysLeft } : null };
+    if (s.agency.project && s.agency.project.kind === 'upgrade' && s.agency.upgrades.operations >= AGENCY.upgradesPerBranch) s.agency.project.branch = 'intel';
+    for (const o of s.operatives) { o.traits = o.traits || (o.trait ? [o.trait] : []); delete o.trait; o.nationality = o.nationality || s.playerCountry; }
+    for (const r of Object.values(s.regions)) {
+      r.contact = (r.network || 0) >= 20; r.boost = (r.underground || 0) > 0 ? AGENCY.boostTarget : 0;
+      r.collaboration = r.collab ? AGENCY.collabMin : 0;   // [SUPUESTO] el antiguo "gobierno títere" pasa a 30% de colaboración
+      delete r.network; delete r.underground; delete r.collab;
+    }
+    s.enemyWarSupport = s.enemyWarSupport || {};
+    for (const occ of ENEMY_TEST_OCCUPATIONS[s.playerCountry] || []) {
+      const r = s.regions[occ.region];
+      if (r.ownerCountry === r.coreOf) Object.assign(r, { ownerCountry: occ.owner, compliance: occ.compliance, resistance: occ.resistance });
+    }
+    s.version = 11;
+  }
   return s.version === CONFIG.schemaVersion ? { state: s, migratedFrom: v < CONFIG.schemaVersion ? v : null } : { state: null };
 }
 
@@ -2568,7 +2681,7 @@ function renderMapColors() {
   const marks = $('layer-marks'); marks.innerHTML = '';
   for (const [id, r] of Object.entries(state.regions)) {
     if (r.disputed) svgEl('path', { d: REGION_BY_ID[id].polygon, class: 'mark-disputed' }, marks);
-    else if (r.ownerCountry !== state.playerCountry && r.network >= 20) svgEl('path', { d: REGION_BY_ID[id].polygon, class: 'mark-net' }, marks);
+    else if (r.ownerCountry !== state.playerCountry && r.contact) svgEl('path', { d: REGION_BY_ID[id].polygon, class: 'mark-net' }, marks);
   }
   const sig = ownershipSignature();
   if (sig !== ui.ownerSig) {
@@ -2857,13 +2970,25 @@ function occupationBlock(id) {
 function foreignBlock(id) {
   const r = getRegion(state, id);
   let h = '';
-  if (isHostile(state, r.ownerCountry)) {
-    h += `<div class="section">Inteligencia</div><div class="card"><div class="row"><span>Red ${r.network} · Resistencia local ${r.underground}</span><span>
-      ${r.collab ? '<span class="tag ok">Gobierno títere</span>' : ''}${r.sabotagedUntil > state.day ? '<span class="tag warn">Sabotada</span>' : ''}</span></div></div>`;
+  if (r.ownerCountry !== r.coreOf) {
+    const bd = resistanceBreakdown(state, id);
+    h += `<div class="section">Ocupación de ${countryName(r.ownerCountry)}</div>
+      ${bar(`Resistencia (objetivo ${fmt1(bd.target)})`, r.resistance, resColor(r.resistance), RES_MARKS)}${bar('Cumplimiento', r.compliance, 'var(--good)', COMP_MARKS)}
+      <details class="card"><summary>Cómo se calcula el objetivo (${fmt1(bd.target)})</summary>
+        ${bd.terms.filter(t => t[1]).map(t => `<div class="kv"><span>${t[0]}</span><span>${signedN(t[1], 2)}</span></div>`).join('')}
+        <div class="kv"><span>Piso de ${RESISTANCE.floor}, luego cumplimiento</span><span>${fmt1(bd.floored)} ${signedN(-bd.compMod, 2)}</span></div>
+        <div class="note">[SUPUESTO] la IA ocupa con Supervisión civil y guarnición al 100%.</div></details>`;
+  }
+  if (isAtWar(state, state.playerCountry, r.ownerCountry)) {
+    h += `<div class="section">Inteligencia</div><div class="card">
+      <div class="kv"><span>Contacto de resistencia</span><span>${r.contact ? 'sí (+10%)' : 'no'}</span></div>
+      ${r.boost ? `<div class="kv"><span>Resistencia reforzada</span><span>+${r.boost}%</span></div>` : ''}
+      <div class="kv"><span>Colaboración local</span><span>${fmt1(r.collaboration || 0)}%${r.collaboration >= AGENCY.collabGovAt ? (playerIdeology(state) === 'democracy' ? ' · las democracias no pueden crear gobiernos colaboracionistas' : ' · gobierno colaboracionista disponible') : ''}</span></div>
+      ${r.sabotagedUntil > state.day ? '<span class="tag warn">Sabotada</span>' : ''}</div>`;
   }
   const cost = occupyCost(state, id), why = occupyBlocker(state, id);
   h += `<div class="section">${r.disputed ? 'Reconquista' : 'Ocupación'}</div>
-    <div class="note">Ocupar cuesta ${cost} de mano de obra${cost < OCCUPATION.occupyCost ? ' (rebajado por tu inteligencia)' : ''}.${r.disputed ? ` Estado rebelde con ${r.rebelDivisions} divisiones.` : ''} Al ocuparlo: resistencia ${RESISTANCE.startOnOccupy}% y ${Math.round(COMPLIANCE.transferFactor * 100)}% del cumplimiento actual (${fmt1(r.compliance)}).${why ? ' ' + why : ''}</div>
+    <div class="note">Ocupar cuesta ${cost} de mano de obra${cost < OCCUPATION.occupyCost ? ' (rebajado por tu inteligencia)' : ''}.${r.disputed ? ` Estado rebelde con ${r.rebelDivisions} divisiones.` : ''} Al ocuparlo: resistencia ${RESISTANCE.startOnOccupy}% y cumplimiento inicial ${r.collaboration > 0 ? `${fmt1(r.collaboration)}% (colaboración local)` : `${fmt1(r.compliance * COMPLIANCE.transferFactor)} (50% del actual)`}.${why ? ' ' + why : ''}</div>
     <button class="big" data-act="occupy"${why ? ' disabled' : ''}>${r.disputed ? 'Reconquistar' : 'Ocupar'} (${cost} mano de obra)</button>`;
   return h;
 }
@@ -2927,6 +3052,7 @@ function seaSheet(id) {
 }
 
 /* ---------- Inteligencia ---------- */
+function traitTags(o) { return (o.traits || []).map(k => `<span class="tag gold">${TRAITS[k].name}</span>`).join(' '); }
 function statusText(o) {
   if (o.status === 'free') return 'Contrainteligencia (en casa)';
   if (o.status === 'propaganda') return 'Propaganda contra ' + countryName(o.target);
@@ -2937,35 +3063,43 @@ function statusText(o) {
 }
 
 function intelHtml() {
-  const a = state.agency;
-  let h = `<div class="card"><div class="row"><b>Agencia de inteligencia</b>${a.exists ? `<span class="tag ok">Nivel ${a.level} de ${AGENCY.maxLevel}</span>` : '<span class="tag">Sin crear</span>'}</div>
-    <div class="mut">Fábricas civiles libres: ${freeCivil(state)} de ${state.nation.civFactories}. Cada proyecto ocupa ${AGENCY.factories} durante ${AGENCY.buildDays} días.</div>`;
-  if (a.project) h += prog(a.exists ? 'Mejorando a nivel ' + a.project.toLevel : 'Creando la agencia', (1 - a.project.daysLeft / AGENCY.buildDays) * 100, a.project.daysLeft + ' días');
-  if (a.exists) h += `<div class="mut" style="margin-top:6px">Operativos: ${aliveOps(state).length} de ${agencyCap(state)} · Prob. de capturar espías enemigos: ${Math.round(catchChance(state) * 100)}% · Éxito base de operaciones: ${AGENCY.baseSuccess + AGENCY.perLevel * a.level - AGENCY.capturedPenalty * capturedCount(state)}%</div>`;
-  const label = !a.exists ? `Crear agencia (${AGENCY.buildDays} días, ${AGENCY.factories} fábricas civiles)` : a.level >= AGENCY.maxLevel ? 'Agencia al nivel máximo' : `Mejorar a nivel ${a.level + 1} (${AGENCY.buildDays} días, ${AGENCY.factories} fábricas civiles)`;
-  h += `<button class="big" data-act="agency"${canStartAgency(state) ? '' : ' disabled'}>${label}</button></div>`;
-
-  const known = hostileCountries(state).filter(c => state.intel.infiltrated[c] || state.enemyStability[c] !== undefined || isAtWar(state, state.playerCountry, c));
+  const a = state.agency, up = a.upgrades, tot = totalUpgrades(state);
+  let h = `<div class="card"><div class="row"><b>Agencia de inteligencia</b>${a.exists ? `<span class="tag ok">${tot} de ${5 * AGENCY.upgradesPerBranch} mejoras</span>` : '<span class="tag">Sin crear</span>'}</div>
+    <div class="mut">Fábricas civiles libres: ${freeCivil(state)} de ${state.nation.civFactories}. Cada obra ocupa ${AGENCY.factories} durante ${AGENCY.buildDays} días, de una en una.</div>`;
+  if (a.project) h += prog(a.project.kind === 'create' ? 'Creando la agencia' : `Mejorando ${AGENCY_BRANCHES[a.project.branch].name}`, (1 - a.project.daysLeft / AGENCY.buildDays) * 100, a.project.daysLeft + ' días');
+  if (!a.exists) h += `<button class="big" data-act="agency"${canStartAgency(state) ? '' : ' disabled'}>Crear agencia (${AGENCY.buildDays} días, ${AGENCY.factories} fábricas civiles)</button>`;
+  else {
+    h += `<div class="mut" style="margin-top:6px">Operativos: ${aliveOps(state).length} de ${agencyCap(state)} (1 + 1 cada ${AGENCY.operativesPerUpgrades} mejoras${a.spymaster ? ' + 2 de maestro espía' : ''}, máx. ${AGENCY.maxOperatives}) · capturar espías: ${Math.round(catchChance(state) * 100)}%</div>`;
+    h += Object.entries(AGENCY_BRANCHES).map(([k, br]) => `<div class="branch"><div><b>${br.name} ${up[k]}/${AGENCY.upgradesPerBranch}</b><small>${br.effect}</small></div>
+      <button data-act="agencyup" data-v="${k}"${canUpgrade(state, k) ? '' : ' disabled'}>${up[k] >= AGENCY.upgradesPerBranch ? 'Completa' : 'Mejorar'}</button></div>`).join('');
+    h += a.spymaster ? '<div class="tag ok" style="margin-top:8px">Maestro espía de tu facción (+2 operativos)</div>'
+      : `<button class="big secondary" data-act="spymaster"${canBeSpymaster(state) ? '' : ' disabled'}>Ser maestro espía (${AGENCY.spymasterPP} PP, mín. ${AGENCY.spymasterMinUpgrades} mejoras)</button>`;
+  }
+  h += '</div>';
+  const il = up.intel;
+  const known = hostileCountries(state).filter(c => state.intel.infiltrated[c] || isAtWar(state, state.playerCountry, c));
   h += '<div class="section">Países hostiles</div>';
   h += known.map(c => {
-    const p = state.intel.infiltrated[c] ? enemyProduction(state, c) : null;
-    return `<div class="card"><div class="row"><span>${countryDot(c)} <b>${countryName(c)}</b></span><span class="mut">Estabilidad ${fmt1(enemyStability(state, c))}%</span></div>
-      <div class="mut">${p ? `Producción por día: acero ${fmt1(p.steel)}, petróleo ${fmt1(p.oil)}, mano de obra ${fmt1(p.manpower)}.` : 'Sin información. Infiltra su gobierno para ver su producción.'}</div></div>`;
-  }).join('') || '<div class="empty">No estás en guerra con nadie. Puedes operar igualmente contra países de otros bandos.</div>';
-
+    const p = state.intel.infiltrated[c] || il >= 3 ? enemyProduction(state, c) : null;
+    return `<div class="card"><div class="row"><span>${countryDot(c)} <b>${countryName(c)}</b></span><span class="mut">${il >= 1 || state.intel.infiltrated[c] ? `Estabilidad ${fmt1(enemyStability(state, c))}% · apoyo ${fmt1(enemyWarSupport(state, c))}%` : 'Estabilidad y apoyo: ? (Inteligencia 1)'}</span></div>
+      <div class="mut">${p ? `Producción por día: acero ${fmt1(p.steel)}, petróleo ${fmt1(p.oil)}, mano de obra ${fmt1(p.manpower)}k.` : 'Producción: infiltra su gobierno (o Inteligencia 3).'}</div></div>`;
+  }).join('') || '<div class="empty">No estás en guerra con nadie.</div>';
   h += '<div class="section">Operativos</div>';
   if (!a.exists) h += '<div class="card mut">Crea la agencia para recibir tu primer operativo.</div>';
   for (const o of state.operatives.filter(x => x.status !== 'dead')) {
-    h += `<div class="card"><div class="row"><b>${o.name}</b><span class="tag gold">${TRAITS[o.trait].name}</span></div>
-      <div class="mut">${TRAITS[o.trait].desc}</div><div style="margin:6px 0">${statusText(o)}</div>`;
+    h += `<div class="card"><div class="row"><b>${countryDot(o.nationality)} ${o.name}</b><span>${traitTags(o)}</span></div>
+      <div class="mut">${(o.traits || []).map(k => TRAITS[k].desc).join(' · ')} · nacionalidad: ${countryName(o.nationality)}</div><div style="margin:6px 0">${statusText(o)}</div>`;
     if (o.status === 'op') { const op = state.operations.find(x => x.id === o.opId); if (op) h += prog('Progreso', (1 - op.daysLeft / op.totalDays) * 100, op.daysLeft + ' días'); }
     if (o.status === 'free') h += `<button class="gold" data-act="assign" data-id="${o.id}">Asignar</button>`;
     else if (o.status === 'propaganda' || o.status === 'rootout') h += `<button data-act="release" data-id="${o.id}">Volver a contrainteligencia</button>`;
-    else if (o.status === 'captured') h += `<button class="gold" data-act="rescue" data-id="${o.id}"${state.nation.manpower >= AGENCY.rescueCost ? '' : ' disabled'}>Rescatar (${AGENCY.rescueCost} de mano de obra)</button>`;
+    else if (o.status === 'captured') h += `<button class="gold" data-act="rescue" data-id="${o.id}"${state.nation.manpower >= AGENCY.rescueCost ? '' : ' disabled'}>Rescatar (${AGENCY.rescueCost}k de mano de obra)</button>`;
     h += '</div>';
   }
-  if (a.exists && recruitSlots(state) > 0) h += `<button class="big secondary" data-act="recruit"${state.nation.manpower >= AGENCY.recruitCost ? '' : ' disabled'}>Reclutar operativo (${AGENCY.recruitCost} de mano de obra)</button>`;
-
+  if (a.exists && recruitSlots(state) > 0) {
+    const nats = operativeNationalities(state);
+    h += `<div class="section">Reponer operativo (${AGENCY.recruitCost}k de mano de obra)</div><div class="btn-list">${nats.map(c => `<button data-act="recruit" data-v="${c}"${state.nation.manpower >= AGENCY.recruitCost ? '' : ' disabled'}>${countryDot(c)} ${countryName(c)}</button>`).join('')}</div>
+      <div class="note">Un operativo natural del país core de un estado obtiene el bono de "Reforzar resistencia" (+20%) allí [SUPUESTO].</div>`;
+  }
   if (state.operations.length) {
     h += '<div class="section">Operaciones en curso</div>';
     for (const op of state.operations) {
@@ -2985,23 +3119,35 @@ function rootOutTargets() {
 }
 function menuReason(key, leadId) {
   if (key === 'propaganda') return hostileCountries(state).length ? '' : 'No hay países hostiles.';
-  if (key === 'rootout') return rootOutTargets().length ? '' : 'No tienes regiones ocupadas que atender.';
+  if (key === 'rootout') return rootOutTargets().length ? '' : 'No ocupas ningún estado.';
   const def = OPS[key];
   if (!pickTeam(state, key, leadId)) return `Necesitas ${def.ops} operativos libres.`;
   if (state.nation.steel < def.steel) return `Faltan ${def.steel} de acero.`;
-  if (!validTargets(state, key).length) return def.target === 'country' ? 'Ya infiltraste a todos los países hostiles.' : def.needNet ? `Necesitas red ≥ ${def.needNet} en una región hostil.` : 'No hay objetivos válidos.';
+  if (!validTargets(state, key).length) return def.target === 'country' ? 'Ya infiltraste a todos los países hostiles.' : def.needContact ? 'Primero haz contactos de resistencia en un estado ocupado por el enemigo.' : def.target === 'occupied' ? 'No hay estados ocupados por países en guerra contigo.' : 'No hay objetivos válidos.';
+  return '';
+}
+// Efecto previsto de una operación sobre el objetivo de resistencia del estado
+function opPreview(key, id, lead) {
+  const r = state.regions[id];
+  if (key === 'contacts' || key === 'boost') {
+    const before = resistanceTarget(state, id), tmp = clone(state);
+    if (key === 'contacts') tmp.regions[id].contact = true; else tmp.regions[id].boost = Math.max(r.boost || 0, boostAmount(state, lead, id));
+    return `objetivo de resistencia ${fmt1(before)} → ${fmt1(resistanceTarget(tmp, id))}`;
+  }
+  if (key === 'collab') return `colaboración ${fmt1(r.collaboration || 0)}% → ${fmt1(Math.min(100, (r.collaboration || 0) + AGENCY.collabMin))}–${fmt1(Math.min(100, (r.collaboration || 0) + AGENCY.collabMax))}%`;
+  if (key === 'sabotage') return 'sabotaje de 14 días';
   return '';
 }
 function assignHtml() {
   const as = ui.assign, o = getOp(state, as.opId);
   if (!o || o.status !== 'free') return '<h2>Asignar</h2><div class="empty">Este operativo ya no está libre.</div>';
-  let h = `<h2>${o.name}</h2><div class="sub"><span class="tag gold">${TRAITS[o.trait].name}</span> ${TRAITS[o.trait].desc}</div>`;
+  let h = `<h2>${o.name}</h2><div class="sub">${traitTags(o)} · ${countryName(o.nationality)}</div>`;
   if (as.step === 'menu') {
     h += '<div class="section">Misiones continuas</div>';
     const pr = menuReason('propaganda', o.id);
-    h += `<button class="opt" data-act="pick" data-k="propaganda"${pr ? ' disabled' : ''}><b>Propaganda</b><small>${pr || `Baja ${AGENCY.propagandaStep} por día la estabilidad del país que elijas.`}</small></button>`;
+    h += `<button class="opt" data-act="pick" data-k="propaganda"${pr ? ' disabled' : ''}><b>Propaganda</b><small>${pr || `Baja ${AGENCY.propagandaStep} por día la estabilidad y el apoyo a la guerra del país que elijas.`}</small></button>`;
     const rr = menuReason('rootout', o.id);
-    h += `<button class="opt" data-act="pick" data-k="rootout"${rr ? ' disabled' : ''}><b>Eliminar resistencia</b><small>${rr || `−10 al objetivo de resistencia de un estado ocupado; el 2.º agente aporta la mitad (−5). Máx. 2 por estado.`}</small></button>`;
+    h += `<button class="opt" data-act="pick" data-k="rootout"${rr ? ' disabled' : ''}><b>Eliminar resistencia</b><small>${rr || '−10% al objetivo de resistencia de un estado que ocupas; el 2.º agente aporta la mitad (−5). Máx. 2 por estado.'}</small></button>`;
     h += '<div class="section">Operaciones</div>';
     for (const k of Object.keys(OPS)) {
       const def = OPS[k], why = menuReason(k, o.id), team = pickTeam(state, k, o.id);
@@ -3011,21 +3157,23 @@ function assignHtml() {
   } else if (as.step === 'target') {
     h += '<div class="row" style="margin:6px 0"><b>Elige el objetivo</b><button data-act="back">Atrás</button></div>';
     let list;
-    if (as.key === 'rootout') list = rootOutTargets().map(id => ({ id, name: REGION_BY_ID[id].name, dot: state.regions[id].coreOf, small: `Resistencia ${fmt1(state.regions[id].resistance)} · agentes ahí: ${state.regions[id].rootOut}` }));
-    else if (as.key === 'propaganda') list = hostileCountries(state).map(c => ({ id: c, name: countryName(c), dot: c, small: `Estabilidad ${fmt1(enemyStability(state, c))}%${isAtWar(state, state.playerCountry, c) ? ' · en guerra contigo' : ''}` }));
+    if (as.key === 'rootout') list = rootOutTargets().map(id => ({ id, name: REGION_BY_ID[id].name, dot: state.regions[id].coreOf, small: `Objetivo ${fmt1(resistanceTarget(state, id))} · agentes ahí: ${state.regions[id].rootOut}` }));
+    else if (as.key === 'propaganda') list = hostileCountries(state).map(c => ({ id: c, name: countryName(c), dot: c, small: `Estabilidad ${fmt1(enemyStability(state, c))}% · apoyo ${fmt1(enemyWarSupport(state, c))}%` }));
     else if (OPS[as.key].target === 'country') list = validTargets(state, as.key).map(c => ({ id: c, name: countryName(c), dot: c, small: isAtWar(state, state.playerCountry, c) ? 'En guerra contigo' : FACTIONS[COUNTRIES[c].faction].name }));
-    else list = validTargets(state, as.key).map(id => ({ id, name: REGION_BY_ID[id].name, dot: state.regions[id].ownerCountry, small: `${countryName(state.regions[id].ownerCountry)} · Red ${state.regions[id].network} · Resistencia local ${state.regions[id].underground}` }));
+    else list = validTargets(state, as.key).map(id => ({ id, name: REGION_BY_ID[id].name, dot: state.regions[id].ownerCountry,
+      small: `${countryName(state.regions[id].ownerCountry)}${state.regions[id].ownerCountry !== state.regions[id].coreOf ? ` ocupa (core de ${countryName(state.regions[id].coreOf)})` : ''} · ${opPreview(as.key, id, o)}` }));
     h += list.map(t => `<button class="opt" data-act="target" data-id="${t.id}"><b>${countryDot(t.dot)} ${t.name}</b><small>${t.small}</small></button>`).join('') || '<div class="empty">No hay objetivos válidos.</div>';
   } else {
     const def = OPS[as.key], chk = checkLaunch(state, as.key, as.opId, as.target);
     h += `<div class="row" style="margin:6px 0"><b>${def.name}</b><button data-act="back">Atrás</button></div>`;
-    h += `<div class="card"><div class="mut">${def.desc}</div><div style="margin-top:6px">Objetivo: <b>${targetName(def, as.target)}</b></div>`;
+    h += `<div class="card"><div class="mut">${def.desc}</div><div style="margin-top:6px">Objetivo: <b>${targetName(def, as.target)}</b></div>
+      ${def.target !== 'country' ? `<div class="mut">${opPreview(as.key, as.target, o)}${as.key === 'boost' ? (boostAmount(state, o, as.target) === AGENCY.boostBonusTarget ? ' (con bono: natural del país)' : ' (sin bono)') : ''}</div>` : ''}`;
     if (chk.ok) {
       h += `<div style="margin-top:6px">Equipo: <b>${chk.team.map(t => t.name).join(', ')}</b></div>
         <div class="chance">Éxito estimado: <b>${chk.chance}%</b></div>
+        <div class="mut">${successBreakdown(state, as.key, chk.team).map(([n, v]) => `${n} ${v >= 0 ? '+' : ''}${v}%`).join(' · ')}</div>
         <div>Duración: <b>${chk.days} días</b> · Costo: <b>${def.steel} de acero</b></div>
-        <div class="mut" style="margin-top:6px">${AGENCY.baseSuccess}% base + ${AGENCY.perLevel * state.agency.level}% por nivel ${state.agency.level}${as.key === 'sabotage' && chk.team.some(t => t.trait === 'saboteur') ? ' + 20% Saboteador' : ''}${capturedCount(state) ? ` − ${AGENCY.capturedPenalty * capturedCount(state)}% por capturados` : ''}.
-        Si falla, hay ${Math.round(AGENCY.captureOnFail * 100)}% de que capturen a un operativo (captura total: ${Math.round((100 - chk.chance) * AGENCY.captureOnFail)}%).</div>`;
+        <div class="mut" style="margin-top:6px">Si falla, hay ${Math.round(AGENCY.captureOnFail * 100)}% de que capturen a un operativo (captura total: ${Math.round((100 - chk.chance) * AGENCY.captureOnFail)}%). Ejecución a los ${AGENCY.captureDays} días si no lo rescatas.</div>`;
     } else h += `<div class="tag bad" style="margin-top:6px">${chk.reason}</div>`;
     h += `</div><button class="big" data-act="confirm"${chk.ok ? '' : ' disabled'}>Confirmar operación</button>`;
   }
@@ -3124,7 +3272,7 @@ function statTiles(st, hullKey) {
     ['Vida', fmt1(st.hp), `org. ${st.org} [DISEÑO]`],
     ['Combustible', fmt1(st.fuel), 'del motor']
   ];
-  if (st.squadrons) tiles.push(['Escuadrones', st.squadrons, 'aéreos']);
+  if (st.squadrons) tiles.push(['Escuadrones', st.squadrons, '[NO VERIFICADO] sin efecto']);
   const extras = [];
   if (st.hitBonus) extras.push(`impacto +${fmt1(st.hitBonus * 100)}%`);
   if (st.torpedoProtection) extras.push(`protección contra torpedos +${fmt1(st.torpedoProtection * 100)}%`);
@@ -3359,7 +3507,7 @@ function moduleOptionsHtml(hullKey, slot, current, act) {
     const m = MODULES[k], ok = moduleAllowed(hullKey, k);
     const cost = m.costPct ? `costo +${fmt1(m.costPct * 100)}% del casco (${fmt1(moduleCost(hullKey, k))})` : `costo ${m.cost}`;
     return `<button class="opt ${current === k ? 'on' : ''}" data-act="${act}" data-v="${k}"${ok ? '' : ' disabled'}>
-      <b>${m.name}${current === k ? ' <span class="tag gold">Instalado</span>' : ''}</b>
+      <b>${m.name}${m.unverified ? ' <span class="tag warn">NO VERIFICADO</span>' : ''}${current === k ? ' <span class="tag gold">Instalado</span>' : ''}</b>
       <small>${fx(m)}</small><small>${cost}${m.res ? ` · ${Object.entries(m.res).map(([r, v]) => `${v} ${RESOURCES[r].name.toLowerCase()}`).join(', ')}` : ''}</small>
       ${ok ? '' : `<small>Solo en: ${m.hulls.map(h => HULLS[h].name).join(', ')}</small>`}</button>`;
   }).join('') + `<button class="opt" data-act="${act}" data-v=""><b>Vaciar ranura</b><small>Sin módulo</small></button>`;
@@ -3672,7 +3820,9 @@ function onAct(el) {
     case 'tpl': return commit(setGarrisonTemplate(state, reg, v));
     case 'occupy': { const next = occupy(state, reg); if (next !== state) toast(`Ocupas ${REGION_BY_ID[reg].name}`, 'good'); return commit(next); }
     case 'agency': return commit(startAgencyProject(state));
-    case 'recruit': return commit(recruitOperative(state));
+    case 'agencyup': return commit(startAgencyProject(state, v));
+    case 'spymaster': return commit(becomeSpymaster(state));
+    case 'recruit': return commit(recruitOperative(state, v));
     case 'rescue': return commit(rescueOperative(state, parseInt(id, 10)));
     case 'release': return commit(releaseMission(state, parseInt(id, 10)));
     case 'assign':
