@@ -236,6 +236,15 @@
   .stat .mut { font-size: 14px; }
   .field { display: block; font-size: 14px; color: var(--muted); margin: 6px 0 10px; }
   .field input { display: block; width: 100%; margin-top: 4px; min-height: 44px; font: inherit; font-size: 16px; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; }
+  .seg.top { margin-top: 0; }
+  .route { fill: none; stroke-width: 2; stroke-dasharray: 6 5; vector-effect: non-scaling-stroke; }
+  .route.own { stroke: #7fb6ff; } .route.enemy { stroke: #ff7a6b; } .route.neutral { stroke: #b9b39f; }
+  .fleet-mark circle { stroke: #0b0d0c; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+  .fleet-mark.own circle { fill: #3f7fd8; } .fleet-mark.enemy circle { fill: #c4433a; }
+  .fleet-mark text { fill: #fff; font-size: 10px; font-weight: 800; text-anchor: middle; }
+  .opt.check b { gap: 10px; }
+  .opt .box { display: inline-flex; width: 24px; height: 24px; border: 2px solid var(--gold); border-radius: 6px; align-items: center; justify-content: center; color: var(--gold); flex: 0 0 24px; }
+  .card.battle { border-left: 4px solid var(--gold); }
   .mark-net { fill: none; stroke: #8fc3ff; stroke-width: 2; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
   .mark-disputed { fill: none; stroke: #e07b39; stroke-width: 2.5; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; }
 </style>
@@ -277,6 +286,7 @@
           <g id="labels-sea"></g>
           <g id="labels-countries"></g>
           <g id="labels-regions"></g>
+          <g id="layer-naval" style="pointer-events:none"></g>
         </g>
       </svg>
       <div class="map-ui">
@@ -309,7 +319,7 @@
 const CONFIG = {
   saveKey: 'frente1939_save',
   legacySaveKeys: ['mareas_de_ceniza_save'],  // guardado de la v1 (mapa ficticio)
-  schemaVersion: 5,
+  schemaVersion: 6,
   defaultSeed: 19390901,
   startDateUTC: Date.UTC(1939, 8, 1),          // 1 de septiembre de 1939
   politicalPowerPerDay: 2,
@@ -582,6 +592,61 @@ const MODULES = {
   pressure_hull: { name: 'Casco de presión', short: 'PR', weight: 5,  cost: 15, depth: 1,   effect: 'Profundidad de inmersión +1', onlyHull: ['submarine'] }
 };
 const MODULE_ORDER = ['light_gun', 'medium_gun', 'heavy_gun', 'torpedo', 'aa', 'armor', 'engine', 'radar', 'hangar', 'pressure_hull'];
+
+/* ---------- Fase 5: flotas, misiones y convoyes (valores de diseño) ---------- */
+const NAVAL = {
+  maxShipsPerFleet: 12,
+  hopDistance: 30,              // días por salto = ceil(30 / velocidad mínima de la flota)
+  carrierBonus: 1.15,           // portaaviones con al menos 1 hangar
+  noOilFactor: 0.5,             // potencia ×0.5 si el petróleo del jugador es 0
+  repairPerDay: 2,              // casco por barco y día junto a una región costera propia
+  fuelPerShip: 0.2,             // petróleo por barco y día en misión
+  merchantHp: 12, merchantDefense: 0, merchantSteelPerWeek: 2, maxMerchants: 5,
+  merchantReplaceDays: 7, merchantCost: 8,
+  escortMerchantReduction: 0.5, // con escolta propia, el daño a mis mercantes se reduce 50%
+  invasionClearDays: 3,
+  battleLogMax: 30
+};
+// target: 'zone' = zona marítima · 'enemyRoute' / 'ownRoute' = ruta · 'region' = región costera enemiga
+const NAVAL_MISSIONS = {
+  patrol:   { name: 'Patrulla',              target: 'zone',       desc: 'Se queda en la zona y combate a cualquier flota enemiga. Detecta rutas y flotas.' },
+  strike:   { name: 'Fuerza de ataque',      target: 'zone',       desc: 'Viaja a la zona objetivo y busca flotas enemigas.' },
+  raid:     { name: 'Incursión de convoyes', target: 'enemyRoute', desc: 'Viaja a una zona con una ruta enemiga y hunde sus mercantes.' },
+  escort:   { name: 'Escolta de convoyes',   target: 'ownRoute',   desc: 'Protege una ruta propia: el daño a tus mercantes se reduce 50%.' },
+  invasion: { name: 'Invasión naval',        target: 'region',     desc: 'Se sitúa junto a una región enemiga. Tras 3 días sin flotas enemigas puedes ocuparla aunque no sea vecina por tierra.' }
+};
+// Barcos de la IA (no salen del diseñador). Las flotas enemigas no se mueven hasta la Fase 7.
+const AI_SHIPS = {
+  escort_dd:  { name: 'Destructor',  hull: 'destroyer', attack: 12, defense: 10, detection: 0, hp: 40 },
+  raider_sub: { name: 'Submarino',   hull: 'submarine', attack: 6,  defense: 0,  detection: 0, hp: 30 }
+};
+// Precarga por país jugable. owner 'player' = el país del jugador. route = índice en routes.
+// Equivalentes del ejemplo: ruta enemiga escoltada por 1 destructor (≈ Puerto Sombra–Delta Azul por Golfo Verde)
+// y una ruta propia que sale de una región costera ocupada (≈ Puerto Alba).
+const NAVAL_SETUP = {
+  DEU: { homeZone: 'BALTIC',
+    routes: [ { owner: 'GBR', name: 'Cabotaje británico', from: 'GB_SCOTLAND', to: 'GB_LONDON', zones: ['NORTH_SEA', 'CHANNEL'] },
+              { owner: 'player', name: 'Suministro de Pomerania', from: 'POL_POMORZE', to: 'DE_NORDWEST', zones: ['BALTIC'] } ],
+    fleets: [ { owner: 'GBR', name: 'Escolta del cabotaje', zone: 'NORTH_SEA', mission: 'escort', route: 0, ships: ['escort_dd'] },
+              { owner: 'GBR', name: 'Submarino en el Báltico', zone: 'BALTIC', mission: 'raid', route: 1, ships: ['raider_sub'] } ] },
+  GBR: { homeZone: 'CHANNEL',
+    routes: [ { owner: 'DEU', name: 'Hierro sueco', from: 'SE_NORTH', to: 'SE_SOUTH', zones: ['BALTIC'] },
+              { owner: 'player', name: 'Suministro de Hamburgo', from: 'DE_NORDWEST', to: 'GB_NORTH', zones: ['NORTH_SEA'] } ],
+    fleets: [ { owner: 'DEU', name: 'Escolta del hierro', zone: 'BALTIC', mission: 'escort', route: 0, ships: ['escort_dd'] },
+              { owner: 'DEU', name: 'Submarino en el Mar del Norte', zone: 'NORTH_SEA', mission: 'raid', route: 1, ships: ['raider_sub'] } ] },
+  FRA: { homeZone: 'CHANNEL',
+    routes: [ { owner: 'DEU', name: 'Cabotaje alemán', from: 'DE_OSTPR', to: 'DE_NORDWEST', zones: ['BALTIC'] },
+              { owner: 'player', name: 'Argelia–Marsella', from: 'DZ', to: 'FR_SUDEST', zones: ['WEST_MED'] } ],
+    fleets: [ { owner: 'DEU', name: 'Escolta del cabotaje', zone: 'BALTIC', mission: 'escort', route: 0, ships: ['escort_dd'] },
+              { owner: 'DEU', name: 'Submarino en el Mediterráneo', zone: 'WEST_MED', mission: 'raid', route: 1, ships: ['raider_sub'] } ] },
+  ITA: { homeZone: 'EAST_MED',   // Italia no está en guerra en 1939: no hay rutas ni flotas enemigas
+    routes: [ { owner: 'player', name: 'Albania–Nápoles', from: 'AL_NORTH', to: 'IT_NAPOLI', zones: ['EAST_MED'] } ],
+    fleets: [] },
+  SOV: { homeZone: 'BALTIC',
+    routes: [ { owner: 'POL', name: 'Suministro polaco', from: 'GB_NORTH', to: 'POL_POMORZE', zones: ['NORTH_SEA', 'BALTIC'] },
+              { owner: 'player', name: 'Cabotaje del mar Negro', from: 'SU_CRIMEA', to: 'SU_CAUCASUS', zones: ['BLACK_SEA'] } ],
+    fleets: [ { owner: 'POL', name: 'Escolta polaca', zone: 'BALTIC', mission: 'escort', route: 0, ships: ['escort_dd'] } ] }
+};
 
 /* @@MAP_DATA_START */
 // GENERADO por tools/map/build-map.js — no editar la geometría a mano.
@@ -892,7 +957,7 @@ function newRegionState(r) {
            network: 0, underground: 0, sabotagedUntil: 0, collab: false, rootOut: 0 };
 }
 
-function createInitialState(playerCountry, seed) {
+function createBaseState(playerCountry, seed) {
   const p = PLAYABLE[playerCountry];
   const regions = {};
   for (const r of REGIONS_DATA) regions[r.id] = newRegionState(r);
@@ -920,9 +985,12 @@ function createInitialState(playerCountry, seed) {
     enemyStability: {},
     intel: { infiltrated: {}, reports: [] },
     templates: [], productionQueue: [], ships: [],
-    unlockedHulls: [...HULL_ORDER]   // la investigación (fase futura) los irá desbloqueando con unlockHull()
+    unlockedHulls: [...HULL_ORDER],  // la investigación (fase futura) los irá desbloqueando con unlockHull()
+    fleets: [], routes: [], battleLog: []
   };
 }
+
+function createInitialState(playerCountry, seed) { return setupNaval(createBaseState(playerCountry, seed)); }
 
 // Vista completa de una región: datos estáticos de la tabla + dinámicos del estado.
 function getRegion(state, id) { return { ...REGION_BY_ID[id], ...state.regions[id], id }; }
@@ -1025,7 +1093,7 @@ function occupyBlocker(state, id) {
   const r = state.regions[id];
   if (r.ownerCountry === state.playerCountry) return 'Ya es tuya.';
   if (!r.disputed && !isAtWar(state, state.playerCountry, r.ownerCountry)) return `No estás en guerra con ${countryName(r.ownerCountry)}.`;
-  if (!adjacentToPlayer(state, id)) return 'No es vecina de tu territorio.';
+  if (!adjacentToPlayer(state, id) && !navalInvasionReady(state, id)) return 'No es vecina de tu territorio (o prepara una invasión naval).';
   if (state.nation.manpower < occupyCost(state, id)) return `Necesitas ${occupyCost(state, id)} de mano de obra.`;
   return '';
 }
@@ -1039,6 +1107,8 @@ function occupy(state, id) {
   if (r.collab) { res = Math.min(res, 25); comp = 25; extra = ' (gobierno títere: empieza con cumplimiento 25)'; }
   Object.assign(r, { ownerCountry: n.playerCountry, resistance: res, compliance: comp, disputed: false, law: 'civil',
     garrison: { tpl: 'inf', units: 0 }, network: 0, underground: 0, sabotagedUntil: 0, collab: false, rootOut: 0 });
+  // la invasión naval termina al ocupar la región
+  for (const f of n.fleets) if (!f.ai && f.mission === 'invasion' && f.target === id) { f.mission = null; f.target = null; f.clearDays = 0; }
   addLog(n, `ocupas ${REGION_BY_ID[id].name}.${extra}`);
   return n;
 }
@@ -1347,7 +1417,8 @@ function shipyardDay(s, ev) {
     q.daysLeft--;
     if (q.daysLeft > 0) { keep.push(q); return; }
     const num = s.ships.filter(x => x.tplId === t.id).length + 1;
-    const ship = { id: s.nextId++, name: `${t.name} #${num}`, tplId: t.id, hull: t.hull, modules: [...t.modules], dockDays: 0, refits: 0, builtDay: s.day + 1 };
+    const ship = { id: s.nextId++, name: `${t.name} #${num}`, tplId: t.id, hull: t.hull, modules: [...t.modules], dockDays: 0, refits: 0, builtDay: s.day + 1,
+                   hp: st.hp, fleetId: null };
     s.ships.push(ship);
     ev.push({ type: 'good', text: `Astillero: se bota ${ship.name} (${HULLS[t.hull].name}).` });
   });
@@ -1362,6 +1433,7 @@ function refitCheck(s, shipId, slot, newMod) {
   const res = { ok: false, reason: '', steel: 0, xp: Y.refitXp, days: Y.refitDays };
   if (!sh) { res.reason = 'Barco no encontrado.'; return res; }
   if (sh.dockDays > 0) { res.reason = `Está en dique (${sh.dockDays} días).`; return res; }
+  if (sh.fleetId) { res.reason = 'Está asignado a una flota: disuélvela antes del refit.'; return res; }
   if (slot < 0 || slot >= sh.modules.length) { res.reason = 'Ranura no válida.'; return res; }
   if (newMod && !slotAllows(sh.hull, slot, newMod)) { res.reason = `Ese módulo no va en la ranura ${slotDef(sh.hull, slot).label}.`; return res; }
   if ((newMod || null) === sh.modules[slot]) { res.reason = 'Ese módulo ya está instalado.'; return res; }
@@ -1380,6 +1452,272 @@ function refitShip(s, shipId, slot, newMod) {
   sh.modules[slot] = newMod || null; sh.dockDays = chk.days; sh.refits++;
   addLog(n, `refit de ${sh.name}: ${old ? MODULES[old].name : 'vacío'} → ${newMod ? MODULES[newMod].name : 'vacío'} (${chk.days} días en dique).`);
   return n;
+}
+
+/* ---------- Flotas y convoyes (Fase 5) ---------- */
+// Crea rutas y flotas enemigas iniciales según el país (muta s; se llama sobre un estado nuevo)
+function setupNaval(s) {
+  const setup = NAVAL_SETUP[s.playerCountry];
+  if (!setup) return s;
+  const routeIds = [];
+  for (const r of setup.routes) {
+    const id = s.nextId++;
+    routeIds.push(id);
+    s.routes.push({ id, name: r.name, owner: r.owner === 'player' ? s.playerCountry : r.owner, from: r.from, to: r.to, zones: [...r.zones],
+      merchants: Array(NAVAL.maxMerchants).fill(NAVAL.merchantHp), sunkTotal: 0 });
+  }
+  for (const f of setup.fleets) {
+    s.fleets.push({ id: s.nextId++, name: f.name, owner: f.owner, ai: true, zone: f.zone, mission: f.mission,
+      target: f.route != null ? routeIds[f.route] : null, path: [], hopDaysLeft: 0, clearDays: 0,
+      ships: f.ships.map((k, i) => ({ id: s.nextId++, name: `${AI_SHIPS[k].name} ${i + 1}`, ...AI_SHIPS[k], maxHp: AI_SHIPS[k].hp })) });
+  }
+  return s;
+}
+function homeZone(s) { return NAVAL_SETUP[s.playerCountry]?.homeZone || SEA_ZONES_DATA[0].id; }
+function getFleet(s, id) { return s.fleets.find(f => f.id === id) || null; }
+function getRoute(s, id) { return s.routes.find(r => r.id === id) || null; }
+function playerFleets(s) { return s.fleets.filter(f => !f.ai); }
+function enemyFleetsIn(s, zone) { return s.fleets.filter(f => f.ai && f.zone === zone && isAtWar(s, s.playerCountry, f.owner)); }
+function routeFlow(r) { return r.merchants.length * NAVAL.merchantSteelPerWeek; }
+function freeShips(s) { return s.ships.filter(sh => !sh.fleetId && sh.dockDays === 0 && sh.hp > 0); }
+
+// Unidades de combate de una flota: { obj (con hp mutable), attack, defense, detection, max, carrier }
+function fleetUnits(s, f) {
+  if (f.ai) return f.ships.map(u => ({ obj: u, name: u.name, attack: u.attack, defense: u.defense, detection: u.detection, max: u.maxHp, carrier: false, speed: HULLS[u.hull].speed }));
+  return s.ships.filter(sh => sh.fleetId === f.id).map(sh => {
+    const st = designStats(sh.hull, sh.modules);
+    return { obj: sh, name: sh.name, attack: st.attack, defense: st.defense, detection: st.detection, max: st.hp,
+             carrier: sh.hull === 'carrier' && sh.modules.includes('hangar'), speed: st.speed };
+  });
+}
+// potencia = suma(ataque) × (1 + detección media / 100) × 1.15 con portaaviones × 0.5 sin petróleo
+function fleetPower(s, f, oil) {
+  const u = fleetUnits(s, f);
+  if (!u.length) return 0;
+  const det = u.reduce((t, x) => t + x.detection, 0) / u.length;
+  let p = u.reduce((t, x) => t + x.attack, 0) * (1 + det / 100);
+  if (u.some(x => x.carrier)) p *= NAVAL.carrierBonus;
+  if (!f.ai && (oil ?? s.nation.oil) <= 0) p *= NAVAL.noOilFactor;
+  return p;
+}
+function fleetSummary(s, units) {
+  if (!units.length) return { power: 0, minSpeed: 0, detection: 0, fuel: 0, hopDays: 0 };
+  const det = units.reduce((t, x) => t + x.detection, 0) / units.length;
+  let power = units.reduce((t, x) => t + x.attack, 0) * (1 + det / 100);
+  if (units.some(x => x.carrier)) power *= NAVAL.carrierBonus;
+  if (s.nation.oil <= 0) power *= NAVAL.noOilFactor;
+  const minSpeed = Math.min(...units.map(x => x.speed));
+  return { power, minSpeed, detection: det, fuel: units.length * NAVAL.fuelPerShip, hopDays: Math.ceil(NAVAL.hopDistance / minSpeed) };
+}
+// Saltos entre zonas (BFS) y días de viaje
+function seaPath(from, to) {
+  if (from === to) return [];
+  const prev = { [from]: null }, q = [from];
+  while (q.length) {
+    const z = q.shift();
+    for (const n of SEA_BY_ID[z].neighbors) if (!(n in prev)) { prev[n] = z; if (n === to) { const path = [n]; let c = z; while (c !== from) { path.unshift(c); c = prev[c]; } return path; } q.push(n); }
+  }
+  return null;
+}
+function travelDays(s, f, toZone) {
+  const path = seaPath(f.zone, toZone);
+  if (path === null) return null;
+  return path.length * fleetSummary(s, fleetUnits(s, f)).hopDays;
+}
+// Zona objetivo de una misión: la más cercana entre las posibles
+function missionZones(s, mission, target) {
+  const def = NAVAL_MISSIONS[mission];
+  if (def.target === 'zone') return [target];
+  if (def.target === 'region') return REGION_BY_ID[target].seaZones;
+  const r = getRoute(s, target); return r ? r.zones : [];
+}
+function nearestZone(from, zones) {
+  let best = null;
+  for (const z of zones) { const p = seaPath(from, z); if (p !== null && (!best || p.length < best.len)) best = { z, len: p.length }; }
+  return best ? best.z : null;
+}
+// Objetivos válidos de cada misión
+function missionTargets(s, mission) {
+  const def = NAVAL_MISSIONS[mission];
+  if (def.target === 'zone') return SEA_ZONES_DATA.map(z => z.id);
+  if (def.target === 'enemyRoute') return s.routes.filter(r => isAtWar(s, s.playerCountry, r.owner)).map(r => r.id);
+  if (def.target === 'ownRoute') return s.routes.filter(r => r.owner === s.playerCountry).map(r => r.id);
+  return REGIONS_DATA.filter(r => r.coast && s.regions[r.id].ownerCountry !== s.playerCountry
+    && (isAtWar(s, s.playerCountry, s.regions[r.id].ownerCountry) || s.regions[r.id].disputed)).map(r => r.id);
+}
+function createFleet(s, shipIds, name) {
+  const ids = [...new Set(shipIds)];
+  if (!ids.length || ids.length > NAVAL.maxShipsPerFleet) return s;
+  const free = new Set(freeShips(s).map(x => x.id));
+  if (!ids.every(id => free.has(id))) return s;
+  const n = clone(s), id = n.nextId++;
+  n.fleets.push({ id, name: name || `Flota ${playerFleets(n).length + 1}`, owner: n.playerCountry, ai: false, zone: homeZone(n),
+    mission: null, target: null, targetZone: null, path: [], hopDaysLeft: 0, clearDays: 0 });
+  for (const sid of ids) getShip(n, sid).fleetId = id;
+  addLog(n, `nueva flota «${n.fleets[n.fleets.length - 1].name}» con ${ids.length} barco${ids.length > 1 ? 's' : ''} en ${SEA_BY_ID[homeZone(n)].name}.`);
+  return n;
+}
+function disbandFleet(s, fleetId) {
+  const f = getFleet(s, fleetId);
+  if (!f || f.ai) return s;
+  const n = clone(s);
+  for (const sh of n.ships) if (sh.fleetId === fleetId) sh.fleetId = null;
+  n.fleets = n.fleets.filter(x => x.id !== fleetId);
+  addLog(n, `se disuelve la flota «${f.name}»; sus barcos vuelven a puerto.`);
+  return n;
+}
+function assignMission(s, fleetId, mission, target) {
+  const f = getFleet(s, fleetId);
+  if (!f || f.ai) return s;
+  const n = clone(s), g = getFleet(n, fleetId);
+  if (!mission) { Object.assign(g, { mission: null, target: null, targetZone: null, path: [], hopDaysLeft: 0, clearDays: 0 }); return n; }
+  if (!NAVAL_MISSIONS[mission] || !missionTargets(s, mission).includes(target)) return s;
+  const tz = nearestZone(g.zone, missionZones(n, mission, target));
+  if (!tz) return s;
+  const path = seaPath(g.zone, tz);
+  const hop = fleetSummary(n, fleetUnits(n, g)).hopDays;
+  Object.assign(g, { mission, target, targetZone: tz, path, hopDaysLeft: path.length ? hop : 0, clearDays: 0 });
+  addLog(n, `«${g.name}»: ${NAVAL_MISSIONS[mission].name} en ${SEA_BY_ID[tz].name} (${path.length * hop} días de viaje).`);
+  return n;
+}
+function navalInvasionReady(s, regionId) {
+  return (s.fleets || []).some(f => !f.ai && f.mission === 'invasion' && f.target === regionId && !f.path.length && f.clearDays >= NAVAL.invasionClearDays);
+}
+function zoneHasOwnCoast(s, zone, owner) { return SEA_BY_ID[zone].coastalRegions.some(r => s.regions[r].ownerCountry === owner); }
+
+// Reparte el daño: barcos de guerra a partes iguales (redistribuye el exceso), luego mercantes en orden.
+function applyDamage(power, warships, merchantGroups, merchantFactor) {
+  let remaining = power;
+  const sunk = [];
+  let alive = warships.filter(u => u.obj.hp > 0);
+  let guard = 0;
+  while (remaining > 1e-9 && alive.length && guard++ < 50) {
+    const share = remaining / alive.length;
+    for (const u of alive) {
+      const k = 1 - u.defense / 100;
+      if (k <= 0) continue;
+      const need = u.obj.hp / k, use = Math.min(share, need);
+      u.obj.hp -= use * k; remaining -= use;
+      if (u.obj.hp <= 1e-9) { u.obj.hp = 0; sunk.push(u.name); }
+    }
+    const next = alive.filter(u => u.obj.hp > 0);
+    if (next.length === alive.length && alive.every(u => u.defense >= 100)) break;
+    alive = next;
+  }
+  const merchantSunk = {};
+  for (const g of merchantGroups) {
+    if (remaining <= 1e-9) break;
+    let dmg = remaining * (g.factor ?? merchantFactor ?? 1);   // daño efectivo para esta ruta (escolta = 50%)
+    const used0 = dmg;
+    const k = 1 - NAVAL.merchantDefense / 100;
+    while (dmg > 1e-9 && g.route.merchants.length) {
+      const need = g.route.merchants[0] / k;
+      if (dmg >= need - 1e-9) { dmg -= need; g.route.merchants.shift(); g.route.sunkTotal++; merchantSunk[g.route.id] = (merchantSunk[g.route.id] || 0) + 1; }
+      else { g.route.merchants[0] -= dmg * k; dmg = 0; }
+    }
+    const usedEff = used0 - dmg;
+    remaining -= usedEff / (g.factor ?? merchantFactor ?? 1);
+  }
+  return { sunk, merchantSunk, wasted: Math.max(0, remaining) };
+}
+
+function navalDay(s0, s, ev) {
+  if (!s.fleets) return;
+  const P = s.playerCountry;
+  const oil0 = s0.nation.oil;
+  // 1) movimiento
+  for (const f of playerFleets(s)) {
+    if (!f.path.length) continue;
+    f.hopDaysLeft--;
+    if (f.hopDaysLeft <= 0) {
+      f.zone = f.path.shift();
+      if (f.path.length) f.hopDaysLeft = fleetSummary(s, fleetUnits(s, f)).hopDays;
+      else ev.push({ type: 'good', text: `«${f.name}» llega a ${SEA_BY_ID[f.zone].name} (${NAVAL_MISSIONS[f.mission]?.name || 'en espera'}).` });
+    }
+  }
+  // 2) combate por zona (potencias al inicio del tick, daño simultáneo)
+  for (const z of SEA_ZONES_DATA.map(x => x.id)) {
+    const mine = playerFleets(s).filter(f => f.zone === z && f.mission && !f.path.length && fleetUnits(s, f).length);
+    const enemies = enemyFleetsIn(s, z).filter(f => f.ships.some(u => u.hp > 0));
+    const raidedRoutes = s.routes.filter(r => r.zones.includes(z) && r.merchants.length && isAtWar(s, P, r.owner)
+      && mine.some(f => f.mission === 'raid' && f.target === r.id));
+    const myRoutesHere = s.routes.filter(r => r.owner === P && r.zones.includes(z) && r.merchants.length);
+    const enemyRaiders = enemies.filter(f => f.mission === 'raid');
+    const myWar = mine.flatMap(f => fleetUnits(s, f));
+    const enWar = enemies.flatMap(f => fleetUnits(s, f));
+    const pCanHit = mine.length && (enWar.length || raidedRoutes.length);
+    const eCanHit = enemies.length && (myWar.length || (enemyRaiders.length && myRoutesHere.length));
+    if (!pCanHit && !eCanHit) continue;
+    const pPower = pCanHit ? mine.reduce((t, f) => t + fleetPower(s, f, oil0), 0) : 0;
+    const ePower = eCanHit ? enemies.reduce((t, f) => t + fleetPower(s, f), 0) : 0;
+    const before = new Map(s.routes.map(r => [r.id, routeFlow(r)]));
+    const hpOf = (owner) => s.routes.filter(r => r.owner === owner).reduce((t, r) => t + r.merchants.reduce((a, b) => a + b, 0), 0);
+    const ownMerchHp0 = hpOf(P);
+    // daño que causo: barcos enemigos primero, el excedente a los mercantes de las rutas que incursiono
+    const resP = applyDamage(pPower, enWar, raidedRoutes.map(r => ({ route: r, factor: 1 })));
+    // daño que recibo: mis barcos primero; el excedente a mis mercantes solo si hay incursores enemigos
+    const escorted = (r) => mine.some(f => f.mission === 'escort' && f.target === r.id);
+    const resE = applyDamage(ePower, myWar, enemyRaiders.length ? myRoutesHere.map(r => ({ route: r, factor: escorted(r) ? NAVAL.escortMerchantReduction : 1 })) : []);
+    // hundidos
+    for (const f of enemies) f.ships = f.ships.filter(u => u.hp > 0);
+    s.fleets = s.fleets.filter(f => !f.ai || f.ships.length);
+    const sunkIds = new Set(myWar.filter(u => u.obj.hp <= 0).map(u => u.obj.id));
+    s.ships = s.ships.filter(sh => !sunkIds.has(sh.id));
+    s.fleets = s.fleets.filter(f => f.ai || s.ships.some(sh => sh.fleetId === f.id));
+    const pOff = mine.some(f => ['raid', 'strike', 'patrol'].includes(f.mission));
+    const eOff = enemyRaiders.length > 0;
+    const routesHit = s.routes.filter(r => before.get(r.id) !== routeFlow(r)).map(r => ({ name: r.name, own: r.owner === P, before: before.get(r.id), after: routeFlow(r) }));
+    const report = {
+      id: s.nextId++, day: s0.day, zone: z,
+      attacker: pOff && eOff ? 'Ambos bandos' : pOff ? countryName(P) : eOff ? countryName(enemies[0].owner) : countryName(P),
+      enemy: [...new Set(enemies.map(f => f.owner))].map(countryName).join(', ') || '—',
+      pPower: Math.round(pPower * 100) / 100, ePower: Math.round(ePower * 100) / 100,
+      ownSunk: resE.sunk, enemySunk: resP.sunk,
+      ownMerchantsSunk: Object.values(resE.merchantSunk).reduce((a, b) => a + b, 0),
+      enemyMerchantsSunk: Object.values(resP.merchantSunk).reduce((a, b) => a + b, 0),
+      ownMerchantDamage: Math.round((ownMerchHp0 - hpOf(P)) * 100) / 100,
+      routes: routesHit, escorted: myRoutesHere.some(escorted) && enemyRaiders.length > 0,
+      ownDamaged: myWar.filter(u => u.obj.hp > 0).map(u => ({ name: u.name, hp: Math.round(u.obj.hp * 100) / 100, max: u.max }))
+    };
+    s.battleLog.unshift(report); s.battleLog = s.battleLog.slice(0, NAVAL.battleLogMax);
+    const bits = [];
+    if (report.enemySunk.length) bits.push(`hundes ${report.enemySunk.length} barco${report.enemySunk.length > 1 ? 's' : ''}`);
+    if (report.enemyMerchantsSunk) bits.push(`${report.enemyMerchantsSunk} mercante${report.enemyMerchantsSunk > 1 ? 's' : ''} enemigo${report.enemyMerchantsSunk > 1 ? 's' : ''}`);
+    if (report.ownSunk.length) bits.push(`pierdes ${report.ownSunk.length} barco${report.ownSunk.length > 1 ? 's' : ''}`);
+    if (report.ownMerchantsSunk) bits.push(`pierdes ${report.ownMerchantsSunk} mercante${report.ownMerchantsSunk > 1 ? 's' : ''}`);
+    else if (report.ownMerchantDamage > 0) bits.push(`tus mercantes reciben ${fmt1(report.ownMerchantDamage)} de daño`);
+    ev.push({ type: report.ownSunk.length || report.ownMerchantsSunk || report.ownMerchantDamage > 0 ? 'warn' : 'good', important: true, battle: report.id,
+      text: `Batalla en ${SEA_BY_ID[z].name}: ${bits.join(', ') || 'sin bajas'}.` });
+  }
+  // 3) invasión naval: días seguidos sin flotas enemigas en la zona
+  for (const f of playerFleets(s)) {
+    if (f.mission !== 'invasion' || f.path.length) continue;
+    if (enemyFleetsIn(s, f.zone).length) f.clearDays = 0;
+    else if (f.clearDays < NAVAL.invasionClearDays) {
+      f.clearDays++;
+      if (f.clearDays === NAVAL.invasionClearDays) ev.push({ type: 'good', important: true, text: `«${f.name}»: zona despejada, ya puedes ocupar ${REGION_BY_ID[f.target].name} por mar.` });
+    }
+  }
+  // 4) reparación junto a costa propia (barcos en puerto también)
+  for (const sh of s.ships) {
+    const f = sh.fleetId ? getFleet(s, sh.fleetId) : null;
+    if (f && !zoneHasOwnCoast(s, f.zone, P)) continue;
+    sh.hp = Math.min(designStats(sh.hull, sh.modules).hp, sh.hp + NAVAL.repairPerDay);
+  }
+  for (const f of s.fleets) if (f.ai && zoneHasOwnCoast(s, f.zone, f.owner)) for (const u of f.ships) u.hp = Math.min(u.maxHp, u.hp + NAVAL.repairPerDay);
+  // 5) combustible: 0.2 de petróleo por barco y día en misión
+  const inMission = s.ships.filter(sh => { const f = sh.fleetId && getFleet(s, sh.fleetId); return f && f.mission; }).length;
+  s.nation.oil = Math.max(0, s.nation.oil - inMission * NAVAL.fuelPerShip);
+  // 6) convoyes: entrega semanal y reposición de un mercante cada 7 días
+  if ((s0.day + 1) % NAVAL.merchantReplaceDays === 0) {
+    for (const r of s.routes) {
+      if (r.owner === P) s.nation.steel += routeFlow(r);
+      if (r.merchants.length < NAVAL.maxMerchants) {
+        if (r.owner !== P) r.merchants.push(NAVAL.merchantHp);
+        else if (s.nation.steel >= NAVAL.merchantCost) { s.nation.steel -= NAVAL.merchantCost; r.merchants.push(NAVAL.merchantHp); ev.push({ type: '', text: `${r.name}: se repone un mercante (-${NAVAL.merchantCost} de acero).` }); }
+      }
+    }
+  }
 }
 
 /* ---------- Avance de un día ---------- */
@@ -1411,6 +1749,7 @@ function advanceDay(s0) {
   }
   intelDay(s, ev);
   shipyardDay(s, ev);
+  navalDay(s0, s, ev);
   for (const e of ev) addLog(s, e.text);
   s.day = s0.day + 1;
   if (s.day % 7 === 0) s.nation.navalXp += SHIPYARD.navalXpPerWeek;   // ejercicios navales
@@ -1469,6 +1808,13 @@ function migrate(saved) {
     for (const x of [...s.templates, ...s.ships]) x.modules = remapModules(x.hull, x.modules).modules;
     Object.assign(s, { unlockedHulls: [...HULL_ORDER], version: 5 });
   }
+  if (s.version === 5) {
+    // v6: casco actual y flota de cada barco, flotas, rutas de convoyes e historial de batallas
+    for (const sh of s.ships) { sh.hp = designStats(sh.hull, sh.modules).hp; sh.fleetId = null; }
+    Object.assign(s, { fleets: [], routes: [], battleLog: [] });
+    setupNaval(s);
+    s.version = 6;
+  }
   return s.version === CONFIG.schemaVersion ? { state: s, migratedFrom: v < CONFIG.schemaVersion ? v : null } : { state: null };
 }
 
@@ -1498,7 +1844,7 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 let state = null;
 const ui = { tab: 'map', mode: 'political', occMetric: 'resistance', selected: null, selectedKind: null,
              playing: false, speed: 1, timer: null, view: { s: 1, tx: 0, ty: 0 }, assign: null, ownerSig: '',
-             fleetTab: 'designs', design: null, slotPick: null, produce: null, refit: null };
+             fleetTab: 'designs', fleetSection: 'shipyard', newFleet: null, mission: null, design: null, slotPick: null, produce: null, refit: null };
 
 const ICONS = {
   pp:    '<svg viewBox="0 0 16 16"><path d="M3 2v12M3 2h9l-2 3 2 3H3" fill="none" stroke="#c9a24a" stroke-width="1.8"/></svg>',
@@ -1620,8 +1966,41 @@ function renderMapColors() {
     $('country-borders').setAttribute('d', d);
     renderCountryLabels();
   }
+  renderNavalLayer();
   renderModeUi();
   renderSelection();
+}
+
+// Rutas de convoyes (punteadas, en modo Naval) e indicadores de flotas en cada zona
+function renderNavalLayer() {
+  const g = $('layer-naval'); g.innerHTML = '';
+  if (!state.fleets) return;
+  const P = state.playerCountry;
+  if (ui.mode === 'naval') {
+    for (const r of state.routes) {
+      const pts = [REGION_BY_ID[r.from].labelAt, ...r.zones.map(z => SEA_BY_ID[z].labelAt), REGION_BY_ID[r.to].labelAt];
+      const own = r.owner === P, enemy = isAtWar(state, P, r.owner);
+      svgEl('polyline', { points: pts.map(p => `${p.x},${p.y}`).join(' '), class: 'route ' + (own ? 'own' : enemy ? 'enemy' : 'neutral') }, g);
+    }
+  }
+  const byZone = {};
+  for (const f of state.fleets) {
+    const own = !f.ai, enemy = f.ai && isAtWar(state, P, f.owner);
+    if (!own && !enemy) continue;
+    const n = own ? state.ships.filter(sh => sh.fleetId === f.id).length : f.ships.length;
+    const e = (byZone[f.zone] ||= { own: 0, enemy: 0 });
+    e[own ? 'own' : 'enemy'] += n;
+  }
+  for (const [z, c] of Object.entries(byZone)) {
+    const p = SEA_BY_ID[z].labelAt;
+    const marks = [['own', c.own], ['enemy', c.enemy]].filter(m => m[1]);
+    marks.forEach(([k, n], i) => {
+      const dx = marks.length === 2 ? (i ? 13 : -13) : 0;
+      const t = svgEl('g', { transform: `translate(${p.x + dx},${p.y + 16})`, class: 'fleet-mark ' + k }, g);
+      svgEl('circle', { r: 9 }, t);
+      svgEl('text', { y: 3.5 }, t).textContent = n;
+    });
+  }
 }
 
 function renderCountryLabels() {
@@ -1882,11 +2261,20 @@ function regionSheet(id) {
     <div class="btn-list">${r.neighbors.map(n => `<button data-go="${n}">${countryDot(state.regions[n].ownerCountry)}${REGION_BY_ID[n].name}</button>`).join('') || '<span class="empty">Sin fronteras terrestres</span>'}</div>`;
 }
 
+function seaFleetsHtml(z) {
+  const P = state.playerCountry;
+  const fl = state.fleets.filter(f => f.zone === z && (!f.ai || isAtWar(state, P, f.owner)));
+  const rt = state.routes.filter(r => r.zones.includes(z));
+  return `<div class="section">Flotas en la zona</div>
+    ${fl.map(f => `<div class="alert"><div class="txt">${countryDot(f.owner)} ${f.name}<small>${f.ai ? `${countryName(f.owner)} · ${f.ships.length} barco${f.ships.length > 1 ? 's' : ''} · ${NAVAL_MISSIONS[f.mission].name}` : fleetStatus(f)}</small></div></div>`).join('') || '<div class="empty">Ninguna</div>'}
+    ${rt.length ? `<div class="section">Rutas de convoyes</div>${rt.map(r => `<div class="alert"><div class="txt">${countryDot(r.owner)} ${r.name}<small>${r.merchants.length}/${NAVAL.maxMerchants} mercantes · ${routeFlow(r)} de acero/semana</small></div></div>`).join('')}` : ''}`;
+}
 function seaSheet(id) {
   const s = SEA_BY_ID[id];
   return `
     <h2>≈ ${s.name}</h2>
-    <div class="sub">Zona marítima · ${s.coastalRegions.length} regiones costeras · flotas en la Fase 5</div>
+    <div class="sub">Zona marítima · ${s.coastalRegions.length} regiones costeras</div>
+    ${seaFleetsHtml(id)}
     <div class="section">Costas</div>
     <div class="btn-list">${s.coastalRegions.map(r => `<button data-go="${r}">${countryDot(state.regions[r].ownerCountry)}${REGION_BY_ID[r].name}</button>`).join('')}</div>
     <div class="section">Zonas vecinas</div>
@@ -2150,12 +2538,111 @@ function productionHtml() {
 function shipsHtml() {
   return state.ships.map(sh => { const st = designStats(sh.hull, sh.modules);
     return `<div class="card"><div class="row"><b>${sh.name}</b>${sh.dockDays > 0 ? `<span class="tag warn">En dique: ${sh.dockDays} días</span>` : '<span class="tag ok">Disponible</span>'}</div>
-      <div class="mut">${HULLS[sh.hull].name}${sh.refits ? ` · ${sh.refits} refit${sh.refits > 1 ? 's' : ''}` : ''} · Vel. ${fmt1(st.speed)} · Ataque ${st.attack} · Defensa ${st.defense} · AA ${st.aa} · Detección ${st.detection}% · Fiab. ${st.reliability}% · Vida ${st.hp}</div>
+      <div class="mut">${sh.fleetId ? `En flota «${getFleet(state, sh.fleetId)?.name}» · ` : ''}Casco ${fmt1(sh.hp)}/${st.hp} · ${HULLS[sh.hull].name}${sh.refits ? ` · ${sh.refits} refit${sh.refits > 1 ? 's' : ''}` : ''} · Vel. ${fmt1(st.speed)} · Ataque ${st.attack} · Defensa ${st.defense} · AA ${st.aa} · Detección ${st.detection}% · Fiab. ${st.reliability}% · Vida ${st.hp}</div>
       ${moduleChips(sh.modules)}
-      <button style="margin-top:8px" data-act="refit" data-id="${sh.id}"${sh.dockDays > 0 ? ' disabled' : ''}>Refit</button></div>`; }).join('')
+      <button style="margin-top:8px" data-act="refit" data-id="${sh.id}"${sh.dockDays > 0 || sh.fleetId ? ' disabled' : ''}>Refit</button></div>`; }).join('')
     || '<div class="empty">Aún no tienes barcos. Produce una plantilla en la pestaña Producción.</div>';
 }
+function fleetStatus(f) {
+  const m = f.mission ? NAVAL_MISSIONS[f.mission].name : 'En espera';
+  if (f.path.length) return `${m} · en tránsito a ${SEA_BY_ID[f.targetZone].name} (${f.hopDaysLeft + (f.path.length - 1) * fleetSummary(state, fleetUnits(state, f)).hopDays} días)`;
+  let t = `${m} · ${SEA_BY_ID[f.zone].name}`;
+  if (f.mission === 'invasion') t += ` · ${REGION_BY_ID[f.target].name}: ${f.clearDays}/${NAVAL.invasionClearDays} días despejados`;
+  else if (f.mission === 'raid' || f.mission === 'escort') t += ` · ${getRoute(state, f.target)?.name || '?'}`;
+  return t;
+}
+function battleCard(b) {
+  return `<div class="card battle"><div class="row"><b>Batalla en ${SEA_BY_ID[b.zone].name}</b><span class="mut">${formatDate(b.day)}</span></div>
+    <div class="mut">Ataca: ${b.attacker} · contra ${b.enemy}</div>
+    <div class="kv"><span>Potencia propia / enemiga</span><span>${fmt1(b.pPower)} / ${fmt1(b.ePower)}</span></div>
+    <div class="kv"><span>Bajas propias</span><span>${b.ownSunk.length ? b.ownSunk.join(', ') : 'ninguna'}${b.ownMerchantsSunk ? ` · ${b.ownMerchantsSunk} mercante${b.ownMerchantsSunk > 1 ? 's' : ''}` : ''}</span></div>
+    <div class="kv"><span>Bajas enemigas</span><span>${b.enemySunk.length ? b.enemySunk.join(', ') : 'ninguna'}${b.enemyMerchantsSunk ? ` · ${b.enemyMerchantsSunk} mercante${b.enemyMerchantsSunk > 1 ? 's' : ''}` : ''}</span></div>
+    ${b.routes.map(r => `<div class="kv"><span>Flujo «${r.name}»${r.own ? ' (tuya)' : ''}</span><span>${r.before} → <b>${r.after}</b> de acero/semana</span></div>`).join('')}
+    ${b.ownMerchantDamage > 0 ? `<div class="kv"><span>Daño a tus mercantes</span><span>${fmt1(b.ownMerchantDamage)}</span></div>` : ''}
+    ${b.escorted ? '<div class="note">Tu escolta redujo a la mitad el daño a tus mercantes.</div>' : ''}
+    ${b.ownDamaged.length ? `<div class="note">Casco de tus barcos: ${b.ownDamaged.map(d => `${d.name} ${fmt1(d.hp)}/${d.max}`).join(' · ')}</div>` : ''}</div>`;
+}
+function fleetsHtml() {
+  const P = state.playerCountry, mine = playerFleets(state);
+  const fuel = state.ships.filter(sh => { const f = sh.fleetId && getFleet(state, sh.fleetId); return f && f.mission; }).length * NAVAL.fuelPerShip;
+  let h = `<div class="card"><div class="row"><b>Petróleo: ${fmt1(state.nation.oil)}</b><span class="mut">consumo de flotas: ${fmt1(fuel)}/día</span></div>
+    ${state.nation.oil <= 0 ? '<div class="tag bad" style="margin-top:6px">Sin petróleo: la potencia de tus flotas se reduce a la mitad</div>' : ''}
+    <button class="big" data-act="newfleet"${freeShips(state).length ? '' : ' disabled'}>Crear flota (${freeShips(state).length} barcos libres)</button></div>`;
+  h += '<div class="section">Tus flotas</div>';
+  h += mine.map(f => {
+    const u = fleetUnits(state, f), sm = fleetSummary(state, u);
+    return `<div class="card"><div class="row"><b>${f.name}</b><span class="tag ${f.mission ? 'gold' : ''}">${f.mission ? NAVAL_MISSIONS[f.mission].name : 'En espera'}</span></div>
+      <div class="mut">${fleetStatus(f)}</div>
+      <div class="mut">Potencia ${fmt1(sm.power)} · vel. mín. ${fmt1(sm.minSpeed)} (${sm.hopDays} día${sm.hopDays > 1 ? 's' : ''}/salto) · detección ${fmt1(sm.detection)}% · ${fmt1(sm.fuel)} petróleo/día</div>
+      ${u.map(x => bar(x.name, x.obj.hp / x.max * 100, x.obj.hp / x.max > 0.5 ? 'var(--good)' : 'var(--bad)').replace(`<strong>${fmt1(x.obj.hp / x.max * 100)}</strong>`, `<strong>${fmt1(x.obj.hp)}/${x.max}</strong>`)).join('')}
+      <div class="btns" style="margin-top:8px"><button class="gold" data-act="mission" data-id="${f.id}">Misión</button><button data-act="disband" data-id="${f.id}">Disolver</button></div></div>`;
+  }).join('') || '<div class="empty">Sin flotas. Crea una con tus barcos terminados.</div>';
+  h += '<div class="section">Rutas de convoyes</div>';
+  h += state.routes.map(r => {
+    const own = r.owner === P, enemy = isAtWar(state, P, r.owner);
+    return `<div class="card"><div class="row"><span>${countryDot(r.owner)} <b>${r.name}</b></span><span class="tag ${own ? 'ok' : enemy ? 'bad' : ''}">${own ? 'Tuya' : enemy ? 'Enemiga' : countryName(r.owner)}</span></div>
+      <div class="mut">${REGION_BY_ID[r.from].name} → ${REGION_BY_ID[r.to].name} · por ${r.zones.map(z => SEA_BY_ID[z].name).join(', ')}</div>
+      <div class="mut">Mercantes ${r.merchants.length}/${NAVAL.maxMerchants} · flujo ${routeFlow(r)} de acero/semana${r.merchants.length ? ` · casco ${r.merchants.map(m => fmt1(m)).join(', ')}` : ''}</div></div>`;
+  }).join('') || '<div class="empty">Sin rutas.</div>';
+  const enemies = state.fleets.filter(f => f.ai && isAtWar(state, P, f.owner));
+  if (enemies.length) h += `<div class="section">Flotas enemigas detectadas</div>${enemies.map(f => `<div class="alert"><div class="txt">${countryDot(f.owner)} ${f.name}<small>${SEA_BY_ID[f.zone].name} · ${NAVAL_MISSIONS[f.mission].name} · ${f.ships.map(u => `${u.name} (atq ${u.attack}, def ${u.defense}, casco ${fmt1(u.hp)})`).join(', ')}</small></div><button data-sea-go="${f.zone}">Ver</button></div>`).join('')}`;
+  h += `<div class="section">Historial de batallas</div>${state.battleLog.map(battleCard).join('') || '<div class="empty">Sin batallas todavía.</div>'}`;
+  return h;
+}
+function newFleetSheetHtml() {
+  const nf = ui.newFleet, picked = freeShips(state).filter(sh => nf.ids.includes(sh.id));
+  const units = picked.map(sh => { const st = designStats(sh.hull, sh.modules); return { attack: st.attack, detection: st.detection, carrier: sh.hull === 'carrier' && sh.modules.includes('hangar'), speed: st.speed }; });
+  const sm = fleetSummary(state, units);
+  return `<h2>Crear flota</h2><div class="sub">Elige de 1 a ${NAVAL.maxShipsPerFleet} barcos libres (los que están en dique no aparecen). Aparecerá en ${SEA_BY_ID[homeZone(state)].name}.</div>
+    <label class="field">Nombre<input id="fleet-name" maxlength="30" value="${nf.name}"></label>
+    ${freeShips(state).map(sh => { const st = designStats(sh.hull, sh.modules), on = nf.ids.includes(sh.id);
+      return `<button class="opt check ${on ? 'on' : ''}" data-act="pickship" data-id="${sh.id}"><b><span class="box">${on ? '✓' : ''}</span>${sh.name}</b><small>${HULLS[sh.hull].name} · ataque ${st.attack} · defensa ${st.defense} · detección ${st.detection}% · vel. ${fmt1(st.speed)} · casco ${fmt1(sh.hp)}/${st.hp}</small></button>`; }).join('')}
+    <div class="card"><div class="kv"><span>Barcos</span><span>${picked.length}</span></div>
+      <div class="kv"><span>Potencia</span><span><b>${fmt1(sm.power)}</b></span></div>
+      <div class="kv"><span>Velocidad mínima</span><span>${fmt1(sm.minSpeed)}${picked.length ? ` (${sm.hopDays} día${sm.hopDays > 1 ? 's' : ''} por salto)` : ''}</span></div>
+      <div class="kv"><span>Detección media</span><span>${fmt1(sm.detection)}%</span></div>
+      <div class="kv"><span>Consumo en misión</span><span>${fmt1(sm.fuel)} petróleo/día</span></div></div>
+    <button class="big" data-act="createfleet"${picked.length && picked.length <= NAVAL.maxShipsPerFleet ? '' : ' disabled'}>Crear flota</button>`;
+}
+function missionSheetHtml() {
+  const ms = ui.mission, f = getFleet(state, ms.fleetId);
+  if (!f) return '<h2>Misión</h2><div class="empty">La flota ya no existe.</div>';
+  let h = `<h2>${f.name}</h2><div class="sub">${fleetStatus(f)}</div>`;
+  if (ms.step === 'menu') {
+    h += Object.entries(NAVAL_MISSIONS).map(([k, m]) => {
+      const n = missionTargets(state, k).length;
+      return `<button class="opt" data-act="pickmission" data-v="${k}"${n ? '' : ' disabled'}><b>${m.name}</b><small>${n ? m.desc : k === 'raid' ? 'No hay rutas enemigas (no estás en guerra con quien tenga rutas).' : k === 'escort' ? 'No tienes rutas propias.' : 'No hay objetivos.'}</small></button>`;
+    }).join('') + '<button class="opt" data-act="pickmission" data-v=""><b>En espera</b><small>Sin misión: no combate ni consume petróleo.</small></button>';
+  } else if (ms.step === 'target') {
+    const def = NAVAL_MISSIONS[ms.mission];
+    h += `<div class="row" style="margin:6px 0"><b>${def.name}: elige el objetivo</b><button data-act="missionback">Atrás</button></div>`;
+    h += missionTargets(state, ms.mission).map(t => {
+      const tz = nearestZone(f.zone, missionZones(state, ms.mission, t)), days = tz ? travelDays(state, f, tz) : null;
+      const label = def.target === 'zone' ? `≈ ${SEA_BY_ID[t].name}` : def.target === 'region' ? `${countryDot(state.regions[t].ownerCountry)} ${REGION_BY_ID[t].name}` : `${countryDot(getRoute(state, t).owner)} ${getRoute(state, t).name}`;
+      const extra = def.target === 'zone' ? `${enemyFleetsIn(state, t).length} flota(s) enemiga(s)` : def.target === 'region' ? countryName(state.regions[t].ownerCountry) : `${getRoute(state, t).merchants.length}/${NAVAL.maxMerchants} mercantes`;
+      return `<button class="opt" data-act="picktarget" data-v="${t}"${tz ? '' : ' disabled'}><b>${label}</b><small>${tz ? `Zona ${SEA_BY_ID[tz].name} · ${days} día${days === 1 ? '' : 's'} de viaje` : 'Sin ruta marítima'} · ${extra}</small></button>`;
+    }).join('');
+  } else {
+    const def = NAVAL_MISSIONS[ms.mission];
+    const tz = nearestZone(f.zone, missionZones(state, ms.mission, ms.target)), path = seaPath(f.zone, tz), days = travelDays(state, f, tz);
+    const tName = def.target === 'zone' ? SEA_BY_ID[ms.target].name : def.target === 'region' ? REGION_BY_ID[ms.target].name : getRoute(state, ms.target).name;
+    h += `<div class="row" style="margin:6px 0"><b>${def.name}</b><button data-act="missionback">Atrás</button></div>
+      <div class="card"><div class="mut">${def.desc}</div>
+        <div class="kv"><span>Objetivo</span><span>${tName}</span></div>
+        <div class="kv"><span>Zona de operación</span><span>${SEA_BY_ID[tz].name}</span></div>
+        <div class="kv"><span>Ruta</span><span>${[f.zone, ...path].map(z => SEA_BY_ID[z].name).join(' → ')}</span></div>
+        <div class="kv"><span>Días de viaje</span><span><b>${days}</b> (${path.length} salto${path.length === 1 ? '' : 's'} × ${fleetSummary(state, fleetUnits(state, f)).hopDays})</span></div>
+        <div class="kv"><span>Consumo</span><span>${fmt1(fleetUnits(state, f).length * NAVAL.fuelPerShip)} petróleo/día</span></div></div>
+      <button class="big" data-act="confirmmission">Confirmar misión</button>`;
+  }
+  return h;
+}
 function fleetHtml() {
+  const sec = `<div class="seg top">${[['shipyard', 'Astillero'], ['fleets', `Flotas (${playerFleets(state).length})`]].map(([k, l]) => `<button class="${ui.fleetSection === k ? 'on' : ''}" data-act="fleetsection" data-v="${k}">${l}</button>`).join('')}</div>`;
+  if (ui.fleetSection === 'fleets') return `${sec}<h2>Flotas</h2><div class="sub">Misiones navales, combate y convoyes</div>${fleetsHtml()}`;
+  return sec + shipyardHtml();
+}
+function shipyardHtml() {
   const miss = hullsWithoutDesign(state).length;
   const tabs = [['designs', `Diseños${miss ? ` (${miss} ⚠)` : ''}`], ['production', `Producción (${state.productionQueue.length})`], ['ships', `Barcos (${state.ships.length})`]];
   const body = ui.fleetTab === 'designs' ? (ui.design ? designerHtml() : hullsHtml()) : ui.fleetTab === 'production' ? productionHtml() : shipsHtml();
@@ -2275,7 +2762,8 @@ function outlinerHtml() {
     ${a.captured.length ? `<div class="section">Operativos capturados</div>${a.captured.map(o => `<div class="alert"><div class="txt">${o.name}<small>${o.captureLeft} días para su ejecución</small></div><button data-act="tab" data-v="intel">Ver</button></div>`).join('')}` : ''}
     ${hullsWithoutDesign(state).length ? `<div class="section">Cascos sin diseño</div>${hullsWithoutDesign(state).map(k => `<div class="alert"><div class="txt">${HULLS[k].name}<small>No se puede producir hasta tener un diseño</small></div><button data-act="designhull" data-v="${k}">Diseñar</button></div>`).join('')}` : ''}
     <div class="section">Flotas</div>
-    <div class="empty">Sin flotas (Fase 5)</div>`;
+    ${playerFleets(state).map(f => `<div class="alert"><div class="txt">${f.name}<small>${fleetStatus(f)}</small></div><button data-act="gofleets">Ver</button></div>`).join('') || '<div class="empty">Sin flotas</div>'}
+    ${state.battleLog[0] ? `<div class="section">Última batalla</div>${battleCard(state.battleLog[0])}` : ''}`;
 }
 
 function menuHtml() {
@@ -2299,7 +2787,7 @@ function openSheet(kind, html) {
   $('backdrop').classList.add('open');
 }
 function closeSheet() {
-  sheetKind = null; ui.assign = null; ui.slotPick = null; ui.produce = null; ui.refit = null;
+  sheetKind = null; ui.assign = null; ui.slotPick = null; ui.produce = null; ui.refit = null; ui.newFleet = null; ui.mission = null;
   $('sheet').classList.remove('open');
   $('backdrop').classList.remove('open');
   ui.selected = null; ui.selectedKind = null;
@@ -2318,11 +2806,14 @@ function sheetHtml() {
     case 'saveTpl': return saveSheetHtml();
     case 'produce': return produceSheetHtml();
     case 'refit': return refitSheetHtml();
+    case 'newFleet': return newFleetSheetHtml();
+    case 'mission': return missionSheetHtml();
     default: return null;
   }
 }
 function refreshSheet() {
-  if (!sheetKind || sheetKind === 'saveTpl') return;   // no borrar el nombre que se está escribiendo
+  if (!sheetKind || sheetKind === 'saveTpl') return;
+  if (sheetKind === 'newFleet') { const inp = $('fleet-name'); if (inp) ui.newFleet.name = inp.value; }   // no borrar el nombre que se está escribiendo
   const html = sheetHtml();
   if (html !== null) { const st = $('sheet').scrollTop; $('sheet-body').innerHTML = html; $('sheet').scrollTop = st; }
 }
@@ -2456,6 +2947,37 @@ function onAct(el) {
       closeSheet(); ui.design = emptyDesign(v); ui.fleetTab = 'designs';
       switchTab('fleet'); $('view-fleet').scrollTop = 0; return;
     case 'closedesign': ui.design = null; return renderFleet();
+    /* --- Flotas (Fase 5) --- */
+    case 'fleetsection': ui.fleetSection = v; return renderFleet();
+    case 'gofleets': closeSheet(); ui.fleetSection = 'fleets'; return switchTab('fleet');
+    case 'newfleet': ui.newFleet = { ids: [], name: `Flota ${playerFleets(state).length + 1}` }; return openSheet('newFleet', newFleetSheetHtml());
+    case 'pickship': {
+      const sid = parseInt(id, 10), ids = ui.newFleet.ids;
+      ui.newFleet.ids = ids.includes(sid) ? ids.filter(x => x !== sid) : ids.length < NAVAL.maxShipsPerFleet ? [...ids, sid] : ids;
+      return refreshSheet();
+    }
+    case 'createfleet': {
+      const name = ($('fleet-name')?.value || '').trim() || ui.newFleet.name;
+      const next = createFleet(state, ui.newFleet.ids, name);
+      closeSheet(); if (next !== state) toast(`Flota «${name}» creada`, 'good');
+      return commit(next);
+    }
+    case 'disband': return commit(disbandFleet(state, parseInt(id, 10)));
+    case 'mission': ui.mission = { fleetId: parseInt(id, 10), step: 'menu', mission: null, target: null }; return openSheet('mission', missionSheetHtml());
+    case 'pickmission':
+      if (!v) { const next = assignMission(state, ui.mission.fleetId, null); closeSheet(); return commit(next); }
+      Object.assign(ui.mission, { mission: v, step: 'target' }); return refreshSheet();
+    case 'picktarget': {
+      const def = NAVAL_MISSIONS[ui.mission.mission];
+      ui.mission.target = def.target === 'zone' || def.target === 'region' ? v : parseInt(v, 10);
+      ui.mission.step = 'confirm'; return refreshSheet();
+    }
+    case 'missionback': ui.mission.step = ui.mission.step === 'confirm' ? 'target' : 'menu'; return refreshSheet();
+    case 'confirmmission': {
+      const m = ui.mission, next = assignMission(state, m.fleetId, m.mission, m.target);
+      closeSheet(); if (next !== state) toast(`Misión asignada: ${NAVAL_MISSIONS[m.mission].name}`, 'good');
+      return commit(next);
+    }
     case 'slot': ui.slotPick = parseInt(el.dataset.i, 10); return openSheet('module', moduleSheetHtml());
     case 'setmod': if (!v || slotAllows(ui.design.hull, ui.slotPick, v)) ui.design.modules[ui.slotPick] = v || null; closeSheet(); return renderFleet();
     case 'resetdesign': ui.design = emptyDesign(ui.design.hull); return renderFleet();
