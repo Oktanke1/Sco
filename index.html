@@ -77,6 +77,34 @@
   .view.active { display: block; }
   #view-map { overflow: hidden; background: var(--sea); }
   #map { width: 100%; height: 100%; display: block; touch-action: none; }
+  /* Escena de batalla naval sobre el mapa (dibujada con código) */
+  #battle-fx { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+  .bfx { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+  .bfx .side { position: absolute; top: -10px; display: flex; flex-direction: column; gap: 2px; }
+  .bfx .side.own { right: 14px; animation: sailOwn 1.3s ease-out both; }
+  .bfx .side.enemy { left: 14px; animation: sailEnemy 1.3s ease-out both; }
+  .bfx .side svg { width: 26px; height: 9px; display: block; filter: drop-shadow(0 1px 1px rgba(0,0,0,.7)); }
+  .bfx .side.enemy svg { transform: scaleX(-1); }
+  .bfx .side svg:nth-child(2) { margin-left: 7px; } .bfx .side svg:nth-child(3) { margin-left: 2px; }
+  @keyframes sailOwn { from { transform: translateX(-46px); opacity: 0; } 25% { opacity: 1; } to { transform: none; } }
+  @keyframes sailEnemy { from { transform: translateX(46px); opacity: 0; } 25% { opacity: 1; } to { transform: none; } }
+  .bfx .flash { position: absolute; width: 7px; height: 7px; margin: -3.5px; border-radius: 50%; background: #ffe7a1; box-shadow: 0 0 8px 3px #ffb347; opacity: 0; }
+  .bfx .splash { position: absolute; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: #e8f1f5; box-shadow: 0 0 5px 2px rgba(220,240,255,.7); opacity: 0; }
+  .bfx.firing .flash { animation: muzzle 1.6s ease-out infinite; }
+  .bfx.firing .splash { animation: splash 1.6s ease-out infinite; }
+  @keyframes muzzle { 0%, 70% { opacity: 0; transform: scale(.3); } 74% { opacity: 1; transform: scale(1.3); } 88% { opacity: .2; transform: scale(.8); } 100% { opacity: 0; } }
+  @keyframes splash { 0%, 78% { opacity: 0; transform: scale(.2); } 84% { opacity: 1; transform: scale(1.6); } 100% { opacity: 0; transform: scale(2.2); } }
+  .bfx .bubble { position: absolute; left: -22px; top: -54px; width: 44px; pointer-events: auto; cursor: pointer; animation: pop .35s cubic-bezier(.3,1.6,.5,1) 1.2s both; }
+  .bfx .bubble .disc { width: 40px; height: 40px; margin: 0 auto; border-radius: 50%; background: #1b1f22; border: 2px solid var(--gold); display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(0,0,0,.6); }
+  .bfx.firing .bubble .disc { animation: throb 1.6s ease-in-out infinite; }
+  .bfx .bubble .disc svg { width: 26px; height: 26px; }
+  .bfx .bubble .meter { display: flex; height: 6px; margin-top: 3px; border-radius: 3px; overflow: hidden; border: 1px solid #0b0d0c; }
+  .bfx .bubble .meter b { background: #3f7fd8; } .bfx .bubble .meter i { background: #c4433a; flex: 1; }
+  .bfx.done .bubble .disc { border-color: var(--muted); opacity: .85; }
+  .bfx.done .side { opacity: .55; }
+  @keyframes pop { from { transform: scale(0); } to { transform: scale(1); } }
+  @keyframes throb { 50% { box-shadow: 0 0 0 5px rgba(201,162,74,.25), 0 2px 6px rgba(0,0,0,.6); } }
+  @media (prefers-reduced-motion: reduce) { .bfx * { animation-duration: 0s !important; animation-iteration-count: 1 !important; } }
   .r { stroke: rgba(10, 12, 12, 0.55); stroke-width: 0.6; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
   .r.sel { stroke: var(--gold); stroke-width: 3; }
   #country-borders { fill: none; stroke: #0b0d0c; stroke-width: 1.8; vector-effect: non-scaling-stroke; stroke-linejoin: round; pointer-events: none; }
@@ -314,6 +342,7 @@
           <g id="layer-naval" style="pointer-events:none"></g>
         </g>
       </svg>
+      <div id="battle-fx"></div>
       <div class="map-ui">
         <div class="chips" id="mode-chips"></div>
         <div class="chips" id="sub-chips"></div>
@@ -3166,6 +3195,7 @@ function applyView() {
     $('world').setAttribute('transform', `translate(${tx.toFixed(1)},${ty.toFixed(1)}) scale(${s.toFixed(4)})`);
     // etiquetas: tamaño constante en pantalla (~12px)
     $('world').style.fontSize = (12 / s).toFixed(3) + 'px';
+    positionBattleFx();
     const near = s >= CONFIG.labelZoom;
     const v = $('view-map');
     v.classList.toggle('zoom-near', near); v.classList.toggle('zoom-far', !near);
@@ -4055,7 +4085,13 @@ function menuHtml() {
       <button class="block" data-action="save">Guardar</button>
       <button class="block" data-action="load">Cargar</button>
       <button class="block danger" data-action="new">Nueva partida (elegir país)</button>
-    </div>`;
+    </div>
+    <div class="section">Sonido</div>
+    <div class="btn-list" style="flex-direction:column">
+      <button class="block" data-action="music">Música ambiental: ${audio.prefs.music ? 'activada' : 'desactivada'}</button>
+      <button class="block" data-action="sfx">Efectos (mar y cañones): ${audio.prefs.sfx ? 'activados' : 'desactivados'}</button>
+    </div>
+    <div class="mut">Música y efectos originales generados por el juego (sin archivos de audio).</div>`;
 }
 
 /* ---------- Bottom sheet ---------- */
@@ -4110,9 +4146,178 @@ function toast(msg, type) {
   setTimeout(() => d.remove(), 3600);
 }
 
+/* ---------- Sonido (todo sintetizado con Web Audio: música original, sin archivos ni licencias) ---------- */
+// Preferencia del visitante (no es parte de la partida): se guarda aparte en localStorage.
+const AUDIO_KEY = 'frente1939_audio';
+const MUSIC_CHORDS = [[38, 50, 53, 57], [34, 50, 53, 58], [41, 48, 53, 57], [36, 48, 52, 55], [38, 50, 53, 57], [43, 50, 55, 58], [45, 49, 52, 57], [38, 50, 53, 57]];  // Rem · Sib · Fa · Do · Rem · Solm · La · Rem
+const audio = {
+  ctx: null, prefs: { music: true, sfx: true }, bar: 0, nextBarAt: 0, timer: null, lastBoom: 0,
+  load() { try { Object.assign(this.prefs, JSON.parse(localStorage.getItem(AUDIO_KEY) || '{}')); } catch (e) { /* sin almacenamiento */ } },
+  save() { try { localStorage.setItem(AUDIO_KEY, JSON.stringify(this.prefs)); } catch (e) { /* sin almacenamiento */ } },
+  // Solo puede arrancar tras un toque del usuario (regla de los navegadores)
+  unlock() {
+    if (this.ctx) { if (this.ctx.state === 'suspended' && !document.hidden) this.ctx.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    try { this.ctx = new AC(); } catch (e) { return; }
+    const c = this.ctx;
+    const comp = c.createDynamicsCompressor(); comp.connect(c.destination);
+    this.music = c.createGain(); this.music.gain.value = this.prefs.music ? 0.2 : 0; this.music.connect(comp);
+    this.sfx = c.createGain(); this.sfx.gain.value = this.prefs.sfx ? 0.75 : 0; this.sfx.connect(comp);
+    this.verb = c.createConvolver(); this.verb.buffer = this.impulse(3.5, 2.6);
+    const vg = c.createGain(); vg.gain.value = 0.55; this.verb.connect(vg); vg.connect(this.music);
+    this.white = this.noise(2, false); this.brown = this.noise(6, true);
+    this.startSea();
+    this.nextBarAt = c.currentTime + 0.3;
+    this.timer = setInterval(() => this.schedule(), 500);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) c.suspend(); else c.resume(); });
+  },
+  set(kind, on) {
+    this.prefs[kind] = on; this.save();
+    if (!this.ctx) return;
+    const g = kind === 'music' ? this.music : this.sfx, now = this.ctx.currentTime;
+    g.gain.cancelScheduledValues(now); g.gain.setTargetAtTime(on ? (kind === 'music' ? 0.2 : 0.75) : 0, now, 0.3);
+  },
+  noise(sec, brown) {
+    const c = this.ctx, len = Math.floor(c.sampleRate * sec), b = c.createBuffer(1, len, c.sampleRate), d = b.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; if (brown) { last = (last + 0.02 * w) / 1.02; d[i] = last * 3.5; } else d[i] = w; }
+    return b;
+  },
+  impulse(sec, decay) {
+    const c = this.ctx, len = Math.floor(c.sampleRate * sec), b = c.createBuffer(2, len, c.sampleRate);
+    for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay); }
+    return b;
+  },
+  hz(m) { return 440 * Math.pow(2, (m - 69) / 12); },
+  // Oleaje: ruido marrón filtrado con un vaivén lento
+  startSea() {
+    const c = this.ctx, src = c.createBufferSource(); src.buffer = this.brown; src.loop = true;
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 420;
+    const g = c.createGain(); g.gain.value = 0.10;
+    const lfo = c.createOscillator(), lg = c.createGain(); lfo.frequency.value = 0.09; lg.gain.value = 0.06; lfo.connect(lg); lg.connect(g.gain);
+    src.connect(lp); lp.connect(g); g.connect(this.sfx); src.start(); lfo.start();
+  },
+  // Música: compases de 8 s con colchón de cuerdas, bajo, timbal y unas pocas notas de melodía
+  schedule() {
+    const c = this.ctx;
+    while (this.nextBarAt < c.currentTime + 1.5) { this.playBar(this.nextBarAt, MUSIC_CHORDS[this.bar % MUSIC_CHORDS.length]); this.bar++; this.nextBarAt += 8; }
+  },
+  playBar(t, chord) {
+    const c = this.ctx;
+    chord.slice(1).forEach(m => this.pad(m, t, 8.5));
+    this.tone('sine', chord[0], t, 8, 0.32, 1.5, 3);                   // bajo
+    if (this.bar % 2 === 0) this.timpani(this.hz(chord[0]), t);
+    const n = 1 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < n; i++) {
+      const m = chord[1 + Math.floor(Math.random() * 3)] + 12 * (1 + (Math.random() < 0.3 ? 1 : 0));
+      this.tone('triangle', m, t + 1 + i * (2 + Math.random() * 1.5), 2.5, 0.09, 0.02, 2.2, true);
+    }
+  },
+  pad(m, t, dur) {
+    const c = this.ctx, lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 850; lp.Q.value = 0.5;
+    const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.07, t + 2.5); g.gain.setValueAtTime(0.07, t + dur - 3); g.gain.linearRampToValueAtTime(0, t + dur + 1);
+    for (const det of [-7, 6]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = this.hz(m); o.detune.value = det; o.connect(lp); o.start(t); o.stop(t + dur + 1.1); }
+    lp.connect(g); g.connect(this.music); g.connect(this.verb);
+  },
+  tone(type, m, t, dur, vol, att, rel, wet) {
+    const c = this.ctx, o = c.createOscillator(), g = c.createGain();
+    o.type = type; o.frequency.value = this.hz(m);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + att); g.gain.exponentialRampToValueAtTime(0.0008, t + dur + rel);
+    o.connect(g); g.connect(this.music); if (wet) g.connect(this.verb);
+    o.start(t); o.stop(t + dur + rel + 0.1);
+  },
+  timpani(f, t) {
+    const c = this.ctx, o = c.createOscillator(), g = c.createGain();
+    o.frequency.setValueAtTime(f * 1.5, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.15);
+    g.gain.setValueAtTime(0.35, t); g.gain.exponentialRampToValueAtTime(0.001, t + 1.8);
+    o.connect(g); g.connect(this.music); g.connect(this.verb); o.start(t); o.stop(t + 2);
+  },
+  // Efectos: cañonazo (dist 0 = cerca, 1 = lejos), explosión de un hundimiento
+  boom(dist = 0, delay = 0) {
+    if (!this.ctx || !this.prefs.sfx) return;
+    const c = this.ctx, t = c.currentTime + delay, vol = 0.9 - dist * 0.55;
+    const src = c.createBufferSource(); src.buffer = this.white;
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(1400 - dist * 900, t); lp.frequency.exponentialRampToValueAtTime(120, t + 0.9 + dist);
+    const g = c.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + 1 + dist);
+    const pan = c.createStereoPanner ? c.createStereoPanner() : null;
+    src.connect(lp); lp.connect(g); if (pan) { pan.pan.value = Math.random() * 1.2 - 0.6; g.connect(pan); pan.connect(this.sfx); } else g.connect(this.sfx);
+    src.start(t, Math.random()); src.stop(t + 1.3 + dist);
+    const o = c.createOscillator(), og = c.createGain();
+    o.frequency.setValueAtTime(70, t); o.frequency.exponentialRampToValueAtTime(32, t + 0.5);
+    og.gain.setValueAtTime(vol * 0.9, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.7);
+    o.connect(og); og.connect(this.sfx); o.start(t); o.stop(t + 0.8);
+  },
+  salvo(n, dist) { for (let i = 0; i < n; i++) this.boom(dist, i * (0.18 + Math.random() * 0.35)); },
+  explosion(delay = 0) {
+    if (!this.ctx || !this.prefs.sfx) return;
+    const c = this.ctx, t = c.currentTime + delay;
+    const src = c.createBufferSource(); src.buffer = this.brown;
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(2400, t); lp.frequency.exponentialRampToValueAtTime(90, t + 2.6);
+    const g = c.createGain(); g.gain.setValueAtTime(0.001, t); g.gain.exponentialRampToValueAtTime(1.6, t + 0.04); g.gain.exponentialRampToValueAtTime(0.001, t + 3);
+    src.connect(lp); lp.connect(g); g.connect(this.sfx); src.start(t); src.stop(t + 3.1);
+    this.boom(0, delay);
+  }
+};
+
+/* ---------- Escena de batalla en el mapa (los barcos se acercan, disparan y aparece la burbuja) ---------- */
+const FX_SHIP = (fill) => `<svg viewBox="0 0 26 9"><path d="M1 4.5 L5 1.5 H21 L25 4.5 L21 7.5 H5 Z" fill="${fill}" stroke="#0b0d0c" stroke-width=".8"/><rect x="9" y="3" width="6" height="3" rx=".6" fill="rgba(0,0,0,.35)"/><circle cx="18.5" cy="4.5" r="1.1" fill="rgba(0,0,0,.45)"/><circle cx="6.5" cy="4.5" r="1.1" fill="rgba(0,0,0,.45)"/></svg>`;
+const FX_GUNS = '<svg viewBox="0 0 24 24"><g stroke="#e6d6a8" stroke-width="2.6" stroke-linecap="round"><path d="M4 20 L18 6"/><path d="M20 20 L6 6"/></g><g fill="#c9a24a"><circle cx="18.5" cy="5.5" r="2.2"/><circle cx="5.5" cy="5.5" r="2.2"/></g><path d="M8 21h8" stroke="#e6d6a8" stroke-width="2" stroke-linecap="round"/></svg>';
+const FX_SHOW_DAYS = 3;   // [DISEÑO] la burbuja sigue visible 3 días después de terminar la batalla
+const fxSeen = {};        // id de batalla → hundidos ya anunciados (solo interfaz)
+function battleSideHp(b, sd) {
+  const us = b.units.filter(u => u.side === sd);
+  const max = us.reduce((t, u) => t + u.maxHp, 0);
+  return max ? us.reduce((t, u) => t + u.hp, 0) / max : 0;
+}
+function renderBattleFx() {
+  const box = $('battle-fx'); if (!box || !state) return;
+  const list = (state.battleLog || []).filter(b => b.ongoing || state.day - (b.lastDay ?? b.day) <= FX_SHOW_DAYS);
+  const live = new Set(list.map(b => String(b.id)));
+  for (const el of [...box.children]) if (!live.has(el.dataset.id)) el.remove();
+  let newBattle = false, sunkNow = 0, anyFiring = false;
+  for (const b of list) {
+    let el = box.querySelector(`.bfx[data-id="${b.id}"]`);
+    const sunk = b.ownSunk.length + b.enemySunk.length + b.ownConvoysSunk + b.enemyConvoysSunk;
+    if (!el) {
+      const own = b.units.filter(u => u.side === 'P'), en = b.units.filter(u => u.side === 'E');
+      const ships = (n, col) => Array.from({ length: Math.max(1, Math.min(3, n)) }, () => FX_SHIP(col)).join('');
+      el = document.createElement('div'); el.className = 'bfx'; el.dataset.id = b.id;
+      el.innerHTML = `<div class="side own">${ships(own.length, '#4f8fe6')}</div><div class="side enemy">${ships(en.length, '#d0554b')}</div>
+        ${[[-26, -6, 0], [-30, 3, .5], [26, -2, .9], [30, 6, .25]].map(([x, y, d]) => `<i class="flash" style="left:${x}px;top:${y}px;animation-delay:${d}s"></i>`).join('')}
+        ${[[22, -8, .1], [18, 5, .7], [-22, 0, .4], [-18, -9, 1.1]].map(([x, y, d]) => `<i class="splash" style="left:${x}px;top:${y}px;animation-delay:${d + .35}s"></i>`).join('')}
+        <div class="bubble" data-act="openbattle" data-id="${b.id}" role="button" aria-label="Ver batalla en ${SEA_BY_ID[b.zone].name}"><div class="disc">${FX_GUNS}</div><div class="meter"><b></b><i></i></div></div>`;
+      box.appendChild(el);
+      if (b.ongoing && !(b.id in fxSeen)) newBattle = true;
+      fxSeen[b.id] ??= sunk;
+      setTimeout(() => { el.dataset.ready = '1'; el.classList.toggle('firing', el.dataset.ongoing === '1'); }, 1200);   // tras la aproximación
+    }
+    const p = SEA_BY_ID[b.zone].labelAt; el.dataset.x = p.x; el.dataset.y = p.y;
+    el.dataset.ongoing = b.ongoing ? '1' : '0';
+    el.classList.toggle('done', !b.ongoing);
+    el.classList.toggle('firing', b.ongoing && el.dataset.ready === '1');
+    if (b.ongoing) anyFiring = true;
+    const hp = battleSideHp(b, 'P'), he = battleSideHp(b, 'E');
+    el.querySelector('.meter b').style.flex = String(Math.max(0.05, hp)); el.querySelector('.meter i').style.flex = String(Math.max(0.05, he));
+    if (sunk > (fxSeen[b.id] ?? 0)) { sunkNow += sunk - fxSeen[b.id]; fxSeen[b.id] = sunk; }
+  }
+  positionBattleFx();
+  // sonido: salva al empezar, explosión por hundimiento, cañonazos lejanos mientras haya combate
+  if (ui.tab === 'map') {
+    const now = performance.now();
+    if (newBattle) { audio.salvo(4, 0.15); setTimeout(() => audio.salvo(3, 0.35), 1300); audio.lastBoom = now; }
+    else if (anyFiring && now - audio.lastBoom > 700) { audio.salvo(1 + Math.floor(Math.random() * 2), 0.6); audio.lastBoom = now; }
+    for (let i = 0; i < Math.min(sunkNow, 3); i++) audio.explosion(0.4 + i * 0.7);
+  }
+}
+function positionBattleFx() {
+  const box = $('battle-fx'); if (!box) return;
+  const { s, tx, ty } = ui.view;
+  for (const el of box.children) el.style.transform = `translate(${(tx + el.dataset.x * s).toFixed(1)}px,${(ty + el.dataset.y * s - 22).toFixed(1)}px)`;   // 22 px arriba: deja ver los contadores de flota
+}
+
 /* ---------- Refresco general ---------- */
 function refresh() {
-  renderHud(); renderMapColors(); refreshSheet();
+  renderHud(); renderMapColors(); refreshSheet(); renderBattleFx();
   if (ui.tab === 'empire') $('empire-view').innerHTML = empireHtml();
   if (ui.tab === 'intel') $('intel-view').innerHTML = intelHtml();
   renderFleet(); renderProduction();
@@ -4204,7 +4409,7 @@ function startGame(country, dateKey) {
   toast(`Juegas como ${countryName(country)} · ${formatDate(0)}`);
 }
 
-function renderAll() { ui.ownerSig = ''; renderHud(); renderNav(); renderMapColors(); setView(ui.view); if (ui.tab !== 'map') switchTab(ui.tab); }
+function renderAll() { $('battle-fx').innerHTML = ''; renderBattleFx(); ui.ownerSig = ''; renderHud(); renderNav(); renderMapColors(); setView(ui.view); if (ui.tab !== 'map') switchTab(ui.tab); }
 
 /* ---------- Acciones (botones con data-act) ---------- */
 function onAct(el) {
@@ -4341,6 +4546,9 @@ function onAct(el) {
 
 /* ---------- Eventos ---------- */
 function wireEvents() {
+  audio.load();
+  document.addEventListener('pointerdown', () => audio.unlock(), { capture: true });
+  $('battle-fx').addEventListener('click', (e) => { const b = e.target.closest('[data-act="openbattle"]'); if (b) { ui.battleId = parseInt(b.dataset.id, 10); openSheet('battle', battleSheetHtml()); } });
   $('btn-day1').addEventListener('click', () => manualAdvance(1));
   $('btn-day7').addEventListener('click', () => manualAdvance(7));
   $('btn-day30').addEventListener('click', () => manualAdvance(30));
@@ -4381,6 +4589,9 @@ function wireEvents() {
       else toast('No hay partida guardada', 'warn');
     }
     if (menu.dataset.action === 'new') { closeSheet(); openPicker(true); return; }
+    if (menu.dataset.action === 'music' || menu.dataset.action === 'sfx') {
+      const k = menu.dataset.action; audio.unlock(); audio.set(k, !audio.prefs[k]); openSheet('menu', menuHtml()); return;
+    }
     closeSheet();
   };
   $('sheet-body').addEventListener('click', handler);
