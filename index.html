@@ -227,6 +227,11 @@
   .slot { min-height: 56px; text-align: left; display: flex; flex-direction: column; justify-content: center; border-style: dashed; font-size: 15px; }
   .slot small { color: var(--muted); font-weight: 400; font-size: 14px; }
   .slot.full { border-style: solid; border-color: var(--olive); }
+  .slot.internal { background: rgba(20,34,43,.8); }
+  .warn-card { border-color: var(--warn); }
+  .card.locked { opacity: .55; }
+  .tpl-row { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); margin-top: 6px; }
+  .tpl-row > div { flex: 1; min-width: 0; }
   .opt.on { border-color: var(--gold); }
   .stat .mut { font-size: 14px; }
   .field { display: block; font-size: 14px; color: var(--muted); margin: 6px 0 10px; }
@@ -304,7 +309,7 @@
 const CONFIG = {
   saveKey: 'frente1939_save',
   legacySaveKeys: ['mareas_de_ceniza_save'],  // guardado de la v1 (mapa ficticio)
-  schemaVersion: 4,
+  schemaVersion: 5,
   defaultSeed: 19390901,
   startDateUTC: Date.UTC(1939, 8, 1),          // 1 de septiembre de 1939
   politicalPowerPerDay: 2,
@@ -506,26 +511,60 @@ const HULLS = {
 // Vista cenital (diseño propio): L = eslora y B = manga en px del plano (400×112), bow = largo de la proa.
 // Ranuras: x = 0 (popa) … 1 (proa); y = -1 (babor, arriba) … 1 (estribor, abajo); label = zona de la cubierta.
 // deck: detalles dibujados (puente, chimeneas, isla…), con las mismas coordenadas.
+// Tipos de ranura: cada ranura acepta solo ciertos módulos (una torreta no admite un motor).
+const SLOT_TYPES = {
+  main_light: { name: 'Batería principal',     allow: ['light_gun', 'medium_gun'] },
+  main_heavy: { name: 'Batería principal',     allow: ['medium_gun', 'heavy_gun'] },
+  secondary:  { name: 'Batería secundaria',    allow: ['light_gun', 'aa'] },
+  flex:       { name: 'Montaje polivalente',   allow: ['light_gun', 'medium_gun', 'torpedo', 'aa', 'radar'] },
+  torpedo:    { name: 'Lanzatorpedos',         allow: ['torpedo'] },
+  aa:         { name: 'Antiaéreo',             allow: ['aa'] },
+  sensor:     { name: 'Control de tiro',       allow: ['radar'] },
+  deck:       { name: 'Cubierta de vuelo',     allow: ['hangar'] },
+  sub_tower:  { name: 'Torre',                 allow: ['radar', 'aa'] },
+  sub_deck:   { name: 'Cubierta',              allow: ['light_gun', 'torpedo'] },
+  engine:     { name: 'Máquinas',              allow: ['engine'] },
+  armor:      { name: 'Blindaje',              allow: ['armor'] },
+  pressure:   { name: 'Casco de presión',      allow: ['pressure_hull'] }
+};
+// Vista cenital (diseño propio): L = eslora y B = manga en px del plano (400×112), bow = largo de la proa.
+// Ranuras de cubierta: x = 0 (popa) … 1 (proa); y = -1 (babor, arriba) … 1 (estribor, abajo).
+// Ranuras internas (internal: true): fijas en todos los cascos, no se dibujan sobre la cubierta.
+// El número de ranuras de cubierta = HULLS[casco].slots.
+const INTERNAL = [ { internal: true, label: 'Sala de máquinas', type: 'engine' }, { internal: true, label: 'Cinturón blindado', type: 'armor' } ];
 const HULL_LAYOUTS = {
   destroyer: { L: 310, B: 42, bow: 75,
-    slots: [ { x: .80, y: 0, label: 'Proa' }, { x: .63, y: 0, label: 'Superestructura' }, { x: .41, y: 0, label: 'Centro' }, { x: .15, y: 0, label: 'Popa' } ],
-    deck: [ ['bridge', .68, .76, .55], ['funnel', .53], ['funnel', .29] ] },
+    slots: [ { x: .82, y: 0, label: 'Proa', type: 'main_light' }, { x: .72, y: 0, label: 'Superestructura', type: 'flex' },
+             { x: .41, y: 0, label: 'Centro', type: 'torpedo' }, { x: .15, y: 0, label: 'Popa', type: 'main_light' }, ...INTERNAL ],
+    deck: [ ['bridge', .68, .76, .55], ['funnel', .55], ['funnel', .28] ] },
   light_cruiser: { L: 330, B: 52, bow: 82,
-    slots: [ { x: .84, y: 0, label: 'Proa A' }, { x: .73, y: 0, label: 'Proa B' }, { x: .52, y: -.62, label: 'Babor' }, { x: .52, y: .62, label: 'Estribor' }, { x: .14, y: 0, label: 'Popa' } ],
+    slots: [ { x: .84, y: 0, label: 'Proa A', type: 'main_light' }, { x: .73, y: 0, label: 'Proa B', type: 'main_light' },
+             { x: .52, y: -.62, label: 'Babor', type: 'flex' }, { x: .52, y: .62, label: 'Estribor', type: 'flex' },
+             { x: .14, y: 0, label: 'Popa', type: 'main_light' }, ...INTERNAL ],
     deck: [ ['bridge', .60, .67, .6], ['funnel', .46], ['funnel', .36], ['mast', .27] ] },
   heavy_cruiser: { L: 350, B: 60, bow: 88,
-    slots: [ { x: .86, y: 0, label: 'Proa A' }, { x: .76, y: 0, label: 'Proa B' }, { x: .645, y: 0, label: 'Puente' }, { x: .45, y: -.64, label: 'Babor' }, { x: .45, y: .64, label: 'Estribor' }, { x: .23, y: 0, label: 'Popa X' }, { x: .11, y: 0, label: 'Popa Y' } ],
+    slots: [ { x: .86, y: 0, label: 'Proa A', type: 'main_heavy' }, { x: .76, y: 0, label: 'Proa B', type: 'main_heavy' },
+             { x: .645, y: 0, label: 'Puente', type: 'sensor' }, { x: .45, y: -.64, label: 'Babor', type: 'flex' },
+             { x: .45, y: .64, label: 'Estribor', type: 'flex' }, { x: .23, y: 0, label: 'Popa X', type: 'main_heavy' },
+             { x: .11, y: 0, label: 'Popa Y', type: 'secondary' }, ...INTERNAL ],
     deck: [ ['bridge', .60, .69, .62], ['funnel', .50], ['funnel', .38], ['mast', .31] ] },
   battleship: { L: 380, B: 76, bow: 92,
-    slots: [ { x: .88, y: 0, label: 'Proa A' }, { x: .78, y: 0, label: 'Proa B' }, { x: .665, y: 0, label: 'Puente' }, { x: .56, y: -.66, label: 'Babor 1' }, { x: .56, y: .66, label: 'Estribor 1' },
-             { x: .41, y: -.66, label: 'Babor 2' }, { x: .41, y: .66, label: 'Estribor 2' }, { x: .33, y: 0, label: 'Centro' }, { x: .22, y: 0, label: 'Popa X' }, { x: .11, y: 0, label: 'Popa Y' } ],
+    slots: [ { x: .88, y: 0, label: 'Proa A', type: 'main_heavy' }, { x: .78, y: 0, label: 'Proa B', type: 'main_heavy' },
+             { x: .665, y: 0, label: 'Puente', type: 'sensor' }, { x: .56, y: -.66, label: 'Babor 1', type: 'secondary' },
+             { x: .56, y: .66, label: 'Estribor 1', type: 'secondary' }, { x: .41, y: -.66, label: 'Babor 2', type: 'aa' },
+             { x: .41, y: .66, label: 'Estribor 2', type: 'aa' }, { x: .33, y: 0, label: 'Centro', type: 'secondary' },
+             { x: .22, y: 0, label: 'Popa X', type: 'main_heavy' }, { x: .11, y: 0, label: 'Popa Y', type: 'main_heavy' }, ...INTERNAL ],
     deck: [ ['bridge', .62, .71, .55], ['funnel', .55, 1.25], ['funnel', .45, 1.1], ['mast', .385] ] },
   carrier: { L: 380, B: 62, bow: 70, flightDeck: true,
-    slots: [ { x: .80, y: 0, label: 'Ascensor proa' }, { x: .55, y: 0, label: 'Ascensor centro' }, { x: .30, y: 0, label: 'Ascensor popa' }, { x: .62, y: .80, label: 'Isla' },
-             { x: .80, y: -.86, label: 'Proa babor' }, { x: .45, y: -.86, label: 'Babor' }, { x: .18, y: -.86, label: 'Popa babor' }, { x: .22, y: .86, label: 'Popa estribor' } ],
+    slots: [ { x: .80, y: 0, label: 'Ascensor proa', type: 'deck' }, { x: .55, y: 0, label: 'Ascensor centro', type: 'deck' },
+             { x: .30, y: 0, label: 'Ascensor popa', type: 'deck' }, { x: .62, y: .80, label: 'Isla', type: 'sensor' },
+             { x: .80, y: -.86, label: 'Proa babor', type: 'aa' }, { x: .45, y: -.86, label: 'Babor', type: 'aa' },
+             { x: .18, y: -.86, label: 'Popa babor', type: 'secondary' }, { x: .22, y: .86, label: 'Popa estribor', type: 'aa' }, ...INTERNAL ],
     deck: [ ['island', .54, .70] ] },
   submarine: { L: 300, B: 30, bow: 60, sub: true,
-    slots: [ { x: .74, y: 0, label: 'Proa' }, { x: .50, y: 0, label: 'Torre' }, { x: .24, y: 0, label: 'Popa' } ],
+    slots: [ { x: .78, y: 0, label: 'Tubos de proa', type: 'torpedo' }, { x: .51, y: 0, label: 'Torre', type: 'sub_tower' },
+             { x: .24, y: 0, label: 'Popa', type: 'sub_deck' },
+             { internal: true, label: 'Sala de máquinas', type: 'engine' }, { internal: true, label: 'Casco resistente', type: 'pressure' } ],
     deck: [ ['tower', .44, .58] ] }
 };
 const HULL_ORDER = ['destroyer', 'light_cruiser', 'heavy_cruiser', 'battleship', 'carrier', 'submarine'];
@@ -880,7 +919,8 @@ function createInitialState(playerCountry, seed) {
     operatives: [], operations: [], nextId: 1,
     enemyStability: {},
     intel: { infiltrated: {}, reports: [] },
-    templates: [], productionQueue: [], ships: []
+    templates: [], productionQueue: [], ships: [],
+    unlockedHulls: [...HULL_ORDER]   // la investigación (fase futura) los irá desbloqueando con unlockHull()
   };
 }
 
@@ -1223,11 +1263,33 @@ function intelDay(s, ev) {
 
 /* ---------- Astillero (Fase 4) ---------- */
 function moduleAllowed(hullKey, modKey) { const m = MODULES[modKey]; return !m.onlyHull || m.onlyHull.includes(hullKey); }
-function emptyDesign(hullKey) { return { hull: hullKey, modules: Array(HULLS[hullKey].slots).fill(null) }; }
-function changeHull(design, hullKey) {
-  const d = emptyDesign(hullKey);
-  design.modules.forEach((m, i) => { if (i < d.modules.length && m && moduleAllowed(hullKey, m)) d.modules[i] = m; });
-  return d;
+function slotDef(hullKey, i) { return HULL_LAYOUTS[hullKey].slots[i]; }
+function slotAllows(hullKey, i, modKey) {
+  const sl = slotDef(hullKey, i);
+  return !!sl && !!MODULES[modKey] && SLOT_TYPES[sl.type].allow.includes(modKey) && moduleAllowed(hullKey, modKey);
+}
+function emptyDesign(hullKey) { return { hull: hullKey, modules: Array(HULL_LAYOUTS[hullKey].slots.length).fill(null) }; }
+// Recoloca módulos en las primeras ranuras compatibles (migración de diseños antiguos)
+function remapModules(hullKey, oldMods) {
+  const out = Array(HULL_LAYOUTS[hullKey].slots.length).fill(null), dropped = [];
+  for (const m of oldMods) {
+    if (!m) continue;
+    // primero la ranura compatible más específica (la que admite menos módulos)
+    const cands = out.map((x, k) => k).filter(k => !out[k] && slotAllows(hullKey, k, m))
+      .sort((a, b) => SLOT_TYPES[slotDef(hullKey, a).type].allow.length - SLOT_TYPES[slotDef(hullKey, b).type].allow.length || a - b);
+    if (cands.length) out[cands[0]] = m; else dropped.push(m);
+  }
+  return { modules: out, dropped };
+}
+// Cascos desbloqueados sin ninguna plantilla guardada
+function hullsWithoutDesign(s) { return s.unlockedHulls.filter(h => !s.templates.some(t => t.hull === h)); }
+// Para la investigación (fase futura): desbloquea un casco y avisa de que no tiene diseño.
+function unlockHull(s, hullKey) {
+  if (!HULLS[hullKey] || s.unlockedHulls.includes(hullKey)) return s;
+  const n = clone(s);
+  n.unlockedHulls.push(hullKey);
+  addLog(n, `nuevo casco disponible: ${HULLS[hullKey].name}. Aún no tiene diseño.`);
+  return n;
 }
 // Estadísticas exactas del diseño (fórmulas de la Fase 4)
 function designStats(hullKey, modules) {
@@ -1249,10 +1311,10 @@ function designStats(hullKey, modules) {
     buildDays: Math.ceil(cost / Y.costPerBuildDay)
   };
 }
-function validDesign(d) { return HULLS[d.hull] && d.modules.length === HULLS[d.hull].slots && d.modules.every(m => !m || (MODULES[m] && moduleAllowed(d.hull, m))); }
+function validDesign(d) { return !!HULLS[d.hull] && d.modules.length === HULL_LAYOUTS[d.hull].slots.length && d.modules.every((m, i) => !m || slotAllows(d.hull, i, m)); }
 function saveTemplate(s, design, name) {
   const st = designStats(design.hull, design.modules);
-  if (!validDesign(design) || !name || s.nation.navalXp < st.xpCost) return s;
+  if (!validDesign(design) || !s.unlockedHulls.includes(design.hull) || !name || s.nation.navalXp < st.xpCost) return s;
   const n = clone(s);
   n.nation.navalXp -= st.xpCost;
   n.templates.push({ id: n.nextId++, name: name.slice(0, 40), hull: design.hull, modules: [...design.modules] });
@@ -1301,7 +1363,7 @@ function refitCheck(s, shipId, slot, newMod) {
   if (!sh) { res.reason = 'Barco no encontrado.'; return res; }
   if (sh.dockDays > 0) { res.reason = `Está en dique (${sh.dockDays} días).`; return res; }
   if (slot < 0 || slot >= sh.modules.length) { res.reason = 'Ranura no válida.'; return res; }
-  if (newMod && (!MODULES[newMod] || !moduleAllowed(sh.hull, newMod))) { res.reason = 'Módulo no permitido en este casco.'; return res; }
+  if (newMod && !slotAllows(sh.hull, slot, newMod)) { res.reason = `Ese módulo no va en la ranura ${slotDef(sh.hull, slot).label}.`; return res; }
   if ((newMod || null) === sh.modules[slot]) { res.reason = 'Ese módulo ya está instalado.'; return res; }
   res.steel = newMod ? Math.round(MODULES[newMod].cost * Y.refitCostFactor * 10) / 10 : 0;
   if (s.nation.steel < res.steel) { res.reason = `Faltan ${res.steel} de acero.`; return res; }
@@ -1382,7 +1444,7 @@ function computeAlerts(state) {
 function alertCount(a) { return a.highResistance.length + a.noGarrison.length + a.disputed.length + a.captured.length; }
 
 // Migración de partidas guardadas.
-// v1 (mapa ficticio) -> se descarta. v2 -> v3 (ocupación e inteligencia). v3 -> v4 (astillero).
+// v1 (mapa ficticio) -> se descarta. v2 -> v3 (ocupación e inteligencia). v3 -> v4 (astillero). v4 -> v5 (tipos de ranura).
 function migrate(saved) {
   if (!saved || typeof saved !== 'object') return { state: null };
   const v = saved.version || 1;
@@ -1401,6 +1463,11 @@ function migrate(saved) {
   if (s.version === 3) {
     s.nation.navalXp = SHIPYARD.startNavalXp;
     Object.assign(s, { templates: [], productionQueue: [], ships: [], version: 4 });
+  }
+  if (s.version === 4) {
+    // v5: ranuras con tipo + ranuras internas. Se recolocan los módulos de plantillas y barcos.
+    for (const x of [...s.templates, ...s.ships]) x.modules = remapModules(x.hull, x.modules).modules;
+    Object.assign(s, { unlockedHulls: [...HULL_ORDER], version: 5 });
   }
   return s.version === CONFIG.schemaVersion ? { state: s, migratedFrom: v < CONFIG.schemaVersion ? v : null } : { state: null };
 }
@@ -1431,7 +1498,7 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 let state = null;
 const ui = { tab: 'map', mode: 'political', occMetric: 'resistance', selected: null, selectedKind: null,
              playing: false, speed: 1, timer: null, view: { s: 1, tx: 0, ty: 0 }, assign: null, ownerSig: '',
-             fleetTab: 'design', design: null, slotPick: null, produce: null, refit: null };
+             fleetTab: 'designs', design: null, slotPick: null, produce: null, refit: null };
 
 const ICONS = {
   pp:    '<svg viewBox="0 0 16 16"><path d="M3 2v12M3 2h9l-2 3 2 3H3" fill="none" stroke="#c9a24a" stroke-width="1.8"/></svg>',
@@ -1986,6 +2053,7 @@ function shipSvg(hullKey, modules, act) {
     if (kind === 'tower') deck += `<rect x="${X(a)}" y="${cy - hb * 0.6}" width="${X(b) - X(a)}" height="${lay.B * 0.6}" rx="${hb * 0.6}" fill="#7d8780" stroke="#e2dccb" stroke-width=".8"/>`;
   }
   const slots = lay.slots.map((sl, i) => {
+    if (sl.internal) return '';
     const m = modules[i], cx = X(sl.x), sy = Y(sl.y);
     const attrs = act ? `data-act="${act}" data-i="${i}" style="cursor:pointer"` : '';
     const ring = m ? '' : `<circle r="9" fill="rgba(10,20,26,.55)" stroke="#c9a24a" stroke-width="1" stroke-dasharray="3 2"/><text y="3.5" text-anchor="middle" font-size="10" font-weight="700" fill="#c9a24a">${i + 1}</text>`;
@@ -1997,6 +2065,7 @@ function shipSvg(hullKey, modules, act) {
       <linearGradient id="hg-${hullKey}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6c736b"/><stop offset=".5" stop-color="#8a9188"/><stop offset="1" stop-color="#5e655d"/></linearGradient></defs>
     <rect width="${W}" height="${H}" fill="#14222b"/><rect width="${W}" height="${H}" fill="url(#bp-${hullKey})"/>
     <path d="${hull}" fill="url(#hg-${hullKey})" stroke="${armorCount ? '#cfc6ae' : '#2a2e2b'}" stroke-width="${armorCount ? 1.5 + armorCount * 1.2 : 1.5}"/>
+    ${modules.includes('engine') ? `<path d="M${sternX - 4} ${cy - hb * 0.5} L${sternX - 40} ${cy - hb * 1.1} M${sternX - 4} ${cy + hb * 0.5} L${sternX - 40} ${cy + hb * 1.1} M${sternX - 6} ${cy} H${sternX - 34}" stroke="rgba(220,235,245,.35)" stroke-width="2" stroke-dasharray="5 4"/>` : ''}
     ${deck}${slots}
     <text x="8" y="${H - 8}" font-size="10" fill="rgba(201,162,74,.8)">POPA</text><text x="${W - 8}" y="${H - 8}" font-size="10" text-anchor="end" fill="rgba(201,162,74,.8)">PROA ›</text>
   </svg>`;
@@ -2022,26 +2091,49 @@ function statTiles(st, hullKey) {
 function moduleChips(mods) {
   return `<div class="btn-list">${mods.map(m => `<span class="tag">${m ? MODULES[m].name : 'Vacía'}</span>`).join('')}</div>`;
 }
+function slotButtons(hullKey, modules, act) {
+  const lay = HULL_LAYOUTS[hullKey];
+  const btn = (sl, i) => { const m = modules[i];
+    return `<button class="slot ${m ? 'full' : ''} ${sl.internal ? 'internal' : ''}" data-act="${act}" data-i="${i}">
+      <small>${sl.label} · ${SLOT_TYPES[sl.type].name}</small>${m ? MODULES[m].name : '+ Vacía'}</button>`; };
+  const ext = lay.slots.map((sl, i) => sl.internal ? '' : btn(sl, i)).join('');
+  const int = lay.slots.map((sl, i) => sl.internal ? btn(sl, i) : '').join('');
+  return `<div class="section">Cubierta</div><div class="slot-grid">${ext}</div>
+    <div class="section">Interior</div><div class="slot-grid">${int}</div>`;
+}
 function designerHtml() {
   const d = ui.design, h = HULLS[d.hull], st = designStats(d.hull, d.modules);
   return `
-    <div class="chips wrap">${HULL_ORDER.map(k => `<button class="chip ${d.hull === k ? 'on' : ''}" data-act="hull" data-v="${k}">${HULLS[k].name}</button>`).join('')}</div>
+    <div class="row" style="margin-bottom:8px"><button data-act="closedesign">‹ Diseños</button><span class="mut">Nuevo diseño</span></div>
     <div class="card"><div class="row"><b>${h.name}</b><span class="mut">${h.role}</span></div>
-      <div class="mut">Costo ${h.cost} · ${h.slots} ranuras · peso ${h.weight} · velocidad ${h.speed} · vida ${h.hp}</div>
+      <div class="mut">Costo ${h.cost} · ${h.slots} ranuras de cubierta + 2 internas · peso ${h.weight} · velocidad ${h.speed} · vida ${h.hp}</div>
       ${shipSvg(d.hull, d.modules, 'slot')}
     </div>
-    <div class="slot-grid">${d.modules.map((m, i) => `<button class="slot ${m ? 'full' : ''}" data-act="slot" data-i="${i}"><small>${i + 1} · ${HULL_LAYOUTS[d.hull].slots[i].label}</small>${m ? MODULES[m].name : '+ Vacía'}</button>`).join('')}</div>
+    ${slotButtons(d.hull, d.modules, 'slot')}
     <div class="section">Estadísticas</div>
     ${statTiles(st, d.hull)}
     <div class="note">Producción: ${st.buildDays} días por barco (ceil(${st.cost} / ${SHIPYARD.costPerBuildDay})) · ${fmt1(st.cost)} de acero por barco.</div>
     <div class="btns" style="margin-top:10px">
       <button data-act="resetdesign">Reiniciar</button>
       <button class="gold" data-act="opensave">Guardar plantilla (${st.xpCost} exp.)</button>
-    </div>
-    <div class="section">Plantillas guardadas (${state.templates.length})</div>
-    ${state.templates.map(t => { const ts = designStats(t.hull, t.modules); return `<div class="card"><div class="row"><b>${t.name}</b><span class="mut">${HULLS[t.hull].name}</span></div>
-      <div class="mut">Vel. ${fmt1(ts.speed)} · Ataque ${ts.attack} · Defensa ${ts.defense} · Fiab. ${ts.reliability}% · ${fmt1(ts.cost)} acero · ${ts.buildDays} días</div>
-      ${moduleChips(t.modules)}<button class="gold" style="margin-top:8px" data-act="openproduce" data-id="${t.id}">Producir</button></div>`; }).join('') || '<div class="empty">Aún no hay plantillas. Diseña un barco y guárdalo.</div>'}`;
+    </div>`;
+}
+// Lista de cascos desbloqueados: los que no tienen diseño piden uno.
+function hullsHtml() {
+  const missing = hullsWithoutDesign(state);
+  let h = missing.length ? `<div class="card warn-card"><b>${missing.length} casco${missing.length > 1 ? 's' : ''} sin diseño</b><div class="mut">No se pueden producir hasta que les crees un diseño.</div></div>` : '';
+  for (const k of HULL_ORDER) {
+    const hull = HULLS[k], unlocked = state.unlockedHulls.includes(k);
+    const tpls = state.templates.filter(t => t.hull === k);
+    if (!unlocked) { h += `<div class="card locked"><div class="row"><b>${hull.name}</b><span class="tag">Bloqueado · requiere investigación</span></div></div>`; continue; }
+    h += `<div class="card"><div class="row"><b>${hull.name}</b>${tpls.length ? `<span class="tag ok">${tpls.length} diseño${tpls.length > 1 ? 's' : ''}</span>` : '<span class="tag warn">Sin diseño</span>'}</div>
+      <div class="mut">${hull.role} · costo ${hull.cost} · ${hull.slots} ranuras · vel. ${hull.speed} · vida ${hull.hp}</div>
+      ${shipSvg(k, tpls[0] ? tpls[0].modules : emptyDesign(k).modules, null)}
+      ${tpls.map(t => { const ts = designStats(t.hull, t.modules); return `<div class="tpl-row"><div><b>${t.name}</b><div class="mut">Vel. ${fmt1(ts.speed)} · Atq. ${ts.attack} · Def. ${ts.defense} · Fiab. ${ts.reliability}% · ${fmt1(ts.cost)} acero · ${ts.buildDays} días</div></div>
+        <button class="gold" data-act="openproduce" data-id="${t.id}">Producir</button></div>`; }).join('')}
+      <button class="big ${tpls.length ? 'secondary' : ''}" data-act="designhull" data-v="${k}">${tpls.length ? 'Nuevo diseño' : 'Diseñar'}</button></div>`;
+  }
+  return h;
 }
 function productionHtml() {
   const q = queueStatus(state);
@@ -2064,24 +2156,27 @@ function shipsHtml() {
     || '<div class="empty">Aún no tienes barcos. Produce una plantilla en la pestaña Producción.</div>';
 }
 function fleetHtml() {
-  if (!ui.design) ui.design = emptyDesign('destroyer');
-  const tabs = [['design', 'Diseñar'], ['production', `Producción (${state.productionQueue.length})`], ['ships', `Barcos (${state.ships.length})`]];
+  const miss = hullsWithoutDesign(state).length;
+  const tabs = [['designs', `Diseños${miss ? ` (${miss} ⚠)` : ''}`], ['production', `Producción (${state.productionQueue.length})`], ['ships', `Barcos (${state.ships.length})`]];
+  const body = ui.fleetTab === 'designs' ? (ui.design ? designerHtml() : hullsHtml()) : ui.fleetTab === 'production' ? productionHtml() : shipsHtml();
   return `<h2>Astillero</h2><div class="sub">Experiencia naval: ${fmt(state.nation.navalXp)} (+${SHIPYARD.navalXpPerWeek} por semana)</div>
     <div class="seg">${tabs.map(([k, l]) => `<button class="${ui.fleetTab === k ? 'on' : ''}" data-act="fleettab" data-v="${k}">${l}</button>`).join('')}</div>
-    ${ui.fleetTab === 'design' ? designerHtml() : ui.fleetTab === 'production' ? productionHtml() : shipsHtml()}`;
+    ${body}`;
 }
-function moduleOptionsHtml(hullKey, current, act) {
-  return MODULE_ORDER.map(k => {
-    const m = MODULES[k], ok = moduleAllowed(hullKey, k);
-    const why = ok ? '' : `Solo en ${m.onlyHull.map(x => HULLS[x].name).join(', ')}`;
-    return `<button class="opt ${current === k ? 'on' : ''}" data-act="${act}" data-v="${k}"${ok ? '' : ' disabled'}>
+// Solo se ofrecen los módulos que admite esa ranura
+function moduleOptionsHtml(hullKey, slot, current, act) {
+  const sl = slotDef(hullKey, slot);
+  const opts = SLOT_TYPES[sl.type].allow.filter(k => moduleAllowed(hullKey, k));
+  return opts.map(k => {
+    const m = MODULES[k];
+    return `<button class="opt ${current === k ? 'on' : ''}" data-act="${act}" data-v="${k}">
       <b>${m.name}${m.immature ? ' <span class="tag warn">Inmaduro · −10% fiabilidad</span>' : ''}${current === k ? ' <span class="tag gold">Instalado</span>' : ''}</b>
-      <small>Peso +${m.weight} · Costo +${m.cost} · ${m.effect}</small>${why ? `<small>${why}</small>` : ''}</button>`;
+      <small>Peso +${m.weight} · Costo +${m.cost} · ${m.effect}</small></button>`;
   }).join('') + `<button class="opt" data-act="${act}" data-v=""><b>Vaciar ranura</b><small>Sin módulo</small></button>`;
 }
 function moduleSheetHtml() {
-  const d = ui.design, i = ui.slotPick;
-  return `<h2>Ranura ${i + 1} · ${HULL_LAYOUTS[d.hull].slots[i].label}</h2><div class="sub">${HULLS[d.hull].name} · elige un módulo</div>${moduleOptionsHtml(d.hull, d.modules[i], 'setmod')}`;
+  const d = ui.design, i = ui.slotPick, sl = slotDef(d.hull, i);
+  return `<h2>${sl.label}</h2><div class="sub">${HULLS[d.hull].name} · ${SLOT_TYPES[sl.type].name}: solo admite ${SLOT_TYPES[sl.type].allow.map(k => MODULES[k].name.toLowerCase()).join(', ')}</div>${moduleOptionsHtml(d.hull, i, d.modules[i], 'setmod')}`;
 }
 function saveSheetHtml() {
   const d = ui.design, st = designStats(d.hull, d.modules), ok = state.nation.navalXp >= st.xpCost;
@@ -2110,9 +2205,9 @@ function refitSheetHtml() {
   let h = `<h2>Refit: ${sh.name}</h2><div class="sub">Cambia UN módulo · ${Math.round(SHIPYARD.refitCostFactor * 100)}% del costo del módulo nuevo en acero · ${SHIPYARD.refitXp} exp. naval · ${SHIPYARD.refitDays} días en dique</div>`;
   h += shipSvg(sh.hull, sh.modules, rf.step === 'slot' ? 'refitslot' : null);
   if (rf.step === 'slot') {
-    h += `<div class="section">Elige la ranura</div><div class="slot-grid">${sh.modules.map((m, i) => `<button class="slot ${m ? 'full' : ''}" data-act="refitslot" data-i="${i}"><small>${i + 1} · ${HULL_LAYOUTS[sh.hull].slots[i].label}</small>${m ? MODULES[m].name : 'Vacía'}</button>`).join('')}</div>`;
+    h += slotButtons(sh.hull, sh.modules, 'refitslot');
   } else if (rf.step === 'module') {
-    h += `<div class="row" style="margin:6px 0"><b>Ranura ${rf.slot + 1}: nuevo módulo</b><button data-act="refitback">Atrás</button></div>${moduleOptionsHtml(sh.hull, sh.modules[rf.slot], 'refitmod')}`;
+    h += `<div class="row" style="margin:6px 0"><b>${slotDef(sh.hull, rf.slot).label}: nuevo módulo</b><button data-act="refitback">Atrás</button></div>${moduleOptionsHtml(sh.hull, rf.slot, sh.modules[rf.slot], 'refitmod')}`;
   } else {
     const chk = refitCheck(state, sh.id, rf.slot, rf.mod);
     const after = [...sh.modules]; after[rf.slot] = rf.mod || null;
@@ -2178,6 +2273,7 @@ function outlinerHtml() {
     <div class="section">Operaciones</div>
     ${a.operations.map(op => `<div class="alert"><div class="txt">${OPS[op.key].name}<small>${targetName(OPS[op.key], op.target)} · ${op.daysLeft} días · ${op.chance}%</small></div><button data-act="tab" data-v="intel">Ver</button></div>`).join('') || '<div class="empty">Sin operaciones activas</div>'}
     ${a.captured.length ? `<div class="section">Operativos capturados</div>${a.captured.map(o => `<div class="alert"><div class="txt">${o.name}<small>${o.captureLeft} días para su ejecución</small></div><button data-act="tab" data-v="intel">Ver</button></div>`).join('')}` : ''}
+    ${hullsWithoutDesign(state).length ? `<div class="section">Cascos sin diseño</div>${hullsWithoutDesign(state).map(k => `<div class="alert"><div class="txt">${HULLS[k].name}<small>No se puede producir hasta tener un diseño</small></div><button data-act="designhull" data-v="${k}">Diseñar</button></div>`).join('')}` : ''}
     <div class="section">Flotas</div>
     <div class="empty">Sin flotas (Fase 5)</div>`;
 }
@@ -2355,16 +2451,20 @@ function onAct(el) {
     }
     /* --- Astillero --- */
     case 'fleettab': ui.fleetTab = v; return renderFleet();
-    case 'hull': ui.design = changeHull(ui.design, v); return renderFleet();
+    case 'designhull':
+      if (!state.unlockedHulls.includes(v)) return;
+      closeSheet(); ui.design = emptyDesign(v); ui.fleetTab = 'designs';
+      switchTab('fleet'); $('view-fleet').scrollTop = 0; return;
+    case 'closedesign': ui.design = null; return renderFleet();
     case 'slot': ui.slotPick = parseInt(el.dataset.i, 10); return openSheet('module', moduleSheetHtml());
-    case 'setmod': ui.design.modules[ui.slotPick] = v || null; closeSheet(); return renderFleet();
+    case 'setmod': if (!v || slotAllows(ui.design.hull, ui.slotPick, v)) ui.design.modules[ui.slotPick] = v || null; closeSheet(); return renderFleet();
     case 'resetdesign': ui.design = emptyDesign(ui.design.hull); return renderFleet();
     case 'opensave': openSheet('saveTpl', saveSheetHtml()); return;
     case 'savetpl': {
       const name = ($('tpl-name')?.value || '').trim();
       if (!name) { toast('Escribe un nombre para la plantilla', 'warn'); return; }
       const next = saveTemplate(state, ui.design, name);
-      closeSheet(); if (next !== state) toast(`Plantilla «${name}» guardada`, 'good');
+      closeSheet(); if (next !== state) { toast(`Plantilla «${name}» guardada`, 'good'); ui.design = null; }
       return commit(next);
     }
     case 'openproduce':
