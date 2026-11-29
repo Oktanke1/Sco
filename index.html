@@ -339,7 +339,7 @@
 const CONFIG = {
   saveKey: 'frente1939_save',
   legacySaveKeys: ['mareas_de_ceniza_save'],  // guardado de la v1 (mapa ficticio)
-  schemaVersion: 8,
+  schemaVersion: 9,
   defaultSeed: 19390901,
   startDateUTC: Date.UTC(1939, 8, 1),          // 1 de septiembre de 1939
   politicalPowerPerDay: 2,                     // [DISEÑO]
@@ -508,7 +508,8 @@ const COMPLIANCE = {
   startNonCoreAtGameStart: 70,   // [REAL]
   transferFactor: 0.5            // [REAL] el nuevo dueño recibe 0.5 × el cumplimiento anterior
 };
-const COMPLIANCE_THRESHOLDS = [   // [REAL] [SUPUESTO: se evalúan por estado]
+// [REAL] umbrales y efectos. [SUPUESTO] se evalúan con el cumplimiento de CADA estado; la wiki dice "cumplimiento promedio".
+const COMPLIANCE_THRESHOLDS = [
   { at: 15, name: 'Informantes',                 effect: '+25% a la detección enemiga contrarrestada', applied: false },
   { at: 25, name: 'Policía local',               effect: 'guarniciones requeridas -25%', applied: true, garrison: -0.25 },
   { at: 40, name: 'Fuerza laboral reorganizada', effect: 'recursos y fábricas locales +10%', applied: true, output: 0.10 },
@@ -516,7 +517,8 @@ const COMPLIANCE_THRESHOLDS = [   // [REAL] [SUPUESTO: se evalúan por estado]
   { at: 80, name: 'Nuevo régimen',               effect: 'se activa el evento de gobierno colaboracionista', applied: false }
 ];
 // [REAL] puntos conocidos: 100% de cumplimiento = 100% fábricas, 105% recursos, 40.5% mano de obra; 70% = 80% fábricas.
-// [SUPUESTO] recta que pasa por esos puntos (fábricas: 33.3% al 0%); recursos y mano de obra escalan igual.
+// [SUPUESTO] rendimiento LINEAL: recta que pasa por esos puntos, con 33.3% de fábricas al 0% de cumplimiento;
+// recursos y mano de obra usan la misma recta escalada a su valor al 100%. La wiki no muestra la fórmula real.
 const COMPLIANCE_YIELD = { factoriesAt70: 0.80, factoriesAt100: 1.00, resourcesAt100: 1.05, manpowerAt100: 0.405 };
 const GARRISON = {
   suppressionPerResistance: 0.75, resistanceMin: 10, resistanceMax: 50,   // [REAL]
@@ -539,7 +541,7 @@ const LAWS = {
   harsh_quotas:       { name: 'Cuotas duras',        res: -40, comp: -0.08,  garr: 0.15,  dmg: 0.50,  resources: 0.05, factories: 0.25 },
   martial_law:        { name: 'Ley marcial',         res: -60, comp: -0.055, garr: 0,     dmg: 0,     resources: 0.10, factories: 0 },
   brutal_oppression:  { name: 'Opresión brutal',     res: -75, comp: -0.11,  garr: 0.25,  dmg: 1.00,  resources: 0.10, factories: 0,
-                        ideology: 'fascism', complianceDecay: 1.00 },   // [SUPUESTO] el "decaimiento +100%" se aplica al cumplimiento
+                        ideology: 'fascism', resistanceDecay: 1.00 },   // [REAL] decaimiento de RESISTENCIA +100%: −0.1 → −0.2 por día
   free_workers:       { name: 'Trabajadores libres', res: -15, comp: -0.025, garr: -0.15, dmg: 0.25,  resources: 0.30, factories: 0.20, ideology: 'communism' },
   local_autonomy:     { name: 'Autonomía local',     res: 10,  comp: 0.02,   garr: -0.40, dmg: -0.25, resources: 0,    factories: 0,    ideology: 'democracy' }
 };
@@ -592,97 +594,88 @@ const OPS = {
 
 /* ---------- Fase 4: astillero (clases genéricas, valores de diseño) ---------- */
 const SHIPYARD = {
-  startNavalXp: 40, navalXpPerWeek: 1,      // "ejercicios navales": +1 por semana de juego
-  weightDivisor: 400,                      // velocidad = velCasco * (1 - peso/400) + motores
-  overloadFactor: 3, overloadSpeedPenalty: 0.10,  // sobrecargado si peso > 3 × peso del casco
-  immatureReliability: 10,                 // -10 de fiabilidad por módulo inmaduro distinto
-  saveXpBase: 5, saveXpPerModule: 2,       // exp. naval para guardar = 5 + 2 × módulos distintos
-  refitCostFactor: 0.30, refitXp: 2, refitDays: 5,
+  startNavalXp: 40, navalXpPerWeek: 1,     // [DISEÑO] "ejercicios navales": +1 por semana de juego
+  saveXpBase: 5, saveXpPerModule: 2,       // [DISEÑO] exp. naval para guardar = 5 + 2 × módulos distintos
+  refitCostFactor: 0.30, refitXp: 2, refitDays: 5,   // [DISEÑO] refit: 30% del módulo nuevo (en acero), 2 exp., 5 días en dique
   maxBatch: 20
 };
-// len = largo relativo de la silueta; sub = silueta de submarino
+// Cascos de la era 1936. speed, crew (mano de obra, personas), cost (puntos de producción), fixed/free, reliability: [REAL]
+// hp, org, visibility: [DISEÑO]. [SUPUESTO] ranuras fijas y libres = ranuras genéricas (sin categorías internas).
+// len/sub/flat: forma del dibujo (diseño propio).
 const HULLS = {
-  destroyer:     { name: 'Destructor',     cost: 60,  slots: 4,  weight: 20,  speed: 38, hp: 40,  role: 'Escolta, torpedos',      len: 0.58 },
-  light_cruiser: { name: 'Crucero ligero', cost: 100, slots: 5,  weight: 40,  speed: 35, hp: 70,  role: 'Multipropósito',         len: 0.68 },
-  heavy_cruiser: { name: 'Crucero pesado', cost: 160, slots: 7,  weight: 65,  speed: 32, hp: 110, role: 'Capital barato',         len: 0.80 },
-  battleship:    { name: 'Acorazado',      cost: 320, slots: 10, weight: 150, speed: 26, hp: 220, role: 'Línea de batalla',       len: 1.00 },
-  carrier:       { name: 'Portaaviones',   cost: 280, slots: 8,  weight: 120, speed: 28, hp: 150, role: 'Proyección aérea',       len: 0.95, flat: true },
-  submarine:     { name: 'Submarino',      cost: 55,  slots: 3,  weight: 15,  speed: 22, hp: 30,  role: 'Incursión de convoyes',  len: 0.50, sub: true }
+  destroyer:  { name: 'Destructor',   speed: 32, crew: 325,  cost: 500,  fixed: 6, free: 2, reliability: 85, hp: 40,  org: 30, visibility: 12, role: 'Escolta, torpedos' },
+  cruiser:    { name: 'Crucero',      speed: 30, crew: 800,  cost: 1900, fixed: 7, free: 4, reliability: 85, hp: 100, org: 40, visibility: 15, role: 'Multipropósito' },
+  battleship: { name: 'Acorazado',    speed: 24, crew: 5200, cost: 3000, fixed: 7, free: 4, reliability: 85, hp: 220, org: 50, visibility: 20, role: 'Línea de batalla' },
+  carrier:    { name: 'Portaaviones', speed: 26, crew: 4500, cost: 2094, fixed: 7, free: 2, reliability: 70, hp: 150, org: 40, visibility: 22, role: 'Proyección aérea', flat: true },
+  submarine:  { name: 'Submarino',    speed: 17, crew: 200,  cost: 350,  fixed: 2, free: 1, reliability: 70, hp: 30,  org: 20, visibility: 10, role: 'Incursión de convoyes', sub: true }
 };
-// Vista cenital (diseño propio): L = eslora y B = manga en px del plano (400×112), bow = largo de la proa.
-// Ranuras: x = 0 (popa) … 1 (proa); y = -1 (babor, arriba) … 1 (estribor, abajo); label = zona de la cubierta.
-// deck: detalles dibujados (puente, chimeneas, isla…), con las mismas coordenadas.
-// Tipos de ranura: cada ranura acepta solo ciertos módulos (una torreta no admite un motor).
-const SLOT_TYPES = {
-  main_light: { name: 'Batería principal',     allow: ['light_gun', 'medium_gun'] },
-  main_heavy: { name: 'Batería principal',     allow: ['medium_gun', 'heavy_gun'] },
-  secondary:  { name: 'Batería secundaria',    allow: ['light_gun', 'aa'] },
-  flex:       { name: 'Montaje polivalente',   allow: ['light_gun', 'medium_gun', 'torpedo', 'aa', 'radar'] },
-  torpedo:    { name: 'Lanzatorpedos',         allow: ['torpedo'] },
-  aa:         { name: 'Antiaéreo',             allow: ['aa'] },
-  sensor:     { name: 'Control de tiro',       allow: ['radar'] },
-  deck:       { name: 'Cubierta de vuelo',     allow: ['hangar'] },
-  sub_tower:  { name: 'Torre',                 allow: ['radar', 'aa'] },
-  sub_deck:   { name: 'Cubierta',              allow: ['light_gun', 'torpedo'] },
-  engine:     { name: 'Máquinas',              allow: ['engine'] },
-  armor:      { name: 'Blindaje',              allow: ['armor'] },
-  pressure:   { name: 'Casco de presión',      allow: ['pressure_hull'] }
+for (const h of Object.values(HULLS)) h.slots = h.fixed + h.free;
+// [REAL] Convoy: velocidad 12, costo 70, HP 60, Org 30, fiabilidad 80% (se produce en Producción > Convoy)
+const CONVOY_HULL = { name: 'Convoy', speed: 12, cost: 70, hp: 60, org: 30, reliability: 80 };
+// [REAL, otras eras] para el desbloqueo por investigación en una fase futura (aún no se usan)
+const FUTURE_HULLS = {
+  destroyer_1940: { crew: 400, cost: 550 }, cruiser_1940: { crew: 1200, cost: 2000 }, battleship_1940: { crew: 6000, cost: 3200 },
+  cruiser_1944_speed: 33, cost_1944: { destroyer: 600, cruiser: 2100, battleship: 3400 }
 };
-// Vista cenital (diseño propio): L = eslora y B = manga en px del plano (400×112), bow = largo de la proa.
-// Ranuras de cubierta: x = 0 (popa) … 1 (proa); y = -1 (babor, arriba) … 1 (estribor, abajo).
-// Ranuras internas (internal: true): fijas en todos los cascos, no se dibujan sobre la cubierta.
-// El número de ranuras de cubierta = HULLS[casco].slots.
-const INTERNAL = [ { internal: true, label: 'Sala de máquinas', type: 'engine' }, { internal: true, label: 'Cinturón blindado', type: 'armor' } ];
+const HULL_ORDER = ['destroyer', 'cruiser', 'battleship', 'carrier', 'submarine'];
+// Vista cenital (diseño propio): L = eslora, B = manga, bow = largo de la proa (plano 400×112).
+// Ranuras: x = 0 (popa) … 1 (proa); y = -1 (babor) … 1 (estribor). Las primeras HULLS.fixed son fijas; el resto, libres.
 const HULL_LAYOUTS = {
   destroyer: { L: 310, B: 42, bow: 75,
-    slots: [ { x: .82, y: 0, label: 'Proa', type: 'main_light' }, { x: .72, y: 0, label: 'Superestructura', type: 'flex' },
-             { x: .41, y: 0, label: 'Centro', type: 'torpedo' }, { x: .15, y: 0, label: 'Popa', type: 'main_light' }, ...INTERNAL ],
-    deck: [ ['bridge', .68, .76, .55], ['funnel', .55], ['funnel', .28] ] },
-  light_cruiser: { L: 330, B: 52, bow: 82,
-    slots: [ { x: .84, y: 0, label: 'Proa A', type: 'main_light' }, { x: .73, y: 0, label: 'Proa B', type: 'main_light' },
-             { x: .52, y: -.62, label: 'Babor', type: 'flex' }, { x: .52, y: .62, label: 'Estribor', type: 'flex' },
-             { x: .14, y: 0, label: 'Popa', type: 'main_light' }, ...INTERNAL ],
-    deck: [ ['bridge', .60, .67, .6], ['funnel', .46], ['funnel', .36], ['mast', .27] ] },
-  heavy_cruiser: { L: 350, B: 60, bow: 88,
-    slots: [ { x: .86, y: 0, label: 'Proa A', type: 'main_heavy' }, { x: .76, y: 0, label: 'Proa B', type: 'main_heavy' },
-             { x: .645, y: 0, label: 'Puente', type: 'sensor' }, { x: .45, y: -.64, label: 'Babor', type: 'flex' },
-             { x: .45, y: .64, label: 'Estribor', type: 'flex' }, { x: .23, y: 0, label: 'Popa X', type: 'main_heavy' },
-             { x: .11, y: 0, label: 'Popa Y', type: 'secondary' }, ...INTERNAL ],
-    deck: [ ['bridge', .60, .69, .62], ['funnel', .50], ['funnel', .38], ['mast', .31] ] },
+    slots: [ { x: .86, y: 0, label: 'Proa' }, { x: .74, y: 0, label: 'Puente' }, { x: .62, y: -.6, label: 'Babor proa' }, { x: .62, y: .6, label: 'Estribor proa' },
+             { x: .38, y: 0, label: 'Centro' }, { x: .14, y: 0, label: 'Popa' }, { x: .47, y: -.6, label: 'Babor' }, { x: .47, y: .6, label: 'Estribor' } ],
+    deck: [ ['bridge', .69, .78, .55], ['funnel', .55], ['funnel', .27] ] },
+  cruiser: { L: 350, B: 58, bow: 88,
+    slots: [ { x: .87, y: 0, label: 'Proa A' }, { x: .78, y: 0, label: 'Proa B' }, { x: .665, y: 0, label: 'Puente' }, { x: .55, y: -.62, label: 'Babor 1' },
+             { x: .55, y: .62, label: 'Estribor 1' }, { x: .22, y: 0, label: 'Popa X' }, { x: .11, y: 0, label: 'Popa Y' },
+             { x: .43, y: -.62, label: 'Babor 2' }, { x: .43, y: .62, label: 'Estribor 2' }, { x: .32, y: -.5, label: 'Babor 3' }, { x: .32, y: .5, label: 'Estribor 3' } ],
+    deck: [ ['bridge', .62, .71, .6], ['funnel', .50], ['funnel', .39], ['mast', .30] ] },
   battleship: { L: 380, B: 76, bow: 92,
-    slots: [ { x: .88, y: 0, label: 'Proa A', type: 'main_heavy' }, { x: .78, y: 0, label: 'Proa B', type: 'main_heavy' },
-             { x: .665, y: 0, label: 'Puente', type: 'sensor' }, { x: .56, y: -.66, label: 'Babor 1', type: 'secondary' },
-             { x: .56, y: .66, label: 'Estribor 1', type: 'secondary' }, { x: .41, y: -.66, label: 'Babor 2', type: 'aa' },
-             { x: .41, y: .66, label: 'Estribor 2', type: 'aa' }, { x: .33, y: 0, label: 'Centro', type: 'secondary' },
-             { x: .22, y: 0, label: 'Popa X', type: 'main_heavy' }, { x: .11, y: 0, label: 'Popa Y', type: 'main_heavy' }, ...INTERNAL ],
-    deck: [ ['bridge', .62, .71, .55], ['funnel', .55, 1.25], ['funnel', .45, 1.1], ['mast', .385] ] },
+    slots: [ { x: .88, y: 0, label: 'Proa A' }, { x: .78, y: 0, label: 'Proa B' }, { x: .665, y: 0, label: 'Puente' }, { x: .22, y: 0, label: 'Popa X' },
+             { x: .11, y: 0, label: 'Popa Y' }, { x: .56, y: -.66, label: 'Babor 1' }, { x: .56, y: .66, label: 'Estribor 1' },
+             { x: .48, y: -.66, label: 'Babor 2' }, { x: .48, y: .66, label: 'Estribor 2' }, { x: .40, y: -.66, label: 'Babor 3' }, { x: .40, y: .66, label: 'Estribor 3' } ],
+    deck: [ ['bridge', .62, .71, .55], ['funnel', .53, 1.25], ['funnel', .44, 1.1], ['mast', .33] ] },
   carrier: { L: 380, B: 62, bow: 70, flightDeck: true,
-    slots: [ { x: .80, y: 0, label: 'Ascensor proa', type: 'deck' }, { x: .55, y: 0, label: 'Ascensor centro', type: 'deck' },
-             { x: .30, y: 0, label: 'Ascensor popa', type: 'deck' }, { x: .62, y: .80, label: 'Isla', type: 'sensor' },
-             { x: .80, y: -.86, label: 'Proa babor', type: 'aa' }, { x: .45, y: -.86, label: 'Babor', type: 'aa' },
-             { x: .18, y: -.86, label: 'Popa babor', type: 'secondary' }, { x: .22, y: .86, label: 'Popa estribor', type: 'aa' }, ...INTERNAL ],
+    slots: [ { x: .80, y: 0, label: 'Cubierta proa' }, { x: .55, y: 0, label: 'Cubierta centro' }, { x: .30, y: 0, label: 'Cubierta popa' }, { x: .62, y: .80, label: 'Isla' },
+             { x: .80, y: -.86, label: 'Proa babor' }, { x: .45, y: -.86, label: 'Babor' }, { x: .18, y: -.86, label: 'Popa babor' },
+             { x: .22, y: .86, label: 'Popa estribor' }, { x: .40, y: .86, label: 'Estribor' } ],
     deck: [ ['island', .54, .70] ] },
   submarine: { L: 300, B: 30, bow: 60, sub: true,
-    slots: [ { x: .78, y: 0, label: 'Tubos de proa', type: 'torpedo' }, { x: .51, y: 0, label: 'Torre', type: 'sub_tower' },
-             { x: .24, y: 0, label: 'Popa', type: 'sub_deck' },
-             { internal: true, label: 'Sala de máquinas', type: 'engine' }, { internal: true, label: 'Casco resistente', type: 'pressure' } ],
+    slots: [ { x: .78, y: 0, label: 'Proa' }, { x: .51, y: 0, label: 'Torre' }, { x: .24, y: 0, label: 'Popa' } ],
     deck: [ ['tower', .44, .58] ] }
 };
-const HULL_ORDER = ['destroyer', 'light_cruiser', 'heavy_cruiser', 'battleship', 'carrier', 'submarine'];
-// onlyHull: cascos permitidos (si falta, cualquiera). immature: resta fiabilidad.
+const SURFACE = ['destroyer', 'cruiser', 'battleship', 'carrier'];
+// Módulos [REAL] (nivel I y II). light/heavy = ataque ligero/pesado; pierce = perforación; speed/hpPct/costPct = %;
+// cost = puntos de producción; res = recursos; fuel = combustible del motor.
+// hulls = cascos permitidos [SUPUESTO deducido de los nombres]. icon = dibujo propio.
 const MODULES = {
-  light_gun:     { name: 'Cañón ligero',     short: 'CL', weight: 4,  cost: 8,  attack: 6,  effect: 'Ataque +6, alcance corto' },
-  medium_gun:    { name: 'Cañón medio',      short: 'CM', weight: 9,  cost: 18, attack: 13, effect: 'Ataque +13, alcance medio' },
-  heavy_gun:     { name: 'Cañón pesado',     short: 'CP', weight: 15, cost: 30, attack: 22, effect: 'Ataque +22, alcance largo', immature: false },
-  torpedo:       { name: 'Torpedo',          short: 'TP', weight: 6,  cost: 12, attack: 14, effect: 'Ataque +14 contra barcos grandes' },
-  aa:            { name: 'Antiaéreo',        short: 'AA', weight: 3,  cost: 10, aa: 8,      effect: 'Defensa aérea +8' },
-  armor:         { name: 'Blindaje',         short: 'BL', weight: 20, cost: 25, defense: 18, effect: 'Defensa +18' },
-  engine:        { name: 'Motor mejorado',   short: 'MT', weight: 8,  cost: 20, speed: 4,   effect: 'Velocidad +4' },
-  radar:         { name: 'Radar',            short: 'RD', weight: 3,  cost: 15, detection: 25, effect: 'Detección +25%', immature: true },
-  hangar:        { name: 'Hangar',           short: 'HG', weight: 12, cost: 35, squadrons: 2, effect: 'Permite 2 escuadrones aéreos', onlyHull: ['carrier'] },
-  pressure_hull: { name: 'Casco de presión', short: 'PR', weight: 5,  cost: 15, depth: 1,   effect: 'Profundidad de inmersión +1', onlyHull: ['submarine'] }
+  light_battery_1:   { name: 'Batería ligera I',             icon: 't1', light: 1,   pierce: 1,   speed: -0.01,  cost: 90,   hulls: SURFACE },
+  light_battery_2:   { name: 'Batería ligera II',            icon: 't1', light: 1.5, pierce: 2,   speed: -0.02,  cost: 120,  hulls: SURFACE, lvl: 2 },
+  lc_battery_1:      { name: 'Batería de crucero ligero I',  icon: 't2', light: 4,   pierce: 5.5, speed: -0.03,  cost: 300,  hp: 40, hulls: ['cruiser'] },  // [SUPUESTO] PV +40 (wiki: +20)
+  lc_battery_2:      { name: 'Batería de crucero ligero II', icon: 't2', light: 5,   pierce: 7,   speed: -0.04,  cost: 350,  hp: 40, hulls: ['cruiser'], lvl: 2 },  // [SUPUESTO] PV +40
+  hc_battery_1:      { name: 'Batería de crucero pesado I',  icon: 't3', heavy: 6,   pierce: 22,  speed: -0.04,  cost: 650,  hp: 40, res: { steel: 1 }, hulls: ['cruiser'] },  // [SUPUESTO] +40 PV fijos (wiki: "+40%")
+  heavy_battery_1:   { name: 'Batería pesada I',             icon: 't4', heavy: 14,  pierce: 31,  speed: -0.05,  cost: 1550, res: { steel: 1 }, hulls: ['battleship'] },
+  heavy_battery_2:   { name: 'Batería pesada II',            icon: 't4', heavy: 18,  pierce: 36,  speed: -0.06,  cost: 1650, res: { steel: 1 }, hulls: ['battleship'], lvl: 2 },
+  secondary_1:       { name: 'Batería secundaria I',         icon: 'sec', light: 3,  pierce: 5.5, speed: -0.02,  cost: 180,  hulls: SURFACE },
+  aa_1:              { name: 'Antiaéreo I (ametralladora)',  icon: 'aa', aa: 2.5,   speed: -0.005, cost: 80,   hulls: SURFACE },
+  aa_2:              { name: 'Antiaéreo II (20 mm)',         icon: 'aa', aa: 3.5,   speed: -0.005, cost: 110,  hulls: SURFACE, lvl: 2 },
+  torpedo_1:         { name: 'Lanzatorpedos I',              icon: 'torp', torpedo: 18, ignoresArmor: true, speed: -0.01, cost: 90, hulls: SURFACE },
+  torpedo_2:         { name: 'Lanzatorpedos II',             icon: 'torp', torpedo: 24, hit: 0.01, speed: -0.02, cost: 120, hulls: SURFACE, lvl: 2 },
+  sub_torpedo_1:     { name: 'Tubos de torpedo sub I',       icon: 'torp', torpedo: 14, speed: -0.01, cost: 80, hulls: ['submarine'] },
+  radar_1:           { name: 'Radar I',                      icon: 'radar', surfDet: 5, cost: 100, hulls: SURFACE },
+  radar_2:           { name: 'Radar II',                     icon: 'radar', surfDet: 7, subDet: 2, hit: 0.025, aaPct: 0.05, cost: 130, hulls: SURFACE, lvl: 2 },
+  hydrophones:       { name: 'Hidrófonos',                   icon: 'hydro', subDet: 8, cost: 40, hulls: ['submarine'] },
+  cruiser_armor_1:   { name: 'Blindaje de crucero I',        icon: 'armor', armor: 6, speed: -0.05, costPct: 0.10, hulls: ['cruiser'] },
+  cruiser_armor_2:   { name: 'Blindaje de crucero II',       icon: 'armor', armor: 8, hpPct: 0.05, speed: -0.075, costPct: 0.15, res: { steel: 1 }, hulls: ['cruiser'], lvl: 2 },
+  bb_armor_1:        { name: 'Blindaje de acorazado I',      icon: 'armor', armor: 30, hpPct: 0.05, torpProt: 0.10, costPct: 0.125, res: { steel: 1 }, hulls: ['battleship'] },
+  light_engine_1:    { name: 'Motor ligero I',               icon: 'engine', speed: 0.10, fuel: 7,  costPct: 0.125, hulls: ['destroyer'] },
+  light_engine_2:    { name: 'Motor ligero II',              icon: 'engine', speed: 0.15, fuel: 8,  costPct: 0.15,  hulls: ['destroyer'], lvl: 2 },
+  cruiser_engine_1:  { name: 'Motor de crucero I',           icon: 'engine', speed: 0.20, fuel: 12, costPct: 0.15,  hulls: ['cruiser'] },
+  heavy_engine_1:    { name: 'Motor pesado I',               icon: 'engine', speed: 0.20, fuel: 20, costPct: 0.175, hulls: ['battleship'] },
+  carrier_engine_1:  { name: 'Motor de portaaviones I',      icon: 'engine', speed: 0.30, fuel: 12, costPct: 0.10,  hulls: ['carrier'] },
+  hangar:            { name: 'Hangar',                       icon: 'hangar', squadrons: 2, cost: 200, hulls: ['carrier'] }   // [DISEÑO] (cifras no verificadas)
 };
-const MODULE_ORDER = ['light_gun', 'medium_gun', 'heavy_gun', 'torpedo', 'aa', 'armor', 'engine', 'radar', 'hangar', 'pressure_hull'];
+const MODULE_ORDER = Object.keys(MODULES);
 
 /* ---------- Fase 5: flotas, misiones y convoyes (valores de diseño) ---------- */
 const NAVAL = {
@@ -1123,6 +1116,7 @@ function rnd(s) { const [v, n] = nextRandom(s); s.rngState = n.rngState; return 
 
 /* ---------- Ocupación ---------- */
 const round6 = (x) => Math.round(x * 1e6) / 1e6;
+const nonNeg = (x) => Math.max(0, round6(x));
 function playerIdeology(s) { return PLAYABLE[s.playerCountry]?.ideology || null; }
 function lawAllowed(s, lawKey) { const l = LAWS[lawKey]; return !!l && (!l.ideology || l.ideology === playerIdeology(s)); }
 function atPeace(s) { return enemiesOf(s, s.playerCountry).length === 0; }
@@ -1140,6 +1134,13 @@ function garrisonSupply(s, id) { const g = s.regions[id].garrison; return TEMPLA
 // [SUPUESTO] eficiencia = min(1, supresión asignada / requerida)
 function garrisonEfficiency(s, id) { const req = garrisonRequired(s, id); return req <= 0 ? 1 : Math.min(1, garrisonSupply(s, id) / req); }
 function garrisonOk(s, id) { return garrisonEfficiency(s, id) >= 1 - 1e-9; }
+// Qué le falta a la guarnición para llegar a sus unidades (reserva agotada)
+function garrisonShortage(s, id) {
+  const g = s.regions[id].garrison, u = garrisonTargetUnits(s, id), out = [];
+  if (g.manpower + 1e-9 < u * GARRISON.unitManpower) out.push('mano de obra');
+  if (g.equipment + 1e-9 < u * GARRISON.unitEquipment) out.push(EQUIPMENT[TEMPLATES[g.tpl].equipment].name.toLowerCase());
+  return out;
+}
 function garrisonTargetUnits(s, id) { const req = garrisonRequired(s, id); return req <= 0 ? 0 : Math.ceil(req / TEMPLATES[s.regions[id].garrison.tpl].sup - 1e-9); }
 
 // Desglose del objetivo de resistencia [REAL] con el orden [SUPUESTO]:
@@ -1174,7 +1175,7 @@ function resistanceBreakdown(state, id, noContagion) {
 }
 function resistanceTarget(state, id) { return resistanceBreakdown(state, id).target; }
 
-// Rendimiento por cumplimiento [REAL en 70% y 100%, interpolación lineal = SUPUESTO]
+// Rendimiento por cumplimiento: [REAL] en 70% y 100%; [SUPUESTO] interpolación lineal (33.3% de fábricas al 0%)
 function factoryYield(c) { const Y = COMPLIANCE_YIELD; return Math.max(0, Y.factoriesAt70 + (c - 70) * (Y.factoriesAt100 - Y.factoriesAt70) / 30); }
 function resourceYield(c) { return factoryYield(c) * COMPLIANCE_YIELD.resourcesAt100; }
 function manpowerYield(c) { return factoryYield(c) * COMPLIANCE_YIELD.manpowerAt100; }
@@ -1286,6 +1287,7 @@ function setLineQuantity(s, lineId, q) {
 function removeLine(s, lineId) { const n = clone(s); n.productionLines = n.productionLines.filter(x => x.id !== lineId); return n; }
 function launchShip(s, t, ev) {
   const st = designStats(t.hull, t.modules);
+  s.nation.manpower = nonNeg(s.nation.manpower - st.crew / 1000);   // [REAL] tripulación (personas → miles)
   const num = s.ships.filter(x => x.tplId === t.id).length + 1;
   const ship = { id: s.nextId++, name: `${t.name} #${num}`, tplId: t.id, hull: t.hull, modules: [...t.modules], dockDays: 0, refits: 0, builtDay: s.day + 1,
                  hp: st.hp, fleetId: null };
@@ -1301,6 +1303,13 @@ function productionDay(s, ev) {
       for (const [k, v] of Object.entries(it.needs)) if (!short.includes(k)) s.nation[k] -= v * l.assigned;
       l.progress += l.assigned * ECONOMY.productionPerBuilding * (short.length ? ECONOMY.missingResourceFactor : 1);
       while (l.progress >= it.cost - 1e-9 && l.quantity > 0) {
+        // un barco no se bota sin su tripulación: la línea espera con el progreso lleno
+        if (l.kind === 'ship' && s.nation.manpower < HULLS[it.tpl.hull].crew / 1000) {
+          l.progress = it.cost;
+          if (!l.waitingCrew) ev.push({ type: 'warn', text: `${it.name}: falta mano de obra para la tripulación (${fmt1(HULLS[it.tpl.hull].crew / 1000)}k).` });
+          l.waitingCrew = true; break;
+        }
+        l.waitingCrew = false;
         l.progress -= it.cost; l.quantity--;
         if (l.kind === 'ship') launchShip(s, it.tpl, ev);
         else if (l.kind === 'convoy') { s.nation.convoys++; ev.push({ type: 'good', text: 'Producción: +1 convoy.' }); }
@@ -1332,11 +1341,13 @@ function setLaw(state, id, law) {
 function reinforceGarrison(s, id) {
   const g = s.regions[id].garrison, eq = TEMPLATES[g.tpl].equipment, units = garrisonTargetUnits(s, id);
   const needM = units * GARRISON.unitManpower, needE = units * GARRISON.unitEquipment;
+  // nunca negativo: si la reserva no alcanza, la guarnición queda incompleta (alerta en el resumen)
   if (g.manpower > needM) { s.nation.manpower += g.manpower - needM; g.manpower = needM; }
   else { const t = Math.max(0, Math.min(needM - g.manpower, s.nation.manpower)); g.manpower += t; s.nation.manpower -= t; }
   if (g.equipment > needE) { s.equipment[eq] += g.equipment - needE; g.equipment = needE; }
   else { const t = Math.max(0, Math.min(needE - g.equipment, s.equipment[eq])); g.equipment += t; s.equipment[eq] -= t; }
-  g.manpower = round6(g.manpower); g.equipment = round6(g.equipment);
+  g.manpower = nonNeg(g.manpower); g.equipment = nonNeg(g.equipment);
+  s.nation.manpower = nonNeg(s.nation.manpower); s.equipment[eq] = nonNeg(s.equipment[eq]);
 }
 
 function adjacentToPlayer(state, id) { return REGION_BY_ID[id].neighbors.some(nb => state.regions[nb].ownerCountry === state.playerCountry); }
@@ -1592,22 +1603,23 @@ function intelDay(s, ev) {
 }
 
 /* ---------- Astillero (Fase 4) ---------- */
-function moduleAllowed(hullKey, modKey) { const m = MODULES[modKey]; return !m.onlyHull || m.onlyHull.includes(hullKey); }
-function slotDef(hullKey, i) { return HULL_LAYOUTS[hullKey].slots[i]; }
-function slotAllows(hullKey, i, modKey) {
-  const sl = slotDef(hullKey, i);
-  return !!sl && !!MODULES[modKey] && SLOT_TYPES[sl.type].allow.includes(modKey) && moduleAllowed(hullKey, modKey);
+function moduleAllowed(hullKey, modKey) { const m = MODULES[modKey]; return !!m && m.hulls.includes(hullKey); }
+function slotDef(hullKey, i) {
+  const sl = HULL_LAYOUTS[hullKey].slots[i], fixed = i < HULLS[hullKey].fixed;
+  return sl && { ...sl, fixed, label: `${fixed ? 'Fija' : 'Libre'} ${fixed ? i + 1 : i + 1 - HULLS[hullKey].fixed} · ${sl.label}` };
 }
-function emptyDesign(hullKey) { return { hull: hullKey, modules: Array(HULL_LAYOUTS[hullKey].slots.length).fill(null) }; }
-// Recoloca módulos en las primeras ranuras compatibles (migración de diseños antiguos)
+// [SUPUESTO] ranuras genéricas: cualquier módulo permitido en el casco va en cualquier ranura
+function slotAllows(hullKey, i, modKey) { return i >= 0 && i < HULLS[hullKey].slots && moduleAllowed(hullKey, modKey); }
+function emptyDesign(hullKey) { return { hull: hullKey, modules: Array(HULLS[hullKey].slots).fill(null) }; }
+// Costo en puntos de un módulo: fijo, o porcentaje sobre el casco (motores y blindajes) [SUPUESTO del pack]
+function moduleCost(hullKey, modKey) { const m = MODULES[modKey]; return (m.cost || 0) + HULLS[hullKey].cost * (m.costPct || 0); }
+// Coloca los módulos en orden en las ranuras genéricas (migración)
 function remapModules(hullKey, oldMods) {
-  const out = Array(HULL_LAYOUTS[hullKey].slots.length).fill(null), dropped = [];
+  const out = Array(HULLS[hullKey].slots).fill(null), dropped = [];
+  let i = 0;
   for (const m of oldMods) {
     if (!m) continue;
-    // primero la ranura compatible más específica (la que admite menos módulos)
-    const cands = out.map((x, k) => k).filter(k => !out[k] && slotAllows(hullKey, k, m))
-      .sort((a, b) => SLOT_TYPES[slotDef(hullKey, a).type].allow.length - SLOT_TYPES[slotDef(hullKey, b).type].allow.length || a - b);
-    if (cands.length) out[cands[0]] = m; else dropped.push(m);
+    if (moduleAllowed(hullKey, m) && i < out.length) out[i++] = m; else dropped.push(m);
   }
   return { modules: out, dropped };
 }
@@ -1621,27 +1633,35 @@ function unlockHull(s, hullKey) {
   addLog(n, `nuevo casco disponible: ${HULLS[hullKey].name}. Aún no tiene diseño.`);
   return n;
 }
-// Estadísticas exactas del diseño (fórmulas de la Fase 4)
+// Estadísticas del diseño (Fase 4 v3):
+//   costo = costo del casco + suma(costos de módulos) + costo del casco × suma(costo +%)   [SUPUESTO del pack]
+//   velocidad = velocidad del casco × (1 + suma(% de velocidad))   (las armas restan, los motores suman)
+//   perforación = la mayor de los módulos [SUPUESTO]; vida = (vida del casco + PV fijos) × (1 + PV %)
 function designStats(hullKey, modules) {
-  const h = HULLS[hullKey], used = modules.filter(Boolean), Y = SHIPYARD;
+  const h = HULLS[hullKey], used = modules.filter(Boolean);
   const sum = (k) => used.reduce((t, m) => t + (MODULES[m][k] || 0), 0);
-  const weight = h.weight + sum('weight');
-  const overloaded = weight > Y.overloadFactor * h.weight;
-  let speed = h.speed * (1 - weight / Y.weightDivisor) + sum('speed');
-  if (overloaded) speed *= 1 - Y.overloadSpeedPenalty;
+  const cost = h.cost + sum('cost') + h.cost * sum('costPct');
+  const speed = h.speed * (1 + sum('speed'));
+  const hp = (h.hp + sum('hp')) * (1 + sum('hpPct'));
+  const lightAttack = sum('light'), heavyAttack = sum('heavy'), torpedo = sum('torpedo');
+  const aa = sum('aa') * (1 + sum('aaPct'));
+  const res = {};
+  for (const m of used) for (const [k, v] of Object.entries(MODULES[m].res || {})) res[k] = (res[k] || 0) + v;
   const distinct = [...new Set(used)];
-  const immature = distinct.filter(m => MODULES[m].immature);
-  const cost = h.cost + sum('cost');
   return {
-    weight, speed, cost, overloaded, hp: h.hp,
-    attack: sum('attack'), defense: sum('defense'), aa: sum('aa'), detection: sum('detection'),
-    squadrons: sum('squadrons'), depth: sum('depth'),
-    reliability: 100 - Y.immatureReliability * immature.length, immature,
-    distinct: distinct.length, xpCost: Y.saveXpBase + Y.saveXpPerModule * distinct.length,
-    buildDays: Math.ceil(cost / ECONOMY.productionPerBuilding)   // días con 1 astillero
+    cost, speed, hp, org: h.org, visibility: h.visibility, crew: h.crew, reliability: h.reliability,
+    lightAttack, heavyAttack, torpedo, aa,
+    piercing: used.reduce((t, m) => Math.max(t, MODULES[m].pierce || 0), 0),
+    surfaceDetection: sum('surfDet'), subDetection: sum('subDet'), armor: sum('armor'),
+    fuel: sum('fuel'), hitBonus: sum('hit'), torpedoProtection: sum('torpProt'), squadrons: sum('squadrons'), resources: res,
+    // compatibilidad con el combate provisional de la Fase 5 (hasta la Fase 5 v3)
+    attack: lightAttack + heavyAttack + torpedo, defense: Math.min(90, sum('armor')), detection: sum('surfDet'),
+    distinct: distinct.length, xpCost: SHIPYARD.saveXpBase + SHIPYARD.saveXpPerModule * distinct.length,
+    buildDays: Math.ceil(cost / ECONOMY.productionPerBuilding - 1e-9)   // días con 1 astillero
   };
 }
-function validDesign(d) { return !!HULLS[d.hull] && d.modules.length === HULL_LAYOUTS[d.hull].slots.length && d.modules.every((m, i) => !m || slotAllows(d.hull, i, m)); }
+function buildDaysWith(cost, dockyards) { return dockyards > 0 ? Math.ceil(cost / (ECONOMY.productionPerBuilding * dockyards) - 1e-9) : null; }
+function validDesign(d) { return !!HULLS[d.hull] && d.modules.length === HULLS[d.hull].slots && d.modules.every((m, i) => !m || slotAllows(d.hull, i, m)); }
 function saveTemplate(s, design, name) {
   const st = designStats(design.hull, design.modules);
   if (!validDesign(design) || !s.unlockedHulls.includes(design.hull) || !name || s.nation.navalXp < st.xpCost) return s;
@@ -1665,9 +1685,9 @@ function refitCheck(s, shipId, slot, newMod) {
   if (sh.dockDays > 0) { res.reason = `Está en dique (${sh.dockDays} días).`; return res; }
   if (sh.fleetId) { res.reason = 'Está asignado a una flota: disuélvela antes del refit.'; return res; }
   if (slot < 0 || slot >= sh.modules.length) { res.reason = 'Ranura no válida.'; return res; }
-  if (newMod && !slotAllows(sh.hull, slot, newMod)) { res.reason = `Ese módulo no va en la ranura ${slotDef(sh.hull, slot).label}.`; return res; }
+  if (newMod && !slotAllows(sh.hull, slot, newMod)) { res.reason = `Ese módulo no se puede montar en un ${HULLS[sh.hull].name.toLowerCase()}.`; return res; }
   if ((newMod || null) === sh.modules[slot]) { res.reason = 'Ese módulo ya está instalado.'; return res; }
-  res.steel = newMod ? Math.round(MODULES[newMod].cost * Y.refitCostFactor * 10) / 10 : 0;
+  res.steel = newMod ? Math.round(moduleCost(sh.hull, newMod) * Y.refitCostFactor * 10) / 10 : 0;
   if (s.nation.steel < res.steel) { res.reason = `Faltan ${res.steel} de acero.`; return res; }
   if (s.nation.navalXp < res.xp) { res.reason = `Faltan ${res.xp} de experiencia naval.`; return res; }
   res.ok = true;
@@ -1966,12 +1986,12 @@ function occupationDay(s0, s, ev) {
     // resistencia: +0.2/día hacia el objetivo, −0.1/día si el objetivo es menor [REAL]
     const t = targets[id];
     if (r.resistance < t) r.resistance = Math.min(t, r.resistance + R.growth * TS);
-    else if (r.resistance > t) r.resistance = Math.max(t, r.resistance - R.decay * TS);
+    else if (r.resistance > t) r.resistance = Math.max(t, r.resistance - R.decay * (1 + (law.resistanceDecay || 0)) * TS);
     r.resistance = round6(clamp(r.resistance, R.min, 100));
     // cumplimiento: (+0.075 + ley × eficiencia) × bonos − 0.00083 × cumplimiento [REAL]
     if (law.comp !== null) {
       const growth = (C.growth + law.comp * eff) * (1 + (atPeace(s0) ? C.peaceGrowth : 0));
-      const decay = C.decayPerPoint * r.compliance * (1 + (law.complianceDecay || 0));
+      const decay = C.decayPerPoint * r.compliance;
       r.compliance = round6(clamp(r.compliance + (growth - decay) * TS, 0, 100));
     }
     // umbrales
@@ -1996,7 +2016,7 @@ function occupationDay(s0, s, ev) {
       const g = r.garrison;
       const mult = Math.max(0, 1 + law.dmg) * (r.resistance >= 50 ? 2 : 1);   // daño a guarniciones: ley y umbral del 50% [SUPUESTO]
       const le = g.equipment * Math.min(1, R.activityEquipmentLoss * mult), lm = g.manpower * Math.min(1, R.activityManpowerLoss * mult);
-      g.equipment = round6(g.equipment - le); g.manpower = round6(g.manpower - lm);
+      g.equipment = nonNeg(g.equipment - le); g.manpower = nonNeg(g.manpower - lm);
       ev.push({ region: id, type: 'warn', quiet: true, text: `Actividad de la resistencia en ${name}: la guarnición pierde ${fmt1(le)} de equipo y ${fmt1(lm)}k de mano de obra.` });
     }
     reinforceGarrison(s, id);
@@ -2068,12 +2088,12 @@ function migrate(saved) {
   }
   if (s.version === 4) {
     // v5: ranuras con tipo + ranuras internas. Se recolocan los módulos de plantillas y barcos.
-    for (const x of [...s.templates, ...s.ships]) x.modules = remapModules(x.hull, x.modules).modules;
+    // (los cascos y módulos de entonces se convierten en el paso v8 → v9)
     Object.assign(s, { unlockedHulls: [...HULL_ORDER], version: 5 });
   }
   if (s.version === 5) {
     // v6: casco actual y flota de cada barco, flotas, rutas de convoyes e historial de batallas
-    for (const sh of s.ships) { sh.hp = designStats(sh.hull, sh.modules).hp; sh.fleetId = null; }
+    for (const sh of s.ships) { sh.hp = 0; sh.fleetId = null; }   // la vida se recalcula en el paso v8 → v9
     Object.assign(s, { fleets: [], routes: [], battleLog: [] });
     setupNaval(s);
     s.version = 6;
@@ -2091,7 +2111,7 @@ function migrate(saved) {
       const t = s.templates.find(x => x.id === Number(tplId)); if (!t) continue;
       const started = qs.find(q => q.started);
       s.productionLines.push({ id: s.nextId++, kind: 'ship', item: t.id, quantity: qs.length, assigned: 0,
-        progress: started ? (1 - started.daysLeft / started.totalDays) * designStats(t.hull, t.modules).cost : 0 });
+        progress: 0 });   // el costo de los cascos antiguos ya no aplica (v9)
     }
     delete s.productionQueue;
     // rutas cuyas zonas ya no tocan el origen o el destino (nuevas zonas: Mediterráneo Central, Barents)
@@ -2123,6 +2143,34 @@ function migrate(saved) {
     s.version = 8;
     for (const id of occupiedRegionIds(s)) reinforceGarrison(s, id);
   }
+  if (s.version === 8) {
+    // v9 (Fase 4 v3): cascos y módulos reales. Diseños y barcos se pasan al casco más cercano.
+    const hullMap = { destroyer: 'destroyer', light_cruiser: 'cruiser', heavy_cruiser: 'cruiser', cruiser: 'cruiser', battleship: 'battleship', carrier: 'carrier', submarine: 'submarine' };
+    const modMap = (hull, m) => ({
+      light_gun: 'light_battery_1', aa: 'aa_1', hangar: 'hangar',
+      medium_gun: hull === 'cruiser' ? 'lc_battery_1' : 'secondary_1',
+      heavy_gun: hull === 'battleship' ? 'heavy_battery_1' : hull === 'cruiser' ? 'hc_battery_1' : null,
+      torpedo: hull === 'submarine' ? 'sub_torpedo_1' : 'torpedo_1',
+      radar: hull === 'submarine' ? 'hydrophones' : 'radar_1',
+      armor: hull === 'battleship' ? 'bb_armor_1' : hull === 'cruiser' ? 'cruiser_armor_1' : null,
+      engine: { destroyer: 'light_engine_1', cruiser: 'cruiser_engine_1', battleship: 'heavy_engine_1', carrier: 'carrier_engine_1' }[hull] || null,
+      pressure_hull: null
+    })[m] ?? null;
+    const notes = [];
+    for (const x of [...s.templates, ...s.ships]) {
+      const hull = hullMap[x.hull];
+      if (!hull) continue;
+      const mapped = x.modules.map(m => (m ? modMap(hull, m) : null));
+      const lost = x.modules.filter((m, i) => m && !mapped[i]).length;
+      const r = remapModules(hull, mapped);
+      if (lost + r.dropped.length) notes.push(`${x.name}: ${lost + r.dropped.length} módulo(s) descartado(s)`);
+      x.hull = hull; x.modules = r.modules;
+    }
+    for (const sh of s.ships) sh.hp = designStats(sh.hull, sh.modules).hp;
+    s.unlockedHulls = [...new Set((s.unlockedHulls || []).map(h => hullMap[h]).filter(Boolean)), ...HULL_ORDER].filter((v, i, a) => a.indexOf(v) === i);
+    if (notes.length) addLog(s, 'conversión a cascos 1936: ' + notes.join('; ') + '.');
+    s.version = 9;
+  }
   return s.version === CONFIG.schemaVersion ? { state: s, migratedFrom: v < CONFIG.schemaVersion ? v : null } : { state: null };
 }
 
@@ -2152,7 +2200,7 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 let state = null;
 const ui = { tab: 'map', mode: 'political', occMetric: 'resistance', selected: null, selectedKind: null,
              playing: false, speed: 1, timer: null, view: { s: 1, tx: 0, ty: 0 }, assign: null, ownerSig: '',
-             fleetTab: 'designs', fleetSection: 'shipyard', prodTab: 'lines', newLine: null, newFleet: null, mission: null, design: null, slotPick: null, produce: null, refit: null };
+             fleetTab: 'designs', fleetSection: 'shipyard', prodTab: 'lines', newLine: null, calcDocks: 7, newFleet: null, mission: null, design: null, slotPick: null, produce: null, refit: null };
 
 const ICONS = {
   convoy: '<svg viewBox="0 0 16 16"><path d="M1 10h14l-2 3H3z M4 10V7h3v3 M8 10V6h3v4" fill="#b9b39f"/></svg>',
@@ -2176,6 +2224,7 @@ const NAV_ICONS = {
 };
 
 function fmt(n) { return Math.round(n).toLocaleString('es'); }
+function fmt2(n) { return (Math.round(n * 100) / 100).toLocaleString('es'); }
 function fmt1(n) { return (Math.round(n * 10) / 10).toLocaleString('es'); }
 function signedN(n, d) { const v = Math.round(n * 10 ** d) / 10 ** d; return (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(v).toLocaleString('es', { maximumFractionDigits: d }); }
 function signed(n) { const v = Math.round(n * 10) / 10; return (v > 0 ? '+' : '') + v.toLocaleString('es'); }
@@ -2552,6 +2601,7 @@ function occupationBlock(id) {
       <div class="kv"><span>Unidades asignadas (automático)</span><span>${fmt1(garrisonUnits(g))} de ${units}</span></div>
       <div class="kv"><span>Mano de obra / equipo en la guarnición</span><span>${fmt1(g.manpower)}k / ${fmt1(g.equipment)} lotes</span></div>
       <div class="kv"><span>Supresión asignada</span><span>${fmt1(sup)} (eficiencia ${Math.round(eff * 100)}%)</span></div>
+      ${garrisonShortage(state, id).length ? `<div class="tag bad" style="margin-top:6px">Guarnición incompleta: falta ${garrisonShortage(state, id).join(' y ')} en la reserva</div>` : ''}
       <div class="note">La eficiencia escala los efectos de la ley [SUPUESTO: min(1, asignada / requerida)]. Base sin ley ni cumplimiento: ${fmt1(base)}.</div>
     </div>`;
 }
@@ -2735,24 +2785,29 @@ function assignHtml() {
 
 /* ---------- Flota > Astillero (Fase 4) ---------- */
 // Icono cenital de cada módulo (apunta a la proa = derecha; rot gira según la ranura)
+// Icono cenital de cada módulo (apunta a la proa = derecha; rot gira según la ranura)
 function moduleIcon(m, rot) {
+  const def = MODULES[m]; if (!def) return '';
   const g = (inner) => `<g transform="rotate(${rot})">${inner}</g>`;
   const turret = (r, n, len, w) => {
     const off = n === 1 ? [0] : n === 2 ? [-w, w] : [-w * 1.6, 0, w * 1.6];
     return g(off.map(o => `<rect x="${r * 0.4}" y="${o - 1}" width="${len}" height="2.2" rx="1" fill="#2b2f2c" stroke="#d7d2c2" stroke-width=".5"/>`).join('') +
       `<path d="M${-r} ${-r * 0.8} Q${-r} ${-r} ${-r * 0.6} ${-r} H${r * 0.5} Q${r * 1.1} 0 ${r * 0.5} ${r} H${-r * 0.6} Q${-r} ${r} ${-r} ${r * 0.8}z" fill="#7d8780" stroke="#e2dccb" stroke-width="1"/>`);
   };
-  switch (m) {
-    case 'light_gun':  return turret(5.5, 1, 10, 0);
-    case 'medium_gun': return turret(7.5, 2, 13, 2);
-    case 'heavy_gun':  return turret(10, 3, 18, 2.4);
-    case 'torpedo':    return `<g transform="rotate(${rot + (rot === 0 ? -25 : 0)})">${[-4, 0, 4].map(o => `<rect x="-9" y="${o - 1.5}" width="18" height="3" rx="1.5" fill="#55605a" stroke="#d7d2c2" stroke-width=".6"/>`).join('')}<circle r="3" fill="#7d8780" stroke="#e2dccb"/></g>`;
-    case 'aa':         return g(`${[-3, -1, 1, 3].map(o => `<rect x="1" y="${o - .5}" width="7" height="1.1" fill="#2b2f2c"/>`).join('')}<rect x="-4" y="-4.5" width="8" height="9" rx="2" fill="#8a948c" stroke="#e2dccb" stroke-width=".8"/>`);
-    case 'armor':      return `<path d="M0 -8 L7 -5 V1 C7 5 3 7.5 0 8.5 C-3 7.5 -7 5 -7 1 V-5z" fill="#6f6a5e" stroke="#e2dccb" stroke-width="1"/><path d="M0 -5 V6 M-4 0 H4" stroke="#e2dccb" stroke-width=".8"/>`;
-    case 'engine':     return `<ellipse rx="8" ry="5.5" fill="#4a4f4b" stroke="#e2dccb" stroke-width="1"/><ellipse rx="5" ry="3" fill="#161816"/>`;
-    case 'radar':      return `<circle r="3.5" fill="#7d8780" stroke="#e2dccb"/><rect x="-1.2" y="-9" width="2.4" height="18" rx="1" fill="#c9a24a"/><path d="M-1 -9 H3 M-1 9 H3" stroke="#c9a24a" stroke-width="1.2"/>`;
-    case 'hangar':     return `<rect x="-9" y="-9" width="18" height="18" fill="#454a46" stroke="#e2dccb" stroke-width="1"/><path d="M-9 -9 L9 9 M9 -9 L-9 9" stroke="#e2dccb" stroke-width=".6" opacity=".6"/>`;
-    case 'pressure_hull': return `<circle r="7" fill="none" stroke="#e2dccb" stroke-width="1.2"/><circle r="4" fill="none" stroke="#e2dccb" stroke-width="1"/><circle r="1.5" fill="#e2dccb"/>`;
+  const lvl = def.lvl === 2 ? `<text x="7" y="-6" font-size="7" font-weight="800" fill="#c9a24a">II</text>` : '';
+  switch (def.icon) {
+    case 't1':  return turret(5.5, 1, 10, 0) + lvl;
+    case 'sec': return turret(5, 2, 9, 1.6) + lvl;
+    case 't2':  return turret(7.5, 2, 13, 2) + lvl;
+    case 't3':  return turret(8.5, 3, 15, 2.2) + lvl;
+    case 't4':  return turret(10.5, 3, 19, 2.5) + lvl;
+    case 'torp': return `<g transform="rotate(${rot + (rot === 0 ? -25 : 0)})">${[-4, 0, 4].map(o => `<rect x="-9" y="${o - 1.5}" width="18" height="3" rx="1.5" fill="#55605a" stroke="#d7d2c2" stroke-width=".6"/>`).join('')}<circle r="3" fill="#7d8780" stroke="#e2dccb"/></g>` + lvl;
+    case 'aa':   return g(`${[-3, -1, 1, 3].map(o => `<rect x="1" y="${o - .5}" width="7" height="1.1" fill="#2b2f2c"/>`).join('')}<rect x="-4" y="-4.5" width="8" height="9" rx="2" fill="#8a948c" stroke="#e2dccb" stroke-width=".8"/>`) + lvl;
+    case 'armor': return `<path d="M0 -8 L7 -5 V1 C7 5 3 7.5 0 8.5 C-3 7.5 -7 5 -7 1 V-5z" fill="#6f6a5e" stroke="#e2dccb" stroke-width="1"/><path d="M0 -5 V6 M-4 0 H4" stroke="#e2dccb" stroke-width=".8"/>` + lvl;
+    case 'engine': return `<ellipse rx="8" ry="5.5" fill="#4a4f4b" stroke="#e2dccb" stroke-width="1"/><ellipse rx="5" ry="3" fill="#161816"/>` + lvl;
+    case 'radar': return `<circle r="3.5" fill="#7d8780" stroke="#e2dccb"/><rect x="-1.2" y="-9" width="2.4" height="18" rx="1" fill="#c9a24a"/><path d="M-1 -9 H3 M-1 9 H3" stroke="#c9a24a" stroke-width="1.2"/>` + lvl;
+    case 'hydro': return `<circle r="7" fill="none" stroke="#e2dccb" stroke-width="1.2"/><circle r="4" fill="none" stroke="#e2dccb" stroke-width="1"/><circle r="1.5" fill="#e2dccb"/>`;
+    case 'hangar': return `<rect x="-9" y="-9" width="18" height="18" fill="#454a46" stroke="#e2dccb" stroke-width="1"/><path d="M-9 -9 L9 9 M9 -9 L-9 9" stroke="#e2dccb" stroke-width=".6" opacity=".6"/>`;
     default: return '';
   }
 }
@@ -2762,7 +2817,7 @@ function shipSvg(hullKey, modules, act) {
   const lay = HULL_LAYOUTS[hullKey], W = 400, H = 112, cy = 54;
   const x0 = (W - lay.L) / 2, X = (f) => x0 + f * lay.L, Y = (f) => cy + f * lay.B / 2, hb = lay.B / 2;
   const sternX = x0, bowStart = x0 + lay.L - lay.bow, tip = x0 + lay.L;
-  const armorCount = modules.filter(m => m === 'armor').length;
+  const armorCount = modules.filter(m => MODULES[m]?.icon === 'armor').length;
   // casco: popa redondeada, costados rectos y proa afilada
   const hull = lay.sub
     ? `M${sternX + hb} ${cy - hb} H${bowStart} C${tip - 10} ${cy - hb} ${tip} ${cy - 5} ${tip} ${cy} C${tip} ${cy + 5} ${tip - 10} ${cy + hb} ${bowStart} ${cy + hb} H${sternX + hb} A${hb} ${hb} 0 0 1 ${sternX + hb} ${cy - hb}z`
@@ -2790,8 +2845,9 @@ function shipSvg(hullKey, modules, act) {
     if (sl.internal) return '';
     const m = modules[i], cx = X(sl.x), sy = Y(sl.y);
     const attrs = act ? `data-act="${act}" data-i="${i}" style="cursor:pointer"` : '';
-    const ring = m ? '' : `<circle r="9" fill="rgba(10,20,26,.55)" stroke="#c9a24a" stroke-width="1" stroke-dasharray="3 2"/><text y="3.5" text-anchor="middle" font-size="10" font-weight="700" fill="#c9a24a">${i + 1}</text>`;
-    const warn = m && MODULES[m].immature ? `<circle cx="9" cy="-9" r="3" fill="#d9a441"/>` : '';
+    const fixed = i < HULLS[hullKey].fixed;
+    const ring = m ? '' : `<circle r="9" fill="rgba(10,20,26,.55)" stroke="${fixed ? '#c9a24a' : '#8fc3ff'}" stroke-width="1" stroke-dasharray="3 2"/><text y="3.5" text-anchor="middle" font-size="10" font-weight="700" fill="${fixed ? '#c9a24a' : '#8fc3ff'}">${i + 1}</text>`;
+    const warn = '';
     return `<g transform="translate(${cx.toFixed(1)},${sy.toFixed(1)})" ${attrs}><circle r="17" fill="transparent"/>${m ? moduleIcon(m, slotRotation(sl)) : ring}${warn}</g>`;
   }).join('');
   return `<svg class="ship-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${HULLS[hullKey].name} visto desde arriba">
@@ -2799,54 +2855,63 @@ function shipSvg(hullKey, modules, act) {
       <linearGradient id="hg-${hullKey}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6c736b"/><stop offset=".5" stop-color="#8a9188"/><stop offset="1" stop-color="#5e655d"/></linearGradient></defs>
     <rect width="${W}" height="${H}" fill="#14222b"/><rect width="${W}" height="${H}" fill="url(#bp-${hullKey})"/>
     <path d="${hull}" fill="url(#hg-${hullKey})" stroke="${armorCount ? '#cfc6ae' : '#2a2e2b'}" stroke-width="${armorCount ? 1.5 + armorCount * 1.2 : 1.5}"/>
-    ${modules.includes('engine') ? `<path d="M${sternX - 4} ${cy - hb * 0.5} L${sternX - 40} ${cy - hb * 1.1} M${sternX - 4} ${cy + hb * 0.5} L${sternX - 40} ${cy + hb * 1.1} M${sternX - 6} ${cy} H${sternX - 34}" stroke="rgba(220,235,245,.35)" stroke-width="2" stroke-dasharray="5 4"/>` : ''}
+    ${modules.some(m => MODULES[m]?.icon === 'engine') ? `<path d="M${sternX - 4} ${cy - hb * 0.5} L${sternX - 40} ${cy - hb * 1.1} M${sternX - 4} ${cy + hb * 0.5} L${sternX - 40} ${cy + hb * 1.1} M${sternX - 6} ${cy} H${sternX - 34}" stroke="rgba(220,235,245,.35)" stroke-width="2" stroke-dasharray="5 4"/>` : ''}
     ${deck}${slots}
     <text x="8" y="${H - 8}" font-size="10" fill="rgba(201,162,74,.8)">POPA</text><text x="${W - 8}" y="${H - 8}" font-size="10" text-anchor="end" fill="rgba(201,162,74,.8)">PROA ›</text>
   </svg>`;
 }
 function statTiles(st, hullKey) {
-  const h = HULLS[hullKey];
   const tiles = [
-    ['Peso', `${fmt1(st.weight)}`, `límite ${SHIPYARD.overloadFactor * h.weight}`],
-    ['Velocidad', fmt1(st.speed), 'nudos'],
-    ['Costo', fmt1(st.cost), 'acero'],
-    ['Ataque', st.attack, ''],
-    ['Defensa', st.defense, ''],
-    ['Detección', st.detection + '%', ''],
-    ['Fiabilidad', st.reliability + '%', st.immature.length ? st.immature.map(m => MODULES[m].name).join(', ') + ' inmaduro' : ''],
-    ['Antiaéreo', st.aa, ''],
-    ['Vida', st.hp, 'casco']
+    ['Velocidad', fmt2(st.speed), 'nudos'],
+    ['Costo', fmt1(st.cost), 'puntos'],
+    ['Fiabilidad', st.reliability + '%', 'del casco'],
+    ['Ataque ligero', fmt1(st.lightAttack), ''],
+    ['Ataque pesado', fmt1(st.heavyAttack), ''],
+    ['Perforación', fmt1(st.piercing), 'la mayor'],
+    ['Torpedo', fmt1(st.torpedo), ''],
+    ['Antiaéreo', fmt1(st.aa), ''],
+    ['Detección', fmt1(st.surfaceDetection), `superficie · sub ${fmt1(st.subDetection)}`],
+    ['Blindaje', fmt1(st.armor), ''],
+    ['Vida', fmt1(st.hp), `org. ${st.org} [DISEÑO]`],
+    ['Combustible', fmt1(st.fuel), 'del motor']
   ];
   if (st.squadrons) tiles.push(['Escuadrones', st.squadrons, 'aéreos']);
-  if (st.depth) tiles.push(['Inmersión', '+' + st.depth, '']);
+  const extras = [];
+  if (st.hitBonus) extras.push(`impacto +${fmt1(st.hitBonus * 100)}%`);
+  if (st.torpedoProtection) extras.push(`protección contra torpedos +${fmt1(st.torpedoProtection * 100)}%`);
+  const res = Object.entries(st.resources).map(([k, v]) => `${v} ${RESOURCES[k].name.toLowerCase()}`);
   return `<div class="grid3">${tiles.map(([l, v, sub]) => `<div class="stat" data-stat="${l}"><div class="lbl">${l}</div><div class="val">${v}</div>${sub ? `<div class="mut">${sub}</div>` : ''}</div>`).join('')}</div>
-    ${st.overloaded ? `<div class="tag bad" style="margin-top:8px">Sobrecargado: peso ${fmt1(st.weight)} > ${SHIPYARD.overloadFactor * h.weight}. Velocidad -10%.</div>` : ''}`;
+    <div class="note">Tripulación ${fmt(st.crew)} (mano de obra) · visibilidad ${st.visibility} [DISEÑO]${extras.length ? ' · ' + extras.join(' · ') : ''}${res.length ? ` · recursos: ${res.join(', ')}` : ''}</div>`;
 }
 function moduleChips(mods) {
   return `<div class="btn-list">${mods.map(m => `<span class="tag">${m ? MODULES[m].name : 'Vacía'}</span>`).join('')}</div>`;
 }
 function slotButtons(hullKey, modules, act) {
-  const lay = HULL_LAYOUTS[hullKey];
-  const btn = (sl, i) => { const m = modules[i];
-    return `<button class="slot ${m ? 'full' : ''} ${sl.internal ? 'internal' : ''}" data-act="${act}" data-i="${i}">
-      <small>${sl.label} · ${SLOT_TYPES[sl.type].name}</small>${m ? MODULES[m].name : '+ Vacía'}</button>`; };
-  const ext = lay.slots.map((sl, i) => sl.internal ? '' : btn(sl, i)).join('');
-  const int = lay.slots.map((sl, i) => sl.internal ? btn(sl, i) : '').join('');
-  return `<div class="section">Cubierta</div><div class="slot-grid">${ext}</div>
-    <div class="section">Interior</div><div class="slot-grid">${int}</div>`;
+  const h = HULLS[hullKey];
+  const btn = (i) => { const m = modules[i], sl = slotDef(hullKey, i);
+    return `<button class="slot ${m ? 'full' : ''} ${sl.fixed ? '' : 'internal'}" data-act="${act}" data-i="${i}"><small>${sl.label}</small>${m ? MODULES[m].name : '+ Vacía'}</button>`; };
+  const idx = [...Array(h.slots).keys()];
+  return `<div class="section">Ranuras fijas (${h.fixed})</div><div class="slot-grid">${idx.slice(0, h.fixed).map(btn).join('')}</div>
+    <div class="section">Ranuras libres (${h.free})</div><div class="slot-grid">${idx.slice(h.fixed).map(btn).join('')}</div>`;
 }
 function designerHtml() {
   const d = ui.design, h = HULLS[d.hull], st = designStats(d.hull, d.modules);
   return `
     <div class="row" style="margin-bottom:8px"><button data-act="closedesign">‹ Diseños</button><span class="mut">Nuevo diseño</span></div>
-    <div class="card"><div class="row"><b>${h.name}</b><span class="mut">${h.role}</span></div>
-      <div class="mut">Costo ${h.cost} · ${h.slots} ranuras de cubierta + 2 internas · peso ${h.weight} · velocidad ${h.speed} · vida ${h.hp}</div>
+    <div class="card"><div class="row"><b>${h.name} 1936</b><span class="mut">${h.role}</span></div>
+      <div class="mut">Casco: costo ${h.cost} · velocidad ${h.speed} · ${h.fixed} fijas / ${h.free} libres · fiabilidad ${h.reliability}% · tripulación ${fmt(h.crew)}</div>
       ${shipSvg(d.hull, d.modules, 'slot')}
     </div>
     ${slotButtons(d.hull, d.modules, 'slot')}
     <div class="section">Estadísticas</div>
     ${statTiles(st, d.hull)}
-    <div class="note">Costo de producción: ${fmt1(st.cost)} puntos → ${st.buildDays} días con 1 astillero (${ECONOMY.productionPerBuilding} puntos/día).</div>
+    <div class="card"><div class="kv"><span>Costo de módulos</span><span>${fmt1(st.cost - h.cost)} (${d.modules.filter(Boolean).map(m => fmt1(moduleCost(d.hull, m))).join(' + ') || '0'})</span></div>
+      <div class="kv"><span>Costo total</span><span><b>${fmt1(st.cost)}</b> puntos</span></div>
+      <div class="kv"><span>Con 1 astillero (${ECONOMY.productionPerBuilding}/día)</span><span><b>${st.buildDays}</b> días</span></div>
+      <div class="row" style="margin-top:6px"><span>Calcular con astilleros en una línea</span>
+        <div class="step mini"><button data-act="calcdocks" data-d="-1"${ui.calcDocks <= 1 ? ' disabled' : ''}>−</button><b>${ui.calcDocks}</b><button data-act="calcdocks" data-d="1"${ui.calcDocks >= ECONOMY.maxAssignedPerLine ? ' disabled' : ''}>+</button></div></div>
+      <div class="kv"><span>${fmt1(st.cost)} / (${ECONOMY.productionPerBuilding} × ${ui.calcDocks}) = ${fmt2(st.cost / (ECONOMY.productionPerBuilding * ui.calcDocks))}</span><span><b>${buildDaysWith(st.cost, ui.calcDocks)}</b> días</span></div>
+      <div class="mut">Tienes ${state.nation.dockyards} astilleros.</div></div>
     <div class="btns" style="margin-top:10px">
       <button data-act="resetdesign">Reiniciar</button>
       <button class="gold" data-act="opensave">Guardar plantilla (${st.xpCost} exp.)</button>
@@ -2861,9 +2926,9 @@ function hullsHtml() {
     const tpls = state.templates.filter(t => t.hull === k);
     if (!unlocked) { h += `<div class="card locked"><div class="row"><b>${hull.name}</b><span class="tag">Bloqueado · requiere investigación</span></div></div>`; continue; }
     h += `<div class="card"><div class="row"><b>${hull.name}</b>${tpls.length ? `<span class="tag ok">${tpls.length} diseño${tpls.length > 1 ? 's' : ''}</span>` : '<span class="tag warn">Sin diseño</span>'}</div>
-      <div class="mut">${hull.role} · costo ${hull.cost} · ${hull.slots} ranuras · vel. ${hull.speed} · vida ${hull.hp}</div>
+      <div class="mut">${hull.role} · costo ${hull.cost} · ${hull.fixed}/${hull.free} ranuras · vel. ${hull.speed} · fiab. ${hull.reliability}%</div>
       ${shipSvg(k, tpls[0] ? tpls[0].modules : emptyDesign(k).modules, null)}
-      ${tpls.map(t => { const ts = designStats(t.hull, t.modules); return `<div class="tpl-row"><div><b>${t.name}</b><div class="mut">Vel. ${fmt1(ts.speed)} · Atq. ${ts.attack} · Def. ${ts.defense} · Fiab. ${ts.reliability}% · ${fmt1(ts.cost)} acero · ${ts.buildDays} días</div></div>
+      ${tpls.map(t => { const ts = designStats(t.hull, t.modules); return `<div class="tpl-row"><div><b>${t.name}</b><div class="mut">Vel. ${fmt2(ts.speed)} · Atq. lig. ${fmt1(ts.lightAttack)} · pes. ${fmt1(ts.heavyAttack)} · torp. ${fmt1(ts.torpedo)} · ${fmt1(ts.cost)} pts · ${ts.buildDays} días/astillero</div></div>
         <button class="gold" data-act="openproduce" data-id="${t.id}">Producir</button></div>`; }).join('')}
       <button class="big ${tpls.length ? 'secondary' : ''}" data-act="designhull" data-v="${k}">${tpls.length ? 'Nuevo diseño' : 'Diseñar'}</button></div>`;
   }
@@ -2880,7 +2945,7 @@ function productionHtml() {
 function shipsHtml() {
   return state.ships.map(sh => { const st = designStats(sh.hull, sh.modules);
     return `<div class="card"><div class="row"><b>${sh.name}</b>${sh.dockDays > 0 ? `<span class="tag warn">En dique: ${sh.dockDays} días</span>` : '<span class="tag ok">Disponible</span>'}</div>
-      <div class="mut">${sh.fleetId ? `En flota «${getFleet(state, sh.fleetId)?.name}» · ` : ''}Casco ${fmt1(sh.hp)}/${st.hp} · ${HULLS[sh.hull].name}${sh.refits ? ` · ${sh.refits} refit${sh.refits > 1 ? 's' : ''}` : ''} · Vel. ${fmt1(st.speed)} · Ataque ${st.attack} · Defensa ${st.defense} · AA ${st.aa} · Detección ${st.detection}% · Fiab. ${st.reliability}% · Vida ${st.hp}</div>
+      <div class="mut">${sh.fleetId ? `En flota «${getFleet(state, sh.fleetId)?.name}» · ` : ''}Vida ${fmt1(sh.hp)}/${fmt1(st.hp)} · ${HULLS[sh.hull].name}${sh.refits ? ` · ${sh.refits} refit${sh.refits > 1 ? 's' : ''}` : ''} · Vel. ${fmt1(st.speed)} · Atq. lig. ${fmt1(st.lightAttack)} · pes. ${fmt1(st.heavyAttack)} · torp. ${fmt1(st.torpedo)} · AA ${fmt1(st.aa)} · Blindaje ${fmt1(st.armor)} · Fiab. ${st.reliability}%</div>
       ${moduleChips(sh.modules)}
       <button style="margin-top:8px" data-act="refit" data-id="${sh.id}"${sh.dockDays > 0 || sh.fleetId ? ' disabled' : ''}>Refit</button></div>`; }).join('')
     || '<div class="empty">Aún no tienes barcos. Produce una plantilla en la pestaña Producción.</div>';
@@ -2993,19 +3058,32 @@ function shipyardHtml() {
     ${body}`;
 }
 // Solo se ofrecen los módulos que admite esa ranura
+// El selector muestra todos los módulos; los que el casco no admite aparecen bloqueados
 function moduleOptionsHtml(hullKey, slot, current, act) {
-  const sl = slotDef(hullKey, slot);
-  const opts = SLOT_TYPES[sl.type].allow.filter(k => moduleAllowed(hullKey, k));
-  return opts.map(k => {
-    const m = MODULES[k];
-    return `<button class="opt ${current === k ? 'on' : ''}" data-act="${act}" data-v="${k}">
-      <b>${m.name}${m.immature ? ' <span class="tag warn">Inmaduro · −10% fiabilidad</span>' : ''}${current === k ? ' <span class="tag gold">Instalado</span>' : ''}</b>
-      <small>Peso +${m.weight} · Costo +${m.cost} · ${m.effect}</small></button>`;
+  const fx = (m) => {
+    const p = [];
+    if (m.light) p.push(`ataque ligero ${m.light}`); if (m.heavy) p.push(`ataque pesado ${m.heavy}`);
+    if (m.pierce) p.push(`perforación ${m.pierce}`); if (m.torpedo) p.push(`torpedo ${m.torpedo}${m.ignoresArmor ? ' (ignora blindaje)' : ''}`);
+    if (m.aa) p.push(`AA ${m.aa}`); if (m.surfDet) p.push(`detección ${m.surfDet}`); if (m.subDet) p.push(`detección sub ${m.subDet}`);
+    if (m.armor) p.push(`blindaje ${m.armor}`); if (m.hp) p.push(`PV +${m.hp}`); if (m.hpPct) p.push(`PV +${m.hpPct * 100}%`);
+    if (m.hit) p.push(`impacto +${m.hit * 100}%`); if (m.aaPct) p.push(`AA +${m.aaPct * 100}%`); if (m.torpProt) p.push(`protección torpedos +${m.torpProt * 100}%`);
+    if (m.speed) p.push(`velocidad ${m.speed > 0 ? '+' : ''}${fmt1(m.speed * 100)}%`); if (m.fuel) p.push(`combustible ${m.fuel}`);
+    if (m.squadrons) p.push(`${m.squadrons} escuadrones`);
+    return p.join(' · ');
+  };
+  const list = MODULE_ORDER.slice().sort((a, b) => moduleAllowed(hullKey, b) - moduleAllowed(hullKey, a));
+  return list.map(k => {
+    const m = MODULES[k], ok = moduleAllowed(hullKey, k);
+    const cost = m.costPct ? `costo +${fmt1(m.costPct * 100)}% del casco (${fmt1(moduleCost(hullKey, k))})` : `costo ${m.cost}`;
+    return `<button class="opt ${current === k ? 'on' : ''}" data-act="${act}" data-v="${k}"${ok ? '' : ' disabled'}>
+      <b>${m.name}${current === k ? ' <span class="tag gold">Instalado</span>' : ''}</b>
+      <small>${fx(m)}</small><small>${cost}${m.res ? ` · ${Object.entries(m.res).map(([r, v]) => `${v} ${RESOURCES[r].name.toLowerCase()}`).join(', ')}` : ''}</small>
+      ${ok ? '' : `<small>Solo en: ${m.hulls.map(h => HULLS[h].name).join(', ')}</small>`}</button>`;
   }).join('') + `<button class="opt" data-act="${act}" data-v=""><b>Vaciar ranura</b><small>Sin módulo</small></button>`;
 }
 function moduleSheetHtml() {
   const d = ui.design, i = ui.slotPick, sl = slotDef(d.hull, i);
-  return `<h2>${sl.label}</h2><div class="sub">${HULLS[d.hull].name} · ${SLOT_TYPES[sl.type].name}: solo admite ${SLOT_TYPES[sl.type].allow.map(k => MODULES[k].name.toLowerCase()).join(', ')}</div>${moduleOptionsHtml(d.hull, i, d.modules[i], 'setmod')}`;
+  return `<h2>${sl.label}</h2><div class="sub">${HULLS[d.hull].name} · ranura ${sl.fixed ? 'fija' : 'libre'} (genérica): admite cualquier módulo permitido en el casco</div>${moduleOptionsHtml(d.hull, i, d.modules[i], 'setmod')}`;
 }
 function saveSheetHtml() {
   const d = ui.design, st = designStats(d.hull, d.modules), ok = state.nation.navalXp >= st.xpCost;
@@ -3095,12 +3173,12 @@ function refitSheetHtml() {
     const old = sh.modules[rf.slot];
     h += `<div class="row" style="margin:6px 0"><b>${old ? MODULES[old].name : 'Vacía'} → ${rf.mod ? MODULES[rf.mod].name : 'Vacía'}</b><button data-act="refitback">Atrás</button></div>
       <div class="card">
-        <div class="kv"><span>Acero</span><span><b>${fmt1(chk.steel)}</b>${rf.mod ? ` (30% de ${MODULES[rf.mod].cost})` : ''}</span></div>
+        <div class="kv"><span>Acero</span><span><b>${fmt1(chk.steel)}</b>${rf.mod ? ` (30% de ${fmt1(moduleCost(sh.hull, rf.mod))})` : ''}</span></div>
         <div class="kv"><span>Experiencia naval</span><span><b>${chk.xp}</b></span></div>
         <div class="kv"><span>Días en dique</span><span><b>${chk.days}</b></span></div>
         <div class="kv"><span>Velocidad</span><span>${fmt1(a.speed)} → ${fmt1(b.speed)}</span></div>
-        <div class="kv"><span>Ataque / Defensa / AA</span><span>${a.attack}/${a.defense}/${a.aa} → ${b.attack}/${b.defense}/${b.aa}</span></div>
-        <div class="kv"><span>Detección / Fiabilidad</span><span>${a.detection}%/${a.reliability}% → ${b.detection}%/${b.reliability}%</span></div>
+        <div class="kv"><span>Ataque ligero / pesado / torpedo</span><span>${fmt1(a.lightAttack)}/${fmt1(a.heavyAttack)}/${fmt1(a.torpedo)} → ${fmt1(b.lightAttack)}/${fmt1(b.heavyAttack)}/${fmt1(b.torpedo)}</span></div>
+        <div class="kv"><span>AA / detección / blindaje</span><span>${fmt1(a.aa)}/${fmt1(a.surfaceDetection)}/${fmt1(a.armor)} → ${fmt1(b.aa)}/${fmt1(b.surfaceDetection)}/${fmt1(b.armor)}</span></div>
       </div>
       ${chk.ok ? '' : `<div class="tag bad">${chk.reason}</div>`}
       <button class="big" data-act="refitconfirm"${chk.ok ? '' : ' disabled'}>Confirmar refit</button>`;
@@ -3148,7 +3226,7 @@ function outlinerHtml() {
     <div class="section">Resistencia alta (≥ ${CONFIG.alertResistance})</div>
     ${a.highResistance.map(id => row(id, `Resistencia ${fmt1(state.regions[id].resistance)} · objetivo ${fmt1(resistanceTarget(state, id))}`)).join('') || '<div class="empty">Ninguna región</div>'}
     <div class="section">Guarniciones insuficientes</div>
-    ${a.noGarrison.map(id => row(id, `Supresión ${fmt1(garrisonSupply(state, id))} de ${fmt1(garrisonRequired(state, id))} (${Math.round(garrisonEfficiency(state, id) * 100)}%)`)).join('') || '<div class="empty">Todas al 100%</div>'}
+    ${a.noGarrison.map(id => { const sh = garrisonShortage(state, id); return row(id, `Supresión ${fmt1(garrisonSupply(state, id))} de ${fmt1(garrisonRequired(state, id))} (${Math.round(garrisonEfficiency(state, id) * 100)}%)${sh.length ? ` · falta ${sh.join(' y ')} en la reserva` : ''}`); }).join('') || '<div class="empty">Todas al 100%</div>'}
     ${a.disputed.length ? `<div class="section">En disputa</div>${a.disputed.map(id => row(id, 'Revuelta: hay que reconquistarla')).join('')}` : ''}
     <div class="section">Operaciones</div>
     ${a.operations.map(op => `<div class="alert"><div class="txt">${OPS[op.key].name}<small>${targetName(OPS[op.key], op.target)} · ${op.daysLeft} días · ${op.chance}%</small></div><button data-act="tab" data-v="intel">Ver</button></div>`).join('') || '<div class="empty">Sin operaciones activas</div>'}
@@ -3342,6 +3420,7 @@ function onAct(el) {
       closeSheet(); ui.design = emptyDesign(v); ui.fleetTab = 'designs';
       switchTab('fleet'); $('view-fleet').scrollTop = 0; return;
     case 'closedesign': ui.design = null; return renderFleet();
+    case 'calcdocks': ui.calcDocks = clamp(ui.calcDocks + parseInt(el.dataset.d, 10), 1, ECONOMY.maxAssignedPerLine); return renderFleet();
     /* --- Flotas (Fase 5) --- */
     case 'fleetsection': ui.fleetSection = v; return renderFleet();
     case 'gofleets': closeSheet(); ui.fleetSection = 'fleets'; return switchTab('fleet');
