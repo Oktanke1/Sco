@@ -149,15 +149,57 @@ const REGIONS = [
 
 // Zonas marítimas. seeds reparten el mar por cercanía; zone null = agua fuera del juego.
 const SEA_ZONES = [
-  { id:'NORTH_ATLANTIC', name:'Atlántico Norte',         seeds:[[-13,52],[-14,60],[-5,61],[3,64],[12,69],[25,72],[35,71],[-14,44],[-13,37],[-11,32],[-5,54]] },
+  { id:'NORTH_ATLANTIC', name:'Atlántico Norte',         seeds:[[-13,52],[-14,60],[-5,61],[3,64],[12,69],[-14,44],[-13,37],[-11,32],[-5,54]] },
+  { id:'BARENTS',        name:'Mar de Barents',          seeds:[[25,72],[35,71],[38,65.5],[30,70.5]] },
   { id:'NORTH_SEA',      name:'Mar del Norte',           seeds:[[3,55.5],[4.5,58.5],[8,55],[9.5,58]] },
   { id:'CHANNEL',        name:'Canal de la Mancha',      seeds:[[-2.5,50],[1.2,50.7]] },
   { id:'BALTIC',         name:'Báltico',                 seeds:[[11.5,56.8],[13,54.8],[18,55.5],[20,58],[20.5,61.5],[22,64],[25,59.8],[28,60]] },
   { id:'BISCAY',         name:'Golfo de Vizcaya',        seeds:[[-5,45.5],[-9,44.3]] },
-  { id:'WEST_MED',       name:'Mediterráneo Occidental', seeds:[[-3.5,36.2],[3,38.5],[5,42.5],[11,40.5],[11,37.5]] },
-  { id:'EAST_MED',       name:'Mediterráneo Oriental',   seeds:[[16,35],[18.5,37.5],[15.5,43.2],[18.5,41.6],[25,38.5],[25,34],[30,32.5],[33,34.5]] },
+  { id:'WEST_MED',       name:'Mediterráneo Occidental', seeds:[[-3.5,36.2],[3,38.5],[5,42.5],[11,40.5]] },
+  { id:'CENTRAL_MED',    name:'Mediterráneo Central',    seeds:[[12,36.3],[16,35],[18.5,37.5],[15.5,43.2],[18.5,41.6],[19,33.5]] },
+  { id:'EAST_MED',       name:'Mediterráneo Oriental',   seeds:[[25,38.5],[25,34],[30,32.5],[33,34.5]] },
   { id:'BLACK_SEA',      name:'Mar Negro',               seeds:[[31,43.5],[36,43.2],[41,42.5],[36.5,46]] },
-  { id:null,             name:'(fuera de juego)',        seeds:[[38,65.5],[50,42],[51,40],[49,45]] }
+  { id:null,             name:'(fuera de juego)',        seeds:[[50,42],[51,40],[49,45]] }
 ];
 
-module.exports = { GROUPS, DODECANESE_BOX, REGIONS, SEA_ZONES };
+// Datos de estado v3 (aprox., [DISEÑO] salvo la escala de VP):
+// [vp, población en miles, fábricas civiles, militares, astilleros, infraestructura, aluminio, cromo, tungsteno]
+// VP con la escala del juego: capitales 20-50, ciudades importantes 5-19, resto 1-4.
+// Los edificios suman, por país: DEU 32/28/6, GBR 30/12/18, FRA 26/14/10, ITA 16/10/8, SOV 40/30/6 (+ ocupados).
+const STATE_DATA = {
+  GB_SCOTLAND:[5,5000,4,1,4,3,0,0,0], GB_NORTH:[10,14000,8,4,4,4,0,0,0], GB_WEST:[5,9000,5,3,3,4,0,0,0],
+  GB_LONDON:[50,18000,12,4,6,5,0,0,0], GB_ULSTER:[3,1300,1,0,1,3,0,0,0], IRL:[5,2900,2,0,0,3,0,0,0],
+  FR_NORD:[8,5000,4,3,1,4,0,0,0], FR_NORMANDIE:[5,3500,2,1,2,4,0,0,0], FR_OUEST:[5,5500,2,1,3,3,0,0,0],
+  FR_PARIS:[50,7000,8,4,0,5,0,0,0], FR_EST:[8,4000,4,3,0,4,0,0,0], FR_SUDOUEST:[5,6000,3,1,1,3,2,0,0],
+  FR_SUDEST:[10,9000,3,1,3,4,4,0,0], BE:[20,8400,5,2,0,5,0,0,0], NL:[20,8800,5,1,2,5,0,0,0],
+  DK:[20,3800,2,0,1,4,0,0,0], NO:[20,2900,2,0,1,2,2,0,0], SE_SOUTH:[20,4500,5,1,2,4,0,0,0], SE_NORTH:[2,1800,1,0,0,2,0,0,2],
+  DE_OSTPR:[8,2500,1,1,1,3,0,0,0], DE_POMMERN:[5,3200,1,1,1,4,0,0,0], DE_BERLIN:[50,7500,6,5,0,5,0,0,0],
+  DE_SCHLESIEN:[8,4800,3,3,0,4,0,0,0], DE_SACHSEN:[10,7000,4,4,0,5,0,0,0], DE_NORDWEST:[15,8000,4,2,4,5,0,0,0],
+  DE_RUHR:[15,16000,5,6,0,5,0,0,0], DE_SUDWEST:[8,6000,3,2,0,4,0,0,0], DE_BAYERN:[10,8000,3,3,0,4,0,0,0],
+  DE_AUSTRIA:[20,6700,2,1,0,4,0,0,0], CZ_BOHMEN:[20,10000,4,3,0,4,0,0,0], SK:[5,2700,1,0,0,2,0,0,0],
+  HU:[20,9100,3,1,0,3,6,0,0],
+  POL_POMORZE:[5,1800,1,0,1,3,0,0,0], POL_POZNAN:[8,2900,2,1,0,3,0,0,0], POL_WARSAW:[30,9000,3,2,0,3,0,0,0],
+  POL_KRAKOW:[10,6500,2,2,0,3,0,0,0], POL_LWOW:[8,5500,1,0,0,2,0,0,0], POL_POLESIE:[2,3200,0,0,0,1,0,0,0],
+  POL_WILNO:[5,3500,1,0,0,2,0,0,0],
+  LIT:[20,2500,1,0,0,2,0,0,0], LAT:[20,2000,1,0,0,3,0,0,0], EST:[20,1100,1,0,0,3,0,0,0],
+  FI_SOUTH:[20,2900,2,1,1,3,0,0,0], FI_NORTH:[2,800,0,0,0,1,0,0,0],
+  SU_LENINGRAD:[30,7000,6,5,3,4,0,0,0], SU_KARELIA:[3,1500,1,0,1,1,2,0,0], SU_MOSCOW:[50,20000,10,8,0,4,0,0,0],
+  SU_BELARUS:[10,5500,3,2,0,3,0,0,0], SU_KIEV:[15,13000,5,4,0,3,0,0,0], SU_ODESSA:[8,4000,2,1,1,3,0,0,0],
+  SU_KHARKOV:[10,12000,6,5,0,3,0,2,0], SU_CRIMEA:[8,1100,1,1,1,3,0,0,0], SU_ROSTOV:[10,6000,4,3,0,3,0,0,0],
+  SU_CAUCASUS:[10,9000,2,1,0,2,0,2,1],
+  RO_WALLACHIA:[20,7500,2,1,0,3,0,0,0], RO_TRANSYLV:[5,5000,1,0,0,2,0,0,0], RO_MOLDAVIA:[3,4500,0,0,0,2,0,0,0],
+  CH:[20,4200,3,1,0,5,0,0,0], YU_WEST:[8,7000,2,0,1,2,6,0,0], YU_EAST:[20,8800,1,1,0,2,0,4,0], BG:[20,6300,1,0,0,2,0,0,0],
+  AL_NORTH:[5,600,0,0,0,1,0,6,0], AL_SOUTH:[1,450,0,0,0,1,0,2,0],
+  GR_ATHENS:[20,2500,1,0,1,3,2,0,0], GR_NORTH:[5,2300,0,0,0,2,0,2,0], GR_EPIRUS:[2,1600,0,0,0,1,0,0,0],
+  GR_CRETE:[3,440,0,0,0,1,0,0,0], GR_DODEC:[1,140,0,0,0,1,0,0,0],
+  TR_WEST:[15,6000,2,0,1,2,0,2,0], TR_EAST:[20,11000,1,1,0,1,0,8,0],
+  IT_NW:[10,5500,3,3,2,4,0,0,0], IT_LOMB:[15,6000,4,3,0,4,0,0,0], IT_VENETO:[8,7500,2,1,2,4,3,0,0],
+  IT_ROMA:[40,6500,3,2,1,4,0,0,0], IT_NAPOLI:[10,10000,2,1,2,3,0,0,0], IT_SICILIA:[5,4000,1,0,1,2,0,0,0],
+  IT_SARDEGNA:[2,1000,1,0,0,2,0,0,0], MT:[3,270,0,0,0,3,0,0,0],
+  ES_CENTRO:[30,9000,3,1,0,2,0,0,2], ES_EAST:[10,6000,3,0,1,3,0,0,0], ES_SOUTH:[5,5500,1,0,1,2,0,0,2],
+  ES_NORTH:[8,5000,2,1,0,3,0,0,4], PT:[20,7500,2,0,1,2,0,0,8],
+  MA:[3,7000,0,0,0,1,0,0,0], DZ:[5,7500,0,0,0,2,0,0,0], TN:[3,2600,0,0,0,2,0,0,0],
+  LY_WEST:[5,600,0,0,0,1,0,0,0], LY_EAST:[3,300,0,0,0,1,0,0,0], EG:[10,16000,0,0,0,2,0,0,0], CY:[1,380,0,0,0,2,0,0,0]
+};
+
+module.exports = { GROUPS, DODECANESE_BOX, REGIONS, SEA_ZONES, STATE_DATA };

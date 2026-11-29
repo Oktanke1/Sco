@@ -10,7 +10,7 @@ const { Delaunay } = require('d3-delaunay');
 const pc = require('polygon-clipping');
 const topojson = require('topojson-client');
 const simplify = require('topojson-simplify');
-const { GROUPS, DODECANESE_BOX, REGIONS, SEA_ZONES } = require('./regions');
+const { GROUPS, DODECANESE_BOX, REGIONS, SEA_ZONES, STATE_DATA } = require('./regions');
 
 const W = 1000, H = 800;
 const OUT_HTML = process.env.OUT_HTML || path.join(__dirname, '..', '..', 'index.html');
@@ -263,12 +263,14 @@ addSeaLink('EAST_MED', 'BLACK_SEA');   // Bósforo / Dardanelos
 addSeaLink('WEST_MED', 'NORTH_ATLANTIC'); // Gibraltar
 
 // ---------- 8. Salida ----------
+const sd = (id) => { if (!STATE_DATA[id]) throw new Error('Falta STATE_DATA: ' + id); return STATE_DATA[id]; };
 const regionsOut = REGIONS.map(r => {
   const mp = regionGeom[r.id];
   const obj = {
-    id: r.id, name: r.name, ownerCountry: r.owner, coreOf: r.core, vp: r.vp,
-    coast: seaAdj[r.id].length > 0,
-    resources: { steel: r.res[0], oil: r.res[1], manpower: r.res[2] },
+    id: r.id, name: r.name, ownerCountry: r.owner, coreOf: r.core, vp: sd(r.id)[0],
+    coast: seaAdj[r.id].length > 0, population: sd(r.id)[1],
+    resources: { steel: r.res[0], oil: r.res[1], aluminium: sd(r.id)[6], chromium: sd(r.id)[7], tungsten: sd(r.id)[8], rubber: 0 },
+    buildings: { civFactories: sd(r.id)[2], milFactories: sd(r.id)[3], dockyards: sd(r.id)[4], infrastructure: sd(r.id)[5] },
     neighbors: neighbors[r.id].sort(), seaZones: seaAdj[r.id].sort(),
     labelAt: labelPoint(mp), area: Math.round(mpArea(mp)),
     polygon: toPath(mp)
