@@ -396,7 +396,7 @@
 const CONFIG = {
   saveKey: 'frente1939_save',
   legacySaveKeys: ['mareas_de_ceniza_save'],  // guardado de la v1 (mapa ficticio)
-  schemaVersion: 16,
+  schemaVersion: 17,
   defaultSeed: 19390901,
   startDateUTC: Date.UTC(1939, 8, 1),          // escenario de prueba (y guardados anteriores a la v14)
   politicalPowerPerDay: 2,                     // [DISEÑO]
@@ -538,6 +538,61 @@ const EQUIPMENT = {
   medium_tank: { name: 'Tanques medios',       cost: 349, needs: { steel: 0.5, chromium: 0.1 },  tech: 'mt0' }
 };
 function normalizeEquipment(e) { for (const k of Object.keys(EQUIPMENT)) e[k] = e[k] || 0; return e; }
+// --- v17: reservas por modelo y modernización de las tropas del jugador ---
+// s.eqTiers[k] = lotes en reserva de cada modelo (su suma = s.equipment[k]); s.fieldTier[k] = modelo medio que llevan las tropas.
+function syncEqTiers(s) {
+  s.eqTiers ||= {}; s.fieldTier ||= {};
+  const P = s.playerCountry;
+  for (const k of Object.keys(EQUIP_MODELS)) {
+    const n = EQUIP_MODELS[k].length, arr = s.eqTiers[k] ||= [];
+    while (arr.length < n) arr.push(0);
+    if (s.fieldTier[k] == null) s.fieldTier[k] = researchedModel(s, P, k);
+    let diff = (s.equipment[k] || 0) - arr.reduce((a, b) => a + b, 0);
+    if (diff > 1e-9) arr[researchedModel(s, P, k)] += diff;   // entradas sin modelo (inicio, migración): el último investigado
+    for (let i = 0; diff < -1e-9 && i < n; i++) { const t = Math.min(arr[i], -diff); arr[i] -= t; diff += t; }   // salidas sin modelo (guarniciones): los más viejos
+  }
+}
+function addEquip(s, k, q, tier) {
+  s.equipment[k] = (s.equipment[k] || 0) + q;
+  if (EQUIP_MODELS[k]) { syncEqTiers(s); s.eqTiers[k][tier] += q; s.eqTiers[k][researchedModel(s, s.playerCountry, k)] -= q; }   // sync lo puso en el último modelo: corregir
+}
+function takeEquip(s, k, q) {   // gasta primero los modelos más nuevos; devuelve el modelo medio gastado
+  if (EQUIP_MODELS[k]) syncEqTiers(s);
+  s.equipment[k] = (s.equipment[k] || 0) - q;
+  if (!EQUIP_MODELS[k]) return 0;
+  const arr = s.eqTiers[k]; let left = q, sum = 0;
+  for (let i = arr.length - 1; i >= 0 && left > 1e-9; i--) { const t = Math.min(arr[i], left); arr[i] -= t; left -= t; sum += t * i; }
+  return q - left > 1e-9 ? sum / (q - left) : (s.fieldTier[k] ?? 0);
+}
+// Lotes de un tipo de equipo que llevan las tropas del jugador (pilas, marchas y entrenamiento)
+function fieldLots(s, k) {
+  const P = s.playerCountry; let F = 0;
+  for (const st of Object.values(s.armies || {})) if (st[P]) F += st[P].hp * (stackStats(s, P, st[P]).eq[k] || 0);
+  for (const m of s.moves || []) if (m.owner === P) F += m.hp * (stackStats(s, P, m).eq[k] || 0);
+  for (const t of s.training || []) F += t.n * (divStats(s, P, tplOf(s, t.tpl, P)).eq[k] || 0);
+  return F;
+}
+function receiveEquip(s, k, q, tier) {
+  if (!EQUIP_MODELS[k] || q <= 0) return;
+  const F = fieldLots(s, k), ft = s.fieldTier[k] ?? tier;
+  s.fieldTier[k] = (F * ft + q * tier) / (F + q);
+}
+// [DISEÑO] Modernización: cada día las tropas cambian hasta un 5% de su equipo por el modelo más nuevo de la reserva (el viejo vuelve a la reserva)
+function modernizeDay(s, ev) {
+  syncEqTiers(s);
+  for (const k of Object.keys(EQUIP_MODELS)) {
+    const arr = s.eqTiers[k]; let best = -1;
+    for (let i = arr.length - 1; i >= 0; i--) if (arr[i] >= 0.01) { best = i; break; }
+    const ft = s.fieldTier[k];
+    if (best < 0 || best <= ft + 1e-3) continue;
+    const F = fieldLots(s, k);
+    if (F <= 1e-6) { s.fieldTier[k] = best; continue; }
+    const q = Math.min(arr[best], Math.max(0.5, F * LAND.modernizePerDay));
+    arr[best] -= q; arr[Math.floor(ft)] += q;
+    s.fieldTier[k] = Math.min(best, ft + q * (best - ft) / F);
+    if (Math.floor(s.fieldTier[k] + 1e-6) > Math.floor(ft + 1e-6)) ev.push({ type: 'good', text: `Tus tropas ya usan ${modelName(k, Math.floor(s.fieldTier[k] + 1e-6))}.` });
+  }
+}
 const NAVAL_LINE_NEEDS = { steel: 0.25, chromium: 0.05 };  // [DISEÑO] por astillero y día
 const CONVOY_COST = 70;                                    // [REAL] costo de producción de un convoy
 // [DISEÑO] Reservas iniciales por país (las fábricas y astilleros salen ahora de los estados).
@@ -651,7 +706,8 @@ const LAND = {
   widthScale: 3.5,          // [DISEÑO] cada región equivale a ~3.5 provincias de frente: ancho de la batalla = ancho [REAL] del terreno × 3.5
   hitLow: 0.1, hitHigh: 0.4,   // [NO VERIFICADO] HOI4: los ataques que no superan la defensa (o penetración) aciertan el 10%; los que la superan, el 40%
   armorReduction: 0.5,
-  attackerDefShare: 0.3,    // [DISEÑO] el atacante se protege con su penetración + 30% de su defensa (planificación, elegir el punto de ataque)      // [NO VERIFICADO] blindaje mayor que la perforación enemiga: daño recibido a la mitad
+  attackerDefShare: 0.3,
+  modernizePerDay: 0.05,    // [DISEÑO] parte del equipo de las tropas que se cambia por día por un modelo más nuevo    // [DISEÑO] el atacante se protege con su penetración + 30% de su defensa (planificación, elegir el punto de ataque)      // [NO VERIFICADO] blindaje mayor que la perforación enemiga: daño recibido a la mitad
   hpPerHit: 0.4,            // [DISEÑO] PV que quita cada impacto (calibrado en simulación)
   orgPerHit: 0.17,          // [DISEÑO] organización que quita cada impacto (repartida en toda la pila)
   startArmyXp: 30, armyXpPerWeek: 1, armyXpPerBattleDay: 0.1,   // [DISEÑO] experiencia del ejército (edición de plantillas)
@@ -672,7 +728,7 @@ const LAND = {
   declareStability: -5,     // [DISEÑO] estabilidad al declarar la guerra
   aiBuildPerMil: { peace: 0.002, war: 0.006 },
   mobilization: { SOV: 1.6 },  // [DISEÑO] multiplica el tope y el ritmo de divisiones de la IA en guerra (movilización masiva soviética)   // [DISEÑO] divisiones nuevas por día y fábrica militar (IA)
-  aiAttackRatio: 1.7, aiMinOrg: 0.75, aiRegroupEvery: 5,  // [DISEÑO]
+  aiAttackRatio: 1.5, aiMinOrg: 0.75, aiRegroupEvery: 5,  // [DISEÑO]
   supplyFreeHops: 2, supplyPerHop: 0.12, supplyMin: 0.5,   // [DISEÑO] el ataque pierde 12% por salto más allá de 2 desde tu territorio; sin conexión, 50%
   aiPeaceDeployEvery: 15    // [DISEÑO] en paz, la IA acerca tropas a fronteras con vecinos que no son aliados
 };
@@ -749,14 +805,14 @@ function regionTerrain(id) { return TERRAIN[REGION_TERRAIN[id]] ? REGION_TERRAIN
 // group = columna del diseñador ([REAL] en HOI4 cada columna lleva un solo tipo de grupo).
 // [NO VERIFICADO] artillería: la tabla muestra un 5 en la columna de blindaje; aquí se toma como perforación 5.
 const BATTALIONS = {
-  inf: { name: 'Infantería',   group: 'inf', hp: 25,  org: 60, width: 2, mp: 1000, train: 90,  speed: 4,    eq: { infantry: 1 },                soft: 3,  hard: 0.5, def: 20, brk: 2,  armor: 0,  pierce: 1,  hardness: 0,   infEq: true },
-  cav: { name: 'Caballería',   group: 'inf', hp: 25,  org: 70, width: 2, mp: 1000, train: 120, speed: 6.4,  eq: { infantry: 1.2 },              soft: 3,  hard: 0.5, def: 20, brk: 2,  armor: 0,  pierce: 1,  hardness: 0,   infEq: true },
-  mot: { name: 'Motorizada',   group: 'inf', hp: 25,  org: 60, width: 2, mp: 1200, train: 90,  speed: 12,   eq: { infantry: 1, motorized: 1 },  soft: 3,  hard: 0.5, def: 20, brk: 2,  armor: 0,  pierce: 1,  hardness: 0.1, infEq: true, tech: 'motorized' },
-  art: { name: 'Artillería',   group: 'art', hp: 0.6, org: 0,  width: 3, mp: 500,  train: 120, speed: 4,    eq: { artillery: 1 },               soft: 25, hard: 2,   def: 10, brk: 6,  armor: 0,  pierce: 5,  hardness: 0,   tech: 'art0' },
-  at:  { name: 'Antitanque',   group: 'art', hp: 0.6, org: 0,  width: 1, mp: 500,  train: 120, speed: 4,    eq: { anti_tank: 1 },               soft: 4,  hard: 15,  def: 4,  brk: 0,  armor: 0,  pierce: 75, hardness: 0,   tech: 'at1' },
-  aa:  { name: 'Antiaéreo',    group: 'art', hp: 0.6, org: 0,  width: 1, mp: 500,  train: 120, speed: 4,    eq: { anti_air: 1 },                soft: 3,  hard: 7,   def: 4,  brk: 1,  armor: 0,  pierce: 25, hardness: 0,   tech: 'aa1' },
-  lt:  { name: 'Tanque ligero', group: 'arm', hp: 2,  org: 10, width: 2, mp: 500,  train: 180, speed: 10,   eq: { light_tank: 1 },              soft: 13, hard: 4,   def: 4,  brk: 26, armor: 10, pierce: 10, hardness: 0.8, tech: 'lt0' },
-  mt:  { name: 'Tanque medio', group: 'arm', hp: 2,   org: 10, width: 2, mp: 500,  train: 180, speed: 8,    eq: { medium_tank: 1 },             soft: 19, hard: 14,  def: 5,  brk: 36, armor: 60, pierce: 61, hardness: 0.9, tech: 'mt0' }
+  inf: { mainEq: 'infantry', name: 'Infantería',   group: 'inf', hp: 25,  org: 60, width: 2, mp: 1000, train: 90,  speed: 4,    eq: { infantry: 1 },                soft: 3,  hard: 0.5, def: 20, brk: 2,  armor: 0,  pierce: 1,  hardness: 0,   infEq: true },
+  cav: { mainEq: 'infantry', name: 'Caballería',   group: 'inf', hp: 25,  org: 70, width: 2, mp: 1000, train: 120, speed: 6.4,  eq: { infantry: 1.2 },              soft: 3,  hard: 0.5, def: 20, brk: 2,  armor: 0,  pierce: 1,  hardness: 0,   infEq: true },
+  mot: { mainEq: 'infantry', name: 'Motorizada',   group: 'inf', hp: 25,  org: 60, width: 2, mp: 1200, train: 90,  speed: 12,   eq: { infantry: 1, motorized: 1 },  soft: 3,  hard: 0.5, def: 20, brk: 2,  armor: 0,  pierce: 1,  hardness: 0.1, infEq: true, tech: 'motorized' },
+  art: { mainEq: 'artillery', name: 'Artillería',   group: 'art', hp: 0.6, org: 0,  width: 3, mp: 500,  train: 120, speed: 4,    eq: { artillery: 1 },               soft: 25, hard: 2,   def: 10, brk: 6,  armor: 0,  pierce: 5,  hardness: 0,   tech: 'art0' },
+  at:  { mainEq: 'anti_tank', name: 'Antitanque',   group: 'art', hp: 0.6, org: 0,  width: 1, mp: 500,  train: 120, speed: 4,    eq: { anti_tank: 1 },               soft: 4,  hard: 15,  def: 4,  brk: 0,  armor: 0,  pierce: 75, hardness: 0,   tech: 'at1' },
+  aa:  { mainEq: 'anti_air', name: 'Antiaéreo',    group: 'art', hp: 0.6, org: 0,  width: 1, mp: 500,  train: 120, speed: 4,    eq: { anti_air: 1 },                soft: 3,  hard: 7,   def: 4,  brk: 1,  armor: 0,  pierce: 25, hardness: 0,   tech: 'aa1' },
+  lt:  { mainEq: 'light_tank', name: 'Tanque ligero', group: 'arm', hp: 2,  org: 10, width: 2, mp: 500,  train: 180, speed: 10,   eq: { light_tank: 1 },              soft: 13, hard: 4,   def: 4,  brk: 26, armor: 10, pierce: 10, hardness: 0.8, tech: 'lt0' },
+  mt:  { mainEq: 'medium_tank', name: 'Tanque medio', group: 'arm', hp: 2,   org: 10, width: 2, mp: 500,  train: 180, speed: 8,    eq: { medium_tank: 1 },             soft: 19, hard: 14,  def: 5,  brk: 36, armor: 60, pierce: 61, hardness: 0.9, tech: 'mt0' }
 };
 const BAT_GROUPS = { inf: 'Infantería', art: 'Apoyo de línea', arm: 'Blindados' };
 // Compañías de apoyo: hp, org, mano de obra y equipo [NO VERIFICADO] (resumen de la wiki, no leído literal); efectos [DISEÑO]
@@ -773,40 +829,71 @@ const INF_EQ_TIERS = [
   { name: 'II',     soft: 9,  hard: 1.5, def: 26, brk: 4, pierce: 5 },
   { name: 'III',    soft: 12, hard: 2,   def: 30, brk: 5, pierce: 6 }
 ];
-// Árbol de investigación. year = año de la tecnología; cost × RESEARCH.daysPerCost = días. Años y costos [APROX.]; efectos de mejora [APROX.].
-const TECH_CATS = { inf: 'Infantería', art: 'Artillería', arm: 'Blindados', ind: 'Industria' };
+// Modelos de equipo: cada tecnología de equipo añade un modelo NUEVO que hay que PRODUCIR (las tropas se modernizan al recibirlo).
+// stats = valores por batallón (infantería) o mult = multiplicador sobre la tabla del batallón. Modelos > I [APROX.]; costo +15% por modelo [APROX.].
+const EQUIP_MODELS = {
+  infantry:    [ { name: 'Básico (1918)', tech: null,  stats: INF_EQ_TIERS[0] }, { name: 'I', tech: 'inf1', stats: INF_EQ_TIERS[1] },
+                 { name: 'II', tech: 'inf2', stats: INF_EQ_TIERS[2] }, { name: 'III', tech: 'inf3', stats: INF_EQ_TIERS[3] } ],
+  artillery:   [ { name: 'de entreguerras', tech: 'art0', mult: {} }, { name: 'I', tech: 'art1', mult: { soft: 1.2, hard: 1.2 } }, { name: 'II', tech: 'art2', mult: { soft: 1.44, hard: 1.44, brk: 1.2 } } ],
+  anti_tank:   [ { name: 'I', tech: 'at1', mult: {} }, { name: 'II', tech: 'at2', mult: { hard: 1.4, pierce: 1.4 } } ],
+  anti_air:    [ { name: 'I', tech: 'aa1', mult: {} }, { name: 'II', tech: 'aa2', mult: { soft: 1.2, hard: 1.3 } } ],
+  light_tank:  [ { name: 'básico', tech: 'lt0', mult: {} }, { name: 'I', tech: 'lt1', mult: { soft: 1.25, brk: 1.2, armor: 1.5 } }, { name: 'II', tech: 'lt2', mult: { soft: 1.5, hard: 1.3, brk: 1.4, armor: 2 } } ],
+  medium_tank: [ { name: 'básico', tech: 'mt0', mult: {} }, { name: 'I', tech: 'mt1', mult: { soft: 1.2, hard: 1.2, brk: 1.2, armor: 1.3 } }, { name: 'II', tech: 'mt2', mult: { soft: 1.4, hard: 1.4, brk: 1.4, armor: 1.6, pierce: 1.3 } } ]
+};
+const MODEL_COST_STEP = 0.15;
+// Árbol de investigación. year = año de la tecnología; cost × RESEARCH.daysPerCost = días. Años y costos [APROX.]; efectos de mejora [APROX.] / [DISEÑO].
+// Tipos de efecto: modelo de equipo (hay que producirlo), módulos navales (hay que diseñar y construir o reformar barcos), mejora directa.
+const TECH_CATS = { inf: 'Infantería', art: 'Artillería', arm: 'Blindados', doc: 'Doctrina terrestre', ind: 'Industria', nav: 'Naval' };
 const TECHS = {
-  inf1:            { name: 'Equipo de infantería I',     cat: 'inf', year: 1936, cost: 1.5, req: [],             fx: { infTier: 1 } },
-  inf2:            { name: 'Equipo de infantería II',    cat: 'inf', year: 1939, cost: 1.5, req: ['inf1'],       fx: { infTier: 2 } },
-  inf3:            { name: 'Equipo de infantería III',   cat: 'inf', year: 1942, cost: 1.5, req: ['inf2'],       fx: { infTier: 3 } },
+  inf1:            { name: 'Equipo de infantería I',     cat: 'inf', year: 1936, cost: 1.5, req: [],             fx: {} },
+  inf2:            { name: 'Equipo de infantería II',    cat: 'inf', year: 1939, cost: 1.5, req: ['inf1'],       fx: {} },
+  inf3:            { name: 'Equipo de infantería III',   cat: 'inf', year: 1942, cost: 1.5, req: ['inf2'],       fx: {} },
   support_weapons: { name: 'Armas de apoyo',             cat: 'inf', year: 1936, cost: 1,   req: ['inf1'],       fx: { unlock: ['eng', 'rec'] } },
   motorized:       { name: 'Infantería motorizada',      cat: 'inf', year: 1936, cost: 1,   req: ['inf1'],       fx: { unlock: ['mot'] } },
+  eng2:            { name: 'Ingenieros II',              cat: 'inf', year: 1939, cost: 1,   req: ['support_weapons'], fx: { supPct: { eng: { defPct: 0.05 } } } },
+  rec2:            { name: 'Reconocimiento II',          cat: 'inf', year: 1939, cost: 1,   req: ['support_weapons'], fx: { supPct: { rec: { atkPct: 0.05 } } } },
   art0:            { name: 'Artillería de entreguerras', cat: 'art', year: 1934, cost: 1,   req: [],             fx: { unlock: ['art'] } },
-  art1:            { name: 'Artillería I',               cat: 'art', year: 1939, cost: 1.5, req: ['art0'],       fx: { mult: { art: { soft: 1.2, hard: 1.2 } } } },
-  art2:            { name: 'Artillería II',              cat: 'art', year: 1942, cost: 1.5, req: ['art1'],       fx: { mult: { art: { soft: 1.2, hard: 1.2 } } } },
+  art1:            { name: 'Artillería I',               cat: 'art', year: 1939, cost: 1.5, req: ['art0'],       fx: {} },
+  art2:            { name: 'Artillería II',              cat: 'art', year: 1942, cost: 1.5, req: ['art1'],       fx: {} },
   at1:             { name: 'Antitanque I',               cat: 'art', year: 1936, cost: 1,   req: ['art0'],       fx: { unlock: ['at'] } },
-  at2:             { name: 'Antitanque II',              cat: 'art', year: 1941, cost: 1.5, req: ['at1'],        fx: { mult: { at: { hard: 1.4, pierce: 1.4 } } } },
+  at2:             { name: 'Antitanque II',              cat: 'art', year: 1941, cost: 1.5, req: ['at1'],        fx: {} },
   aa1:             { name: 'Antiaéreo I',                cat: 'art', year: 1936, cost: 1,   req: ['art0'],       fx: { unlock: ['aa'] } },
+  aa2:             { name: 'Antiaéreo II',               cat: 'art', year: 1940, cost: 1.5, req: ['aa1'],        fx: {} },
   lt0:             { name: 'Tanque ligero básico',       cat: 'arm', year: 1934, cost: 1.5, req: [],             fx: { unlock: ['lt'] } },
-  lt1:             { name: 'Tanque ligero I',            cat: 'arm', year: 1936, cost: 1.5, req: ['lt0'],        fx: { mult: { lt: { soft: 1.25, brk: 1.2, armor: 1.5 } } } },
+  lt1:             { name: 'Tanque ligero I',            cat: 'arm', year: 1936, cost: 1.5, req: ['lt0'],        fx: {} },
+  lt2:             { name: 'Tanque ligero II',           cat: 'arm', year: 1940, cost: 1.5, req: ['lt1'],        fx: {} },
   mt0:             { name: 'Tanque medio básico',        cat: 'arm', year: 1939, cost: 2,   req: ['lt0'],        fx: { unlock: ['mt'] } },
-  mt1:             { name: 'Tanque medio I',             cat: 'arm', year: 1941, cost: 2,   req: ['mt0'],        fx: { mult: { mt: { soft: 1.2, hard: 1.2, brk: 1.2, armor: 1.3 } } } },
+  mt1:             { name: 'Tanque medio I',             cat: 'arm', year: 1941, cost: 2,   req: ['mt0'],        fx: {} },
+  mt2:             { name: 'Tanque medio II',            cat: 'arm', year: 1943, cost: 2,   req: ['mt1'],        fx: {} },
+  doc1:            { name: 'Doctrina terrestre I',       cat: 'doc', year: 1936, cost: 1.5, req: [],             fx: { docOrg: 0.05, docAtk: 0.05 } },
+  doc2:            { name: 'Doctrina terrestre II',      cat: 'doc', year: 1939, cost: 1.5, req: ['doc1'],       fx: { docOrg: 0.05, docAtk: 0.05 } },
+  doc3:            { name: 'Doctrina terrestre III',     cat: 'doc', year: 1942, cost: 1.5, req: ['doc2'],       fx: { docOrg: 0.05, docAtk: 0.05 } },
   ind1:            { name: 'Máquinas herramientas básicas',    cat: 'ind', year: 1936, cost: 1.5, req: [],       fx: { production: 0.10 } },
   ind2:            { name: 'Máquinas herramientas mejoradas',  cat: 'ind', year: 1939, cost: 1.5, req: ['ind1'], fx: { production: 0.10 } },
-  ind3:            { name: 'Máquinas herramientas avanzadas',  cat: 'ind', year: 1942, cost: 1.5, req: ['ind2'], fx: { production: 0.10 } }
+  ind3:            { name: 'Máquinas herramientas avanzadas',  cat: 'ind', year: 1942, cost: 1.5, req: ['ind2'], fx: { production: 0.10 } },
+  nav_aa2:         { name: 'Antiaéreo naval II',         cat: 'nav', year: 1939, cost: 1,   req: [],             fx: { modules: ['aa_2'] } },
+  nav_light2:      { name: 'Baterías ligeras II',        cat: 'nav', year: 1940, cost: 1.5, req: [],             fx: { modules: ['light_battery_2', 'lc_battery_2'] } },
+  nav_torp2:       { name: 'Torpedos II',                cat: 'nav', year: 1940, cost: 1,   req: [],             fx: { modules: ['torpedo_2'] } },
+  nav_engine2:     { name: 'Motor ligero II',            cat: 'nav', year: 1940, cost: 1,   req: [],             fx: { modules: ['light_engine_2'] } },
+  nav_armor2:      { name: 'Blindaje de crucero II',     cat: 'nav', year: 1940, cost: 1.5, req: [],             fx: { modules: ['cruiser_armor_2'] } },
+  nav_heavy2:      { name: 'Baterías pesadas II',        cat: 'nav', year: 1940, cost: 2,   req: ['nav_light2'], fx: { modules: ['heavy_battery_2'] } },
+  nav_radar2:      { name: 'Radar II',                   cat: 'nav', year: 1941, cost: 1.5, req: [],             fx: { modules: ['radar_2'] } }
 };
+for (const [eq, list] of Object.entries(EQUIP_MODELS)) list.forEach((m, i) => { if (m.tech) Object.assign(TECHS[m.tech].fx, { model: { eq, tier: i } }); });
+const MODULE_TECH = {}; for (const [t, d] of Object.entries(TECHS)) for (const m of d.fx.modules || []) MODULE_TECH[m] = t;
 const RESEARCH = {
   daysPerCost: 100,       // [NO VERIFICADO] fuentes de la comunidad: los costos son múltiplos de 100 días
   aheadPerYear: 2,        // [NO VERIFICADO] adelantarse: +200% de tiempo por año (la fórmula actual de HOI4 no se pudo leer)
   slots: { DEU: 3, GBR: 3, FRA: 3, ITA: 3, SOV: 3, default: 2 },   // [APROX.] grandes potencias 3, el resto 2
   // [DISEÑO] orden de la IA
-  aiOrder: ['inf1', 'art0', 'support_weapons', 'ind1', 'lt0', 'motorized', 'at1', 'art1', 'inf2', 'ind2', 'aa1', 'lt1', 'mt0', 'at2', 'inf3', 'art2', 'mt1', 'ind3']
+  aiOrder: ['inf1', 'art0', 'support_weapons', 'doc1', 'ind1', 'lt0', 'motorized', 'at1', 'art1', 'inf2', 'doc2', 'ind2', 'aa1', 'lt1', 'mt0', 'eng2', 'rec2', 'lt2', 'aa2', 'at2', 'mt1', 'inf3', 'art2', 'doc3', 'ind3', 'mt2',
+    'nav_aa2', 'nav_light2', 'nav_torp2', 'nav_engine2', 'nav_armor2', 'nav_heavy2', 'nav_radar2']
 };
 const MAJORS = ['DEU', 'GBR', 'FRA', 'ITA', 'SOV'];
 // [APROX.] tecnologías ya investigadas al empezar
 const START_TECHS = {
-  '1936': { all: ['art0'], majors: ['inf1', 'support_weapons'], DEU: ['lt0', 'motorized'], SOV: ['lt0'], FRA: ['lt0'], GBR: ['lt0', 'motorized'], POL: ['inf1'], CZE: ['inf1', 'lt0'] },
-  '1939': { all: ['art0', 'inf1'], majors: ['support_weapons', 'motorized', 'at1', 'aa1', 'ind1'], DEU: ['lt0', 'lt1', 'mt0'], SOV: ['lt0', 'lt1'], FRA: ['lt0', 'lt1'], GBR: ['lt0', 'lt1'], ITA: ['lt0'], POL: ['support_weapons', 'at1', 'lt0'] }
+  '1936': { all: ['art0'], majors: ['inf1', 'support_weapons', 'doc1'], DEU: ['lt0', 'motorized'], SOV: ['lt0'], FRA: ['lt0'], GBR: ['lt0', 'motorized'], POL: ['inf1'], CZE: ['inf1', 'lt0'] },
+  '1939': { all: ['art0', 'inf1'], majors: ['support_weapons', 'motorized', 'at1', 'aa1', 'ind1', 'doc1'], DEU: ['lt0', 'lt1', 'mt0', 'doc2'], SOV: ['lt0', 'lt1'], FRA: ['lt0', 'lt1'], GBR: ['lt0', 'lt1'], ITA: ['lt0'], POL: ['support_weapons', 'at1', 'lt0'] }
 };
 // [APROX.] parte de las divisiones iniciales que son blindadas
 const START_ARMOR = { '1936': { DEU: 3, SOV: 4, FRA: 2, GBR: 1 }, '1939': { DEU: 6, SOV: 6, FRA: 3, GBR: 2, ITA: 2, POL: 1 } };
@@ -860,7 +947,7 @@ function researchDay(s, ev) {
       sl.progress += 1 / techDays(s, sl.tech);
       if (sl.progress >= 1 - 1e-9) {
         r.done.push(sl.tech); r.slots[i] = null; changed = true;
-        if (c === P) ev.push({ type: 'good', important: true, text: `Investigación terminada: ${TECHS[sl.tech].name}.` });
+        if (c === P) ev.push({ type: 'good', important: true, text: `Investigación terminada: ${TECHS[sl.tech].name}.${TECHS[sl.tech].fx.model ? ' Pon el modelo nuevo en producción para equipar a tus tropas.' : TECHS[sl.tech].fx.modules ? ' Úsalo en diseños nuevos o reformas.' : ''}` });
       }
     });
     if (changed && c !== P) aiUpdateTemplates(s, c);
@@ -868,30 +955,47 @@ function researchDay(s, ev) {
 }
 
 // --- Estadísticas de batallón y de división (según la tecnología del país) ---
+// Modelo de equipo: el más nuevo investigado (IA) o el que llevan de verdad las tropas del jugador (fraccional mientras se modernizan)
+function researchedModel(s, c, eq) { const ms = EQUIP_MODELS[eq]; if (!ms) return 0; let t = 0; ms.forEach((m, i) => { if (!m.tech || hasTech(s, c, m.tech)) t = Math.max(t, i); }); return t; }
+function eqTier(s, c, eq) { return c === s.playerCountry && s.fieldTier && s.fieldTier[eq] != null ? s.fieldTier[eq] : researchedModel(s, c, eq); }
+function modelName(eq, tier) { const m = EQUIP_MODELS[eq]?.[Math.round(tier)]; return m ? `${EQUIPMENT[eq].name} ${m.name}` : EQUIPMENT[eq].name; }
+function modelStatsAt(eq, tier) {   // interpola entre modelos (tropas a medio modernizar)
+  const ms = EQUIP_MODELS[eq], lo = Math.max(0, Math.min(ms.length - 1, Math.floor(tier))), hi = Math.min(ms.length - 1, lo + 1), f = tier - lo;
+  const a = ms[lo], b = ms[hi];
+  if (a.stats) { const o = {}; for (const k of ['soft', 'hard', 'def', 'brk', 'pierce']) o[k] = a.stats[k] + (b.stats[k] - a.stats[k]) * f; return { set: o }; }
+  const o = {}; for (const k of new Set([...Object.keys(a.mult), ...Object.keys(b.mult)])) o[k] = (a.mult[k] || 1) + ((b.mult[k] || 1) - (a.mult[k] || 1)) * f;
+  return { mult: o };
+}
 function batStats(s, c, k) {
   const b = { ...BATTALIONS[k] };
-  if (b.infEq) {
-    const tier = Math.min(INF_EQ_TIERS.length - 1, techBonus(s, c, 'infTier') ? Math.max(...(s.research?.[c]?.done || []).map(t => TECHS[t].fx.infTier || 0)) : 0);
-    Object.assign(b, (({ soft, hard, def, brk, pierce }) => ({ soft, hard, def, brk, pierce }))(INF_EQ_TIERS[tier]));
+  if (b.mainEq && EQUIP_MODELS[b.mainEq]) {
+    const m = modelStatsAt(b.mainEq, eqTier(s, c, b.mainEq));
+    if (m.set) Object.assign(b, m.set);
+    for (const [st, v] of Object.entries(m.mult || {})) b[st] *= v;
   }
-  for (const t of s.research?.[c]?.done || []) for (const [st, m] of Object.entries(TECHS[t].fx.mult?.[k] || {})) b[st] *= m;
   return b;
 }
+function supStats(s, c, k) {
+  const b = { ...SUPPORT_COMPANIES[k] };
+  for (const t of s.research?.[c]?.done || []) for (const [st, v] of Object.entries(TECHS[t].fx.supPct?.[k] || {})) b[st] = (b[st] || 0) + v;
+  return b;
+}
+function tierKey(s, c) { return Object.keys(EQUIP_MODELS).map(eq => Math.round(eqTier(s, c, eq) * 100)).join('.'); }
 function unlockedBattalion(s, c, k) { const t = (BATTALIONS[k] || SUPPORT_COMPANIES[k])?.tech; return !t || hasTech(s, c, t); }
 const DIV_CACHE = new Map();
 function divStats(s, c, tpl) {
-  const key = c + '|' + (s.research?.[c]?.done || []).join(',') + '|' + tpl.bats.join(',') + '|' + tpl.sup.join(',');
+  const key = c + '|' + (s.research?.[c]?.done || []).join(',') + '|' + tierKey(s, c) + '|' + tpl.bats.join(',') + '|' + tpl.sup.join(',');
   let v = DIV_CACHE.get(key); if (v) return v;
-  const bats = tpl.bats.filter(Boolean).map(k => batStats(s, c, k)), sups = tpl.sup.filter(Boolean).map(k => SUPPORT_COMPANIES[k]);
+  const bats = tpl.bats.filter(Boolean).map(k => batStats(s, c, k)), sups = tpl.sup.filter(Boolean).map(k => supStats(s, c, k));
   const all = [...bats, ...sups], sum = (list, f) => list.reduce((t, x) => t + (x[f] || 0), 0);
   const eq = {};
   for (const x of all) for (const [k, n] of Object.entries(x.eq)) eq[k] = (eq[k] || 0) + n;
   const nb = Math.max(1, bats.length);
   const maxOf = (f) => bats.reduce((t, x) => Math.max(t, x[f] || 0), 0);
-  const atkPct = sum(sups, 'atkPct'), defPct = sum(sups, 'defPct');
+  const atkPct = sum(sups, 'atkPct') + techBonus(s, c, 'docAtk'), defPct = sum(sups, 'defPct'), orgPct = techBonus(s, c, 'docOrg');
   v = {
     bats: bats.length, sups: sups.length,
-    width: sum(bats, 'width'), hp: sum(all, 'hp'), org: all.length ? sum(all, 'org') / all.length : 0,   // [NO VERIFICADO] org = media de batallones y compañías
+    width: sum(bats, 'width'), hp: sum(all, 'hp'), org: (all.length ? sum(all, 'org') / all.length : 0) * (1 + orgPct),   // [NO VERIFICADO] org = media de batallones y compañías
     soft: sum(bats, 'soft') * (1 + atkPct), hard: sum(bats, 'hard') * (1 + atkPct), def: sum(bats, 'def') * (1 + defPct), brk: sum(bats, 'brk'),
     hardness: sum(bats, 'hardness') / nb,
     armor: 0.3 * maxOf('armor') + 0.7 * sum(bats, 'armor') / nb,     // [NO VERIFICADO] 30% del máximo + 70% de la media
@@ -1964,7 +2068,7 @@ function applyDailyIncome(n, inc) {
 
 /* ---------- Líneas de producción (1C) ---------- */
 function lineItem(s, l) {
-  if (l.kind === 'equipment') return { name: EQUIPMENT[l.item].name, cost: EQUIPMENT[l.item].cost, needs: EQUIPMENT[l.item].needs };
+  if (l.kind === 'equipment') return { name: EQUIP_MODELS[l.item] ? modelName(l.item, l.tier || 0) : EQUIPMENT[l.item].name, cost: EQUIPMENT[l.item].cost * (1 + MODEL_COST_STEP * (l.tier || 0)), needs: EQUIPMENT[l.item].needs };
   if (l.kind === 'convoy') return { name: 'Convoy', cost: CONVOY_COST, needs: NAVAL_LINE_NEEDS };
   const t = getTemplate(s, l.item);
   return { name: t ? t.name : '(plantilla borrada)', cost: t ? designStats(t.hull, t.modules).cost : Infinity, needs: NAVAL_LINE_NEEDS, tpl: t };
@@ -1983,7 +2087,7 @@ function addLine(s, kind, item, quantity, assigned) {
   const q = clamp(Math.floor(quantity), 1, ECONOMY.maxLineQuantity), a = clamp(Math.floor(assigned), 0, Math.min(free, ECONOMY.maxAssignedPerLine));
   if (kind === 'equipment' && !EQUIPMENT[item]) return s;
   if (kind === 'ship' && !getTemplate(n, item)) return s;
-  n.productionLines.push({ id: n.nextId++, kind, item, quantity: q, assigned: a, progress: 0 });
+  n.productionLines.push({ id: n.nextId++, kind, item, quantity: q, assigned: a, progress: 0, ...(kind === 'equipment' && EQUIP_MODELS[item] ? { tier: researchedModel(n, n.playerCountry, item) } : {}) });
   addLog(n, `nueva línea de producción: ${q} × ${lineItem(n, n.productionLines[n.productionLines.length - 1]).name}.`);
   return n;
 }
@@ -1998,6 +2102,15 @@ function setLineAssigned(s, lineId, assigned) {
 function setLineQuantity(s, lineId, q) {
   if (!s.productionLines.some(x => x.id === lineId)) return s;
   const n = clone(s); n.productionLines.find(x => x.id === lineId).quantity = clamp(q, 1, ECONOMY.maxLineQuantity); return n;
+}
+// Cambiar una línea al modelo más nuevo investigado ([DISEÑO] se conserva el progreso)
+function upgradeLine(s, lineId) {
+  const l = s.productionLines.find(x => x.id === lineId);
+  if (!l || l.kind !== 'equipment' || !EQUIP_MODELS[l.item] || researchedModel(s, s.playerCountry, l.item) <= (l.tier || 0)) return s;
+  const n = clone(s), nl = n.productionLines.find(x => x.id === lineId);
+  nl.tier = researchedModel(n, n.playerCountry, nl.item);
+  addLog(n, `la línea pasa a producir ${modelName(nl.item, nl.tier)}.`);
+  return n;
 }
 function removeLine(s, lineId) { const n = clone(s); n.productionLines = n.productionLines.filter(x => x.id !== lineId); return n; }
 function launchShip(s, t, ev) {
@@ -2028,7 +2141,7 @@ function productionDay(s, ev) {
         l.progress -= it.cost; l.quantity--;
         if (l.kind === 'ship') launchShip(s, it.tpl, ev);
         else if (l.kind === 'convoy') { s.nation.convoys++; ev.push({ type: 'good', text: 'Producción: +1 convoy.' }); }
-        else { s.equipment[l.item]++; ev.push({ type: 'good', text: `Producción: +1 lote de ${it.name.toLowerCase()}.` }); }
+        else { addEquip(s, l.item, 1, l.tier || 0); ev.push({ type: 'good', text: `Producción: +1 lote de ${it.name.toLowerCase()}.` }); }
       }
     }
     if (l.quantity > 0) keep.push(l);
@@ -2437,10 +2550,11 @@ function designStatsRaw(hullKey, modules) {
   };
 }
 function buildDaysWith(cost, dockyards) { return dockyards > 0 ? Math.ceil(cost / (ECONOMY.productionPerBuilding * dockyards) - 1e-9) : null; }
+function moduleResearched(s, m) { return !m || !MODULE_TECH[m] || hasTech(s, s.playerCountry, MODULE_TECH[m]); }
 function validDesign(d) { return !!HULLS[d.hull] && d.modules.length === HULLS[d.hull].slots && d.modules.every((m, i) => !m || slotAllows(d.hull, i, m)); }
 function saveTemplate(s, design, name) {
   const st = designStats(design.hull, design.modules);
-  if (!validDesign(design) || !s.unlockedHulls.includes(design.hull) || !name || s.nation.navalXp < st.xpCost) return s;
+  if (!validDesign(design) || !s.unlockedHulls.includes(design.hull) || !name || s.nation.navalXp < st.xpCost || !design.modules.every(m => moduleResearched(s, m))) return s;
   const n = clone(s);
   n.nation.navalXp -= st.xpCost;
   n.templates.push({ id: n.nextId++, name: name.slice(0, 40), hull: design.hull, modules: [...design.modules] });
@@ -2463,6 +2577,7 @@ function refitCheck(s, shipId, slot, newMod) {
   if (slot < 0 || slot >= sh.modules.length) { res.reason = 'Ranura no válida.'; return res; }
   if (newMod && !slotAllows(sh.hull, slot, newMod)) { res.reason = `Ese módulo no va en la ranura ${slotDef(sh.hull, slot).label} (${slotDef(sh.hull, slot).typeName}).`; return res; }
   if ((newMod || null) === sh.modules[slot]) { res.reason = 'Ese módulo ya está instalado.'; return res; }
+  if (!moduleResearched(s, newMod)) { res.reason = `Requiere investigar «${TECHS[MODULE_TECH[newMod]].name}».`; return res; }
   res.steel = newMod ? Math.round(moduleCost(sh.hull, newMod) * Y.refitCostFactor * 10) / 10 : 0;
   if (s.nation.steel < res.steel) { res.reason = `Faltan ${res.steel} de acero.`; return res; }
   if (s.nation.navalXp < res.xp) { res.reason = `Faltan ${res.xp} de experiencia naval.`; return res; }
@@ -3261,6 +3376,7 @@ function setupLand(s) {
   const owners = [...new Set(Object.values(s.regions).map(r => r.ownerCountry))];
   for (const c of owners) if (COUNTRIES[c]) deployStart(s, c, startDivisions(s, c));
   for (const ev of TIMELINE) if (dayOf(s, ev.date) < s.day || (dayOf(s, ev.date) <= 0 && startDef(s).test)) s.timelineDone.push(ev.key);
+  if (s.equipment) { normalizeEquipment(s.equipment); syncEqTiers(s); }
   return s;
 }
 
@@ -3319,7 +3435,7 @@ function trainDivisions(s0, n, tplId) {
   if (trainBlocker(s0, n, tplId)) return s0;
   const s = clone(s0), P = s.playerCountry, tpl = s.divTemplates[tplId], d = divStats(s, P, tpl);
   s.nation.manpower -= n * d.mp;
-  for (const [k, v] of Object.entries(d.eq)) s.equipment[k] -= n * v;
+  for (const [k, v] of Object.entries(d.eq)) receiveEquip(s, k, n * v, takeEquip(s, k, n * v));
   s.training.push({ id: s.nextId++, n, tpl: tplId, daysLeft: d.train, days: d.train });
   addLog(s, `empieza el entrenamiento de ${divsText(n)} «${tpl.name}» (${d.train} días).`);
   return s;
@@ -3623,8 +3739,9 @@ function landDay(s, ev) {
     if (c === P) { add = Math.min(add, s.nation.manpower / Math.max(1e-9, st.mp)); for (const [k, v] of Object.entries(st.eq)) add = Math.min(add, (s.equipment[k] || 0) / Math.max(1e-9, v)); }
     if (add <= 1e-9) continue;
     a.hp += add;
-    if (c === P) { s.nation.manpower -= add * st.mp; for (const [k, v] of Object.entries(st.eq)) s.equipment[k] -= add * v; }
+    if (c === P) { s.nation.manpower -= add * st.mp; for (const [k, v] of Object.entries(st.eq)) receiveEquip(s, k, add * v, takeEquip(s, k, add * v)); }
   }
+  modernizeDay(s, ev);
   checkCapitulations(s, ev);
 }
 
@@ -3862,6 +3979,12 @@ function migrate(saved) {
     for (const m of s.moves || []) if (!m.t) m.t = { [lineTplId(m.owner)]: m.n };
     for (const t of s.training || []) { t.tpl ||= lineTplId(s.playerCountry); t.days ||= LAND.trainDays; }
     s.version = 16;
+  }
+  if (s.version === 16) {
+    // v17: modelos de equipo (reservas por modelo, modernización) y tecnologías nuevas; las líneas producen el modelo más nuevo
+    syncEqTiers(s);
+    for (const l of s.productionLines || []) if (l.kind === 'equipment' && EQUIP_MODELS[l.item] && l.tier == null) l.tier = researchedModel(s, s.playerCountry, l.item);
+    s.version = 17;
   }
   return s.version === CONFIG.schemaVersion ? { state: s, migratedFrom: v < CONFIG.schemaVersion ? v : null } : { state: null };
 }
@@ -4853,12 +4976,12 @@ function moduleOptionsHtml(hullKey, slot, current, act) {
   };
   const list = SLOT_TYPES[HULL_LAYOUTS[hullKey].slots[slot].type].allow.slice().sort((a, b) => moduleAllowed(hullKey, b) - moduleAllowed(hullKey, a));
   return list.map(k => {
-    const m = MODULES[k], ok = moduleAllowed(hullKey, k);
+    const m = MODULES[k], res = moduleResearched(state, k), ok = moduleAllowed(hullKey, k) && res;
     const cost = m.costPct ? `costo +${fmt1(m.costPct * 100)}% del casco (${fmt1(moduleCost(hullKey, k))})` : `costo ${m.cost}`;
     return `<button class="opt ${current === k ? 'on' : ''}" data-act="${act}" data-v="${k}"${ok ? '' : ' disabled'}>
       <b>${m.name}${m.unverified ? ' <span class="tag warn">NO VERIFICADO</span>' : ''}${current === k ? ' <span class="tag gold">Instalado</span>' : ''}</b>
       <small>${fx(m)}</small><small>${cost}${m.res ? ` · ${Object.entries(m.res).map(([r, v]) => `${v} ${RESOURCES[r].name.toLowerCase()}`).join(', ')}` : ''}</small>
-      ${ok ? '' : `<small>Solo en: ${m.hulls.map(h => HULLS[h].name).join(', ')}</small>`}</button>`;
+      ${ok ? '' : !res ? `<small>Requiere investigar «${TECHS[MODULE_TECH[k]].name}»</small>` : `<small>Solo en: ${m.hulls.map(h => HULLS[h].name).join(', ')}</small>`}</button>`;
   }).join('') + `<button class="opt" data-act="${act}" data-v=""><b>Vaciar ranura</b><small>Sin módulo</small></button>`;
 }
 function moduleSheetHtml() {
@@ -4880,7 +5003,9 @@ function lineCard(l) {
   const eta = out > 0 ? Math.ceil((it.cost - l.progress) / out) : null;
   const free = (lineBuilding(l) === 'mil' ? freeMil(state) : freeDock(state));
   const bName = lineBuilding(l) === 'mil' ? 'fábricas militares' : 'astilleros';
+  const newer = l.kind === 'equipment' && EQUIP_MODELS[l.item] && researchedModel(state, state.playerCountry, l.item) > (l.tier || 0);
   return `<div class="card"><div class="row"><b>${it.name}</b><span class="tag">${l.quantity} pendiente${l.quantity > 1 ? 's' : ''}</span></div>
+    ${newer ? `<button class="gold" style="width:100%;margin:4px 0" data-act="lineupgrade" data-id="${l.id}">Producir el modelo nuevo: ${modelName(l.item, researchedModel(state, state.playerCountry, l.item))} (+${Math.round(MODEL_COST_STEP * 100 * (researchedModel(state, state.playerCountry, l.item) - (l.tier || 0)))}% costo)</button>` : ''}
     ${prog('Progreso', l.progress / it.cost * 100, `${fmt1(l.progress)} / ${fmt1(it.cost)} pts`)}
     <div class="mut">${fmt1(out)} puntos/día${eta != null ? ` · siguiente en ${eta} día${eta === 1 ? '' : 's'}` : ' · sin asignar'}${short.length ? ` · <span style="color:var(--warn)">falta ${short.map(k => RESOURCES[k].name.toLowerCase()).join(', ')}: producción al 50%</span>` : ''}</div>
     <div class="row" style="margin-top:6px"><span class="mut">${bName}</span>
@@ -5201,18 +5326,29 @@ function divDesignerHtml() {
   return h;
 }
 // Pestaña Investigación
+const STAT_NAMES = { soft: 'ataque blando', hard: 'ataque duro', brk: 'penetración', armor: 'blindaje', pierce: 'perforación', def: 'defensa' };
+function techKind(t) { const fx = TECHS[t].fx; return fx.model ? 'prod' : fx.modules ? 'ship' : 'direct'; }
 function techEffectText(t) {
   const fx = TECHS[t].fx, out = [];
   if (fx.unlock) out.push('desbloquea ' + fx.unlock.map(batName).join(', ').toLowerCase());
-  if (fx.infTier) out.push(`equipo de infantería ${INF_EQ_TIERS[fx.infTier].name}: ataque ${INF_EQ_TIERS[fx.infTier].soft}/${INF_EQ_TIERS[fx.infTier].hard}, defensa ${INF_EQ_TIERS[fx.infTier].def}, penetración ${INF_EQ_TIERS[fx.infTier].brk} por batallón`);
-  for (const [k, m] of Object.entries(fx.mult || {})) out.push(`${batName(k).toLowerCase()}: ${Object.entries(m).map(([st, v]) => `${({ soft: 'ataque blando', hard: 'ataque duro', brk: 'penetración', armor: 'blindaje', pierce: 'perforación', def: 'defensa' })[st]} +${Math.round((v - 1) * 100)}%`).join(', ')}`);
+  if (fx.model) {
+    const m = EQUIP_MODELS[fx.model.eq][fx.model.tier], prev = EQUIP_MODELS[fx.model.eq][fx.model.tier - 1];
+    if (m.stats) out.push(`nuevo modelo ${m.name}: ataque ${m.stats.soft}/${m.stats.hard}, defensa ${m.stats.def}, penetración ${m.stats.brk}, perforación ${m.stats.pierce} por batallón`);
+    else if (prev) out.push(`nuevo modelo ${m.name}: ${Object.entries(m.mult).map(([st, v]) => `${STAT_NAMES[st]} +${Math.round((v / (prev.mult[st] || 1) - 1) * 100)}%`).join(', ')}`);
+    else out.push(`modelo ${m.name}`);
+  }
+  for (const [k, m] of Object.entries(fx.supPct || {})) out.push(`${batName(k).toLowerCase()}: ${Object.entries(m).map(([st, v]) => `${st === 'defPct' ? 'defensa' : 'ataque'} de la división +${Math.round(v * 100)}%`).join(', ')}`);
+  if (fx.docOrg) out.push(`organización +${Math.round(fx.docOrg * 100)}% y ataque +${Math.round(fx.docAtk * 100)}% en todas las divisiones`);
   if (fx.production) out.push(`producción +${Math.round(fx.production * 100)}%`);
+  if (fx.modules) out.push('módulos: ' + fx.modules.map(m => MODULES[m].name).join(', '));
   return out.join(' · ');
 }
+const TECH_KIND_TAG = { prod: '<span class="tag warn">Hay que producirlo</span>', ship: '<span class="tag warn">Diseñar y construir (o reformar)</span>', direct: '<span class="tag ok">Mejora directa</span>' };
 function researchHtml() {
   const P = state.playerCountry, r = researchOf(state, P), free = r.slots.findIndex(x => !x);
   let h = `<div class="card"><div class="row"><b>Investigación</b><span class="mut">${r.slots.length} ranuras · ${r.done.length} tecnologías</span></div>
-    <div class="mut">Cada punto de costo son ${RESEARCH.daysPerCost} días. Adelantarse a su año cuesta +${RESEARCH.aheadPerYear * 100}% de tiempo por año.</div></div>`;
+    <div class="mut">Cada punto de costo son ${RESEARCH.daysPerCost} días. Adelantarse a su año cuesta +${RESEARCH.aheadPerYear * 100}% de tiempo por año.</div>
+    <div class="mut">Toda tecnología mejora estadísticas. Equipo nuevo (fusiles, cañones, tanques): hay que producir el modelo nuevo y las tropas se modernizan al recibirlo. Barcos: módulos nuevos para diseños nuevos o reformas. Doctrinas, apoyo e industria: efecto inmediato.</div></div>`;
   h += r.slots.map((sl, i) => sl ? `<div class="card"><div class="row"><b>${TECHS[sl.tech].name}</b><button data-act="rescancel" data-i="${i}">Cancelar</button></div>
       ${prog(TECH_CATS[TECHS[sl.tech].cat], sl.progress * 100, `${Math.ceil((1 - sl.progress) * techDays(state, sl.tech))} días`)}</div>`
     : `<div class="card"><div class="row"><b>Ranura ${i + 1}</b><span class="tag warn">Libre</span></div><div class="mut">Elige una tecnología de la lista.</div></div>`).join('');
@@ -5225,6 +5361,7 @@ function researchHtml() {
         : ok ? `<button class="gold" data-act="research" data-v="${k}"${free < 0 ? ' disabled' : ''}>${free < 0 ? 'Sin ranura' : `${days} d`}</button>`
         : `<span class="tag">Requiere ${t.req.filter(q => !r.done.includes(q)).map(q => TECHS[q].name).join(', ')}</span>`;
       return `<div class="card tech ${done ? 'done' : ''}"><div class="row"><b>${t.name}</b><span class="mut">${t.year}</span></div>
+        <div style="margin:2px 0 4px">${TECH_KIND_TAG[techKind(k)]}</div>
         <div class="mut">${techEffectText(k)}${!done && ahead > 0.01 ? ` · <span style="color:var(--warn)">adelanto ${fmt1(ahead)} años: +${Math.round(RESEARCH.aheadPerYear * ahead * 100)}% de tiempo</span>` : ''}</div>
         <div class="row" style="margin-top:6px;justify-content:flex-end">${right}</div></div>`;
     }).join('');
@@ -5300,7 +5437,11 @@ function armyHtml() {
   const stacks = Object.entries(state.armies).filter(([id, st]) => st[P]).map(([id, st]) => ({ id, a: st[P] })).sort((x, y) => y.a.n - x.a.n);
   const enemies = enemiesOf(state, P);
   let h = `<div class="card"><div class="row"><b>Divisiones: ${total}</b><span class="mut">${fmt(n.manpower)}k mano de obra · exp. ejército ${fmt1(n.armyXp || 0)}</span></div>
-    <div class="mut">Equipo: ${Object.entries(EQUIPMENT).filter(([k]) => state.equipment[k] > 0 || k === 'infantry').map(([k, e]) => `${e.name.toLowerCase()} ${fmt1(state.equipment[k])}`).join(' · ')} (lotes)</div>
+    <div class="mut">Reserva (lotes): ${Object.entries(EQUIPMENT).filter(([k]) => state.equipment[k] > 0.05 || k === 'infantry').map(([k, e]) => EQUIP_MODELS[k] && state.eqTiers?.[k]
+      ? state.eqTiers[k].map((q, i) => q > 0.05 ? `${modelName(k, i).toLowerCase()} ${fmt1(q)}` : '').filter(Boolean).join(' · ') || `${e.name.toLowerCase()} 0`
+      : `${e.name.toLowerCase()} ${fmt1(state.equipment[k])}`).join(' · ')}</div>
+    <div class="mut">En tus tropas: ${Object.keys(EQUIP_MODELS).filter(k => fieldLots(state, k) > 0.05).map(k => { const ft = state.fieldTier?.[k] ?? 0, lo = Math.floor(ft + 1e-6);
+      return ft - lo > 0.01 ? `${modelName(k, lo).toLowerCase()} → ${EQUIP_MODELS[k][lo + 1].name} (${Math.round((ft - lo) * 100)}%)` : modelName(k, lo).toLowerCase(); }).join(' · ') || '—'}</div>
     <div class="row" style="margin-top:6px"><span class="mut">cantidad a entrenar</span><div class="step mini"><button data-act="trainqty" data-d="-1"${q <= 1 ? ' disabled' : ''}>−</button><b>${q}</b><button data-act="trainqty" data-d="1">+</button></div></div>
     <div class="mut">Aparecen en ${REGION_BY_ID[capitalOf(state, P)]?.name || '—'}.</div></div>`;
   h += `<div class="section">Plantillas de división</div>`;
@@ -5741,7 +5882,7 @@ function onAct(el) {
       return commit(next);
     }
     case 'slot': ui.slotPick = parseInt(el.dataset.i, 10); return openSheet('module', moduleSheetHtml());
-    case 'setmod': if (!v || slotAllows(ui.design.hull, ui.slotPick, v)) ui.design.modules[ui.slotPick] = v || null; closeSheet(); return renderFleet();
+    case 'setmod': if (!v || (slotAllows(ui.design.hull, ui.slotPick, v) && moduleResearched(state, v))) ui.design.modules[ui.slotPick] = v || null; closeSheet(); return renderFleet();
     case 'resetdesign': ui.design = emptyDesign(ui.design.hull); return renderFleet();
     case 'opensave': openSheet('saveTpl', saveSheetHtml()); return;
     case 'savetpl': {
@@ -5777,6 +5918,7 @@ function onAct(el) {
       return commit(next);
     }
     case 'lineassign': { const l = state.productionLines.find(x => x.id === parseInt(id, 10)); return commit(setLineAssigned(state, l.id, l.assigned + parseInt(el.dataset.d, 10))); }
+    case 'lineupgrade': return commit(upgradeLine(state, parseInt(id, 10)));
     case 'lineqty': { const l = state.productionLines.find(x => x.id === parseInt(id, 10)); return commit(setLineQuantity(state, l.id, l.quantity + parseInt(el.dataset.d, 10))); }
     case 'lineremove': return commit(removeLine(state, parseInt(id, 10)));
     case 'refit': ui.refit = { shipId: parseInt(id, 10), step: 'slot', slot: null, mod: null }; return openSheet('refit', refitSheetHtml());
