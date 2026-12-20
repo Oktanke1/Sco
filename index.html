@@ -629,13 +629,17 @@ const LAND = {
   divEquipment: 10,         // [DISEÑO] lotes de equipo de infantería por división
   trainDays: 30,            // [DISEÑO] días de entrenamiento
   attack: 1.0, defense: 1.25,   // [DISEÑO] el defensor pega un 25% más fuerte
-  frontage: 6,              // [DISEÑO] divisiones por bando que combaten a la vez (ancho de combate)
-  dmg: 0.04,                // [DISEÑO] fuerza que quita cada división enfrentada por día
-  orgDmg: 0.10,             // [DISEÑO] organización que quita cada división enfrentada por día (repartida en la pila)
-  orgRecovery: 0.10,        // [DISEÑO] por día fuera de combate
+  frontage: 16,             // [DISEÑO] divisiones por bando que combaten a la vez (ancho de combate)
+  dmg: 0.025,               // [DISEÑO] fuerza que quita cada división enfrentada por día
+  orgDmg: 0.05,             // [DISEÑO] (cada región es grande: tomarla lleva semanas) organización que quita cada división enfrentada por día (repartida en la pila)
+  orgRecovery: 0.025,       // [DISEÑO] por día fuera de combate
   reinforce: 0.05,          // [DISEÑO] fracción de la pila que se repone por día (si hay mano de obra y equipo)
+  vpDefense: 0.01,          // [DISEÑO] defensa extra por punto de victoria de la región
+  aiReinforce: 0.02,        // [DISEÑO] la IA repone gratis, pero más despacio
+  encircleLoss: 1,          // [DISEÑO] parte de una pila rodeada que se pierde (el resto se evacúa a la capital)
   moveDays: 2,              // [DISEÑO] días por salto terrestre
-  walkInDays: 3,            // [DISEÑO] días para tomar una región sin defensores (da tiempo a reforzarla)
+  walkInDays: 10,            // [DISEÑO] días para tomar una región sin defensores (da tiempo a reforzarla)
+  winterAttack: 0.7,        // [DISEÑO] "General Invierno": de diciembre a febrero, atacar en la URSS o Finlandia rinde 70% (salvo sus propios ejércitos)
   advanceShare: 0.5,        // [DISEÑO] parte de la pila atacante que entra en la región ganada (el resto cubre el origen)
   seaMoveDays: 5,           // [DISEÑO] traslado por mar entre costas propias o aliadas
   retreatOrg: 0.05,         // [DISEÑO] una pila se retira al bajar de este nivel de organización
@@ -643,9 +647,42 @@ const LAND = {
   surrenderBy: { SOV: 0.95 },   // [APROX.] la URSS aguanta casi hasta el final
   justifyPP: 25, justifyDays: 30,   // [DISEÑO] justificar un objetivo de guerra
   declareStability: -5,     // [DISEÑO] estabilidad al declarar la guerra
-  aiBuildPerMil: { peace: 0.002, war: 0.006 },   // [DISEÑO] divisiones nuevas por día y fábrica militar (IA)
-  aiAttackRatio: 1.3, aiMinOrg: 0.6, aiRegroupEvery: 5   // [DISEÑO]
+  aiBuildPerMil: { peace: 0.002, war: 0.006 },
+  mobilization: { SOV: 2 },  // [DISEÑO] multiplica el tope y el ritmo de divisiones de la IA en guerra (movilización masiva soviética)   // [DISEÑO] divisiones nuevas por día y fábrica militar (IA)
+  aiAttackRatio: 1.3, aiMinOrg: 0.75, aiRegroupEvery: 5,  // [DISEÑO]
+  supplyFreeHops: 2, supplyPerHop: 0.12, supplyMin: 0.5,   // [DISEÑO] el ataque pierde 12% por salto más allá de 2 desde tu territorio; sin conexión, 50%
+  aiPeaceDeployEvery: 15    // [DISEÑO] en paz, la IA acerca tropas a fronteras con vecinos que no son aliados
 };
+// [APROX.] Terreno y fortificaciones: multiplicador de defensa del que defiende la región (reconstruido de memoria, no de HOI4).
+const REGION_DEFENSE = {
+  FR_EST:     { mult: 1.8, name: 'Línea Maginot' },
+  CZ_BOHMEN:  { mult: 1.4, name: 'Fortificaciones checas y montañas' },
+  CH:         { mult: 1.6, name: 'Alpes' },
+  IT_NW:      { mult: 1.3, name: 'Alpes' },
+  IT_LOMB:    { mult: 1.2, name: 'Alpes' },
+  NO:         { mult: 1.4, name: 'Montañas' },
+  FI_SOUTH:   { mult: 1.4, name: 'Línea Mannerheim' },
+  SU_KARELIA: { mult: 1.2, name: 'Bosques y pantanos' }
+};
+// [DISEÑO] Calidad del ejército (sustituye a tecnología, doctrina y mandos hasta que exista la investigación). [APROX.] orden relativo.
+const ARMY_QUALITY = { DEU: 1.3, GBR: 1.05, FRA: 1.0, FIN: 1.1, SOV: 0.9, ITA: 0.8, POL: 0.85, default: 0.85 };
+// [DISEÑO] el Ejército Rojo mejora con la guerra (purgas superadas, nuevas armas)
+const ARMY_QUALITY_BY_YEAR = { SOV: { 1942: 1.05, 1943: 1.2 } };
+function gameYear(s) { return s ? new Date(startDef(s).utc + s.day * 86400000).getUTCFullYear() : 1939; }
+function armyQuality(c, s) {
+  let q = ARMY_QUALITY[c] ?? ARMY_QUALITY.default;
+  const y = gameYear(s);
+  for (const [yr, v] of Object.entries(ARMY_QUALITY_BY_YEAR[c] || {})) if (y >= +yr) q = v;
+  return q;
+}
+function winterFactor(s, region, attacker) {
+  const m = new Date(startDef(s).utc + s.day * 86400000).getUTCMonth();
+  return (m === 11 || m <= 1) && /^(SU_|FI_)/.test(region) && attacker !== 'SOV' && attacker !== 'FIN' ? LAND.winterAttack : 1;
+}
+// [DISEÑO] Ciudades: +1% de defensa por punto de victoria (Moscú, París, Berlín: +50%)
+function regionDefense(id) { return (REGION_DEFENSE[id]?.mult || 1) * (1 + REGION_BY_ID[id].vp * LAND.vpDefense); }
+// [APROX.] La IA no ataca a estos países antes de la fecha (guerra de broma hasta la ofensiva de mayo de 1940).
+const AI_HOLDS = [ { actor: 'DEU', targets: ['FRA', 'GBR', 'BEL', 'HOL'], until: [1940, 4, 10] } ];
 // [APROX.] Divisiones iniciales en Europa por país y fecha (estimación propia, no tomada de HOI4).
 // Países no listados: población (miles) / 1500 + 1, entre 2 y 30 [DISEÑO].
 const START_DIVISIONS = {
@@ -660,6 +697,8 @@ const TIMELINE = [
   { key: 'bohemia',   date: [1939, 2, 15], type: 'take',  actor: 'DEU', regions: ['CZ_BOHMEN'], from: 'CZE', also: { SK: 'SLO' }, text: 'Alemania ocupa Bohemia-Moravia; Eslovaquia se separa.' },
   { key: 'guarantee', date: [1939, 2, 31], type: 'faction', actor: 'POL', country: 'POL', faction: 'Aliados', text: 'El Reino Unido y Francia garantizan la independencia de Polonia: Polonia entra en los Aliados.' },
   { key: 'albania',   date: [1939, 3, 7],  type: 'take',  actor: 'ITA', regions: ['AL_NORTH', 'AL_SOUTH'], from: 'ALB', text: 'Italia invade Albania.' },
+  { key: 'weserubung', date: [1940, 3, 9],  type: 'war',  actor: 'DEU', target: 'DEN', text: 'Alemania invade Dinamarca (Noruega queda fuera: sin desembarcos de la IA).', noAllies: true, requiresWar: ['DEU', 'GBR'] },
+  { key: 'fall_gelb', date: [1940, 4, 10],  type: 'war',  actor: 'DEU', target: 'BEL', alsoTargets: ['HOL'], text: 'Ofensiva alemana en el oeste: Alemania invade Bélgica y los Países Bajos.', noAllies: true, requiresWar: ['DEU', 'FRA'] },
   { key: 'fall_weiss', date: [1939, 8, 1], type: 'war',   actor: 'DEU', target: 'POL', text: 'Alemania invade Polonia.' },
   { key: 'gbr_war',   date: [1939, 8, 3],  type: 'war',   actor: 'GBR', target: 'DEU', text: 'El Reino Unido declara la guerra a Alemania.', requiresWar: ['DEU', 'POL'] },
   { key: 'fra_war',   date: [1939, 8, 3],  type: 'war',   actor: 'FRA', target: 'DEU', text: 'Francia declara la guerra a Alemania.', requiresWar: ['DEU', 'POL'] },
@@ -926,7 +965,7 @@ const MODULES = {
   cruiser_engine_1:  { name: 'Motor de crucero I',           icon: 'engine', speed: 0.20, fuel: 12, costPct: 0.15,  hulls: ['cruiser'] },
   heavy_engine_1:    { name: 'Motor pesado I',               icon: 'engine', speed: 0.20, fuel: 20, costPct: 0.175, hulls: ['battleship'] },
   carrier_engine_1:  { name: 'Motor de portaaviones I',      icon: 'engine', speed: 0.30, fuel: 12, costPct: 0.10,  hulls: ['carrier'] },
-  hangar:            { name: 'Hangar',                       icon: 'hangar', squadrons: 2, cost: 200, hulls: ['carrier'], unverified: true }   // [NO VERIFICADO]: sin cifras reales; 2 escuadrones = [DISEÑO] del pack, costo 200 = [DISEÑO]; sin efecto en combate
+  hangar:            { name: 'Hangar',                       icon: 'hangar', squadrons: 2, cost: 200, hulls: ['carrier'], unverified: true }   // [NO VERIFICADO]: sin cifras reales; 2 escuadrones = [DISEÑO] del pack, costo 200 = [DISEÑO]; en combate cada escuadrón ataca cada 2 h (NAVAL_COMBAT.air, [DISEÑO])
 };
 const MODULE_ORDER = Object.keys(MODULES);
 
@@ -962,10 +1001,15 @@ const NAVAL_COMBAT = {
   damagedBonusMax: 1.0, escapingMalus: -0.5, engagedBonus: 0.5,
   subRevealHours: 20, defenderSubRevealedHours: 16,
   lowOrgHit: -0.5, lowCrewHit: -0.25,
+  orgDamageMin: 0.4,            // [DISEÑO] (balance) un barco sano también pierde organización: al menos el 40% del daño
   lowOrgFraction: 0.5,          // [SUPUESTO] "poca organización" = menos del 50% de la máxima
   retreatHours: 6,              // [DISEÑO] horas en retirada antes de salir del combate (÷ (1 + bono de retirada de la pantalla) [SUPUESTO])
   maxBattleHours: 120,          // [DISEÑO] tope: ambos bandos se separan por fatiga, sin vencedor
-  convoyAA: 0.2
+  convoyAA: 0.2,
+  // [DISEÑO] cargas de profundidad de serie en los destructores (no hay módulo propio todavía): atacan solo a submarinos revelados
+  depthCharge: { attack: 20, hulls: ['destroyer'] },
+  // [DISEÑO] ataques aéreos de portaaviones: cada `every` horas cada escuadrón despega; la AA enemiga derriba una parte
+  air: { every: 2, hit: 0.25, dmg: 8, aaHalf: 120, weights: { capital: 30, carrier: 40, screen: 6, convoy: 20 } }
 };
 // [REAL] Perforación / blindaje → multiplicador de daño y de crítico ([SUPUESTO] el de crítico multiplica la PROBABILIDAD de crítico)
 const ARMOR_TABLE = [
@@ -2236,7 +2280,8 @@ function shipWeapons(modules) {
 function combatUnitFromShip(key, obj, side, hull, modules, name) {
   const st = designStats(hull, modules);
   return { key, obj, side, name, hull, cls: shipClass(hull, st), maxHp: st.hp, maxOrg: st.org, visibility: st.visibility, speed: st.speed,
-           armor: st.armor, reliability: st.reliability, hitBonus: st.hitBonus, weapons: shipWeapons(modules) };
+           armor: st.armor, reliability: st.reliability, hitBonus: st.hitBonus, aa: st.aa, squadrons: st.squadrons,
+           weapons: [...shipWeapons(modules), ...(NAVAL_COMBAT.depthCharge.hulls.includes(hull) ? [{ mod: 'depth', cat: 'depth', attack: NAVAL_COMBAT.depthCharge.attack, pierce: 0, ignoresArmor: true }] : [])] };
 }
 function combatUnitFromConvoy(m, side, route) {
   return { key: 'convoy:' + m.id, obj: m, side, name: `Convoy (${route.name})`, hull: 'convoy', cls: 'convoy', route: route.id,
@@ -2275,7 +2320,7 @@ function battleHours(s, b, units, ev) {
   for (let h = 0; h < C.hoursPerDay; h++) {
     if (b.hours >= C.maxBattleHours) { b.ended = true; b.fatigue = true; break; }   // [DISEÑO] separación por fatiga
     const sideA = units.filter(u => u.side === 'P' && present(u)), sideB = units.filter(u => u.side === 'E' && present(u));
-    const armed = (list) => list.some(u => firing(u) && u.weapons.length);
+    const armed = (list) => list.some(u => firing(u) && (u.weapons.length || u.squadrons));
     if (!sideA.length || !sideB.length || (!armed(sideA) && !armed(sideB))) { b.ended = true; break; }
     b.hour++; b.hours++;
     const eff = { P: screeningEfficiency(sideA), E: screeningEfficiency(sideB) };
@@ -2289,9 +2334,16 @@ function battleHours(s, b, units, ev) {
       const isSub = sh.cls === 'submarine';
       const lowOrg = sh.obj.org < C.lowOrgFraction * sh.maxOrg;
       const enemyEff = eff[sh.side === 'P' ? 'E' : 'P'];
-      for (const cat of ['light', 'torpedo', 'heavy']) {
+      for (const cat of ['light', 'torpedo', 'heavy', 'depth']) {
         const ws = sh.weapons.filter(w => w.cat === cat);
         if (!ws.length) continue;
+        if (cat === 'depth') {   // [DISEÑO] solo contra submarinos revelados, con la fórmula de impacto de cargas de profundidad
+          if (!subs.length) continue;
+          const target = pickWeighted(s, subs.map(u => ({ u, w: 1 + C.damagedBonusMax * (1 - u.obj.hp / u.maxHp) })));
+          const p = hitChance(unitProfile(target), 'depth', (1 + sh.hitBonus + C.screenHitBonus * eff[sh.side]) * (lowOrg ? 1 + C.lowOrgHit : 1));
+          for (const w of ws) { b.shots[sh.side]++; if (rnd(s) < p) { const r = shotDamage(s, w, target, sh.reliability); shots.push({ target, ...r, side: sh.side }); b.hits[sh.side]++; } }
+          continue;
+        }
         // [REAL] ligeras: grupo más cercano (y submarinos revelados); pesadas: dos primeros grupos; torpedos: todos
         let pool = cat === 'light' ? [...(groups[0] || []), ...subs] : cat === 'heavy' ? [...(groups[0] || []), ...(groups[1] || [])] : groups.flat();
         if (!pool.length) continue;
@@ -2322,12 +2374,28 @@ function battleHours(s, b, units, ev) {
         if (isSub) b.revealed[sh.key] = b.hour + C.subRevealHours;   // [REAL] al disparar se revela 20 h
       }
     }
+    // [DISEÑO] oleadas aéreas de los portaaviones
+    if (b.hour % C.air.every === 0) for (const cv of [...sideA, ...sideB]) {
+      if (!cv.squadrons || !firing(cv)) continue;
+      const foes = (cv.side === 'P' ? sideB : sideA).filter(u => u.cls !== 'submarine');
+      if (!foes.length) continue;
+      const aa = foes.reduce((t, u) => t + (u.aa || 0), 0) + C.convoyAA * foes.filter(u => u.cls === 'convoy').length;
+      const p = C.air.hit * (1 - aa / (aa + C.air.aaHalf));
+      for (let q = 0; q < cv.squadrons; q++) {
+        b.shots[cv.side]++;
+        if (rnd(s) >= p) continue;
+        const target = pickWeighted(s, foes.map(u => ({ u, w: (C.air.weights[u.cls] || 1) * (1 + C.damagedBonusMax * (1 - u.obj.hp / u.maxHp)) })));
+        if (!target) continue;
+        const r = shotDamage(s, { cat: 'air', attack: C.air.dmg, pierce: 0, ignoresArmor: true }, target, cv.reliability);
+        shots.push({ target, ...r, side: cv.side }); b.hits[cv.side]++; b.engaged[cv.key] = true;
+      }
+    }
     // daño de la hora: 60% a la vida; a la organización el 100% × (1 − vida/vidaMáx) [SUPUESTO]
     for (const x of shots) {
       const u = x.target;
       if (u.obj.hp <= 0) continue;
       u.obj.hp = Math.max(0, u.obj.hp - C.hpShare * x.dmg);
-      u.obj.org = Math.max(0, u.obj.org - x.dmg * (1 - u.obj.hp / u.maxHp));
+      u.obj.org = Math.max(0, u.obj.org - x.dmg * Math.max(C.orgDamageMin, 1 - u.obj.hp / u.maxHp));
       b.dmg[x.side] += x.dmg; if (x.crit) b.crits[x.side]++;
     }
     // retirada [SUPUESTO]: con organización 0 el barco se retira; tras 6 h ÷ (1 + 20% × pantalla) sale del combate
@@ -2811,6 +2879,21 @@ function stackScore(list, def) {
   return Math.min(hp, LAND.frontage) * (def ? LAND.defense : LAND.attack) * hp * org;
 }
 function surrenderLimit(c) { return LAND.surrenderBy[c] ?? LAND.surrender; }
+// Saltos desde el territorio propio conectado (BFS por regiones propias o aliadas)
+function supplyHops(s, from, c) {
+  const ok = (id) => { const o = s.regions[id].ownerCountry; return o === c || (friendly(s, c, o) && !isAtWar(s, c, o)); };
+  const src = Object.keys(s.regions).filter(id => s.regions[id].ownerCountry === c && s.regions[id].coreOf === c);
+  if (!src.length) return Infinity;
+  const dist = {}, q = [...src]; for (const id of src) dist[id] = 0;
+  while (q.length) { const id = q.shift(); if (id === from) return dist[id]; for (const nb of REGION_BY_ID[id].neighbors) if (dist[nb] == null && ok(nb)) { dist[nb] = dist[id] + 1; q.push(nb); } }
+  return Infinity;
+}
+function supplyFactor(s, from, c) {
+  const h = supplyHops(s, from, c);
+  if (h === Infinity) return LAND.supplyMin;
+  return clamp(1 - LAND.supplyPerHop * Math.max(0, h - LAND.supplyFreeHops), LAND.supplyMin, 1);
+}
+function aiHeld(s, c, target) { return AI_HOLDS.some(h => h.actor === c && h.targets.includes(target) && s.day < dayOf(s, h.until)); }
 function landPower(a, def) { return a ? stackScore([a], def) : 0; }
 function divsText(n) { return `${n} ${n === 1 ? 'división' : 'divisiones'}`; }
 function defendersAt(s, id, attacker) {
@@ -2958,6 +3041,8 @@ function retreatStack(s, id, c, ev) {
   removeArmy(s, id, c);
   const opts = REGION_BY_ID[id].neighbors.filter(nb => { const o = s.regions[nb].ownerCountry; return (o === c || friendly(s, c, o)) && !isAtWar(s, c, o); });
   if (!opts.length) {
+    const keep = Math.floor(a.n * (1 - LAND.encircleLoss)), cap = capitalOf(s, c);
+    if (keep > 0 && cap && cap !== id) addArmy(s, cap, c, keep, a.hp * keep / a.n, 0);
     ev.push({ region: id, type: c === s.playerCountry ? 'bad' : 'good', important: true, text: `${divsText(a.n)} de ${countryName(c)} ${a.n > 1 ? 'rodeadas y destruidas' : 'rodeada y destruida'} en ${REGION_BY_ID[id].name}.` });
     return;
   }
@@ -2980,7 +3065,8 @@ function landBattleDay(s, b, ev) {
   b.days++;
   const defHp = defs.reduce((t, d) => t + d.a.hp, 0), defN = defs.reduce((t, d) => t + d.a.n, 0);
   const engA = Math.min(att.hp, LAND.frontage), engD = Math.min(defHp, LAND.frontage);
-  const A = engA * LAND.attack * (0.85 + 0.3 * rnd(s)), D = engD * LAND.defense * (0.85 + 0.3 * rnd(s));
+  const defQ = defs.reduce((t, d) => t + d.a.hp * armyQuality(d.c, s), 0) / Math.max(1e-9, defHp);
+  const A = engA * LAND.attack * armyQuality(b.owner, s) * supplyFactor(s, b.from, b.owner) * winterFactor(s, b.to, b.owner) * (0.85 + 0.3 * rnd(s)), D = engD * LAND.defense * defQ * regionDefense(b.to) * (0.85 + 0.3 * rnd(s));
   for (const d of defs) {
     const w = d.a.hp / defHp;
     d.a.hp = Math.max(0, d.a.hp - A * LAND.dmg * w);
@@ -3019,14 +3105,19 @@ function checkCapitulations(s, ev) {
     const winner = Object.keys(held).sort((a, b) => held[b] - held[a])[0];
     if (!winner) continue;
     s.capitulated[c] = s.day;
-    for (const id of ownedRegions(s, c)) captureRegion(s, id, winner, []);
+    for (const id of ownedRegions(s, c)) {   // cada región restante, al enemigo que más regiones vecinas controla (si no, al que más VP tomó)
+      const cnt = {};
+      for (const nb of REGION_BY_ID[id].neighbors) { const o = s.regions[nb].ownerCountry; if (o !== c && isAtWar(s, c, o)) cnt[o] = (cnt[o] || 0) + 1; }
+      const to = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a] || (held[b] || 0) - (held[a] || 0))[0] || winner;
+      captureRegion(s, id, to, []);
+    }
     for (const [id, st] of Object.entries(s.armies)) if (st[c]) removeArmy(s, id, c);
     s.moves = s.moves.filter(m => m.owner !== c);
     s.landBattles = s.landBattles.filter(b => b.owner !== c);
     s.atWar = s.atWar.filter(w => !w.includes(c));
     delete s.wargoals[c];
     if (c === P) { s.gameOver = { day: s.day, text: `${countryName(P)} capituló ante ${countryName(winner)}.` }; ev.push({ type: 'bad', important: true, text: s.gameOver.text }); }
-    else ev.push({ type: isAtWar(s, P, winner) ? 'warn' : winner === P ? 'good' : 'info', important: true, text: `${countryName(c)} capitula. Sus territorios pasan a ${countryName(winner)}.` });
+    else ev.push({ type: isAtWar(s, P, winner) ? 'warn' : winner === P ? 'good' : 'info', important: true, text: `${countryName(c)} capitula ante ${countryName(winner)}.` });
     syncBuildings(s);
   }
 }
@@ -3065,6 +3156,46 @@ function timelineDay(s, ev) {
     }
   }
 }
+// Despliegue de la IA: reparte las divisiones por el frente según la amenaza de cada región (sin "bola de la muerte").
+// weights: región del frente → peso. Las demás regiones guardan 1 división (si alcanza). Los sobrantes avanzan un salto hacia el déficit.
+function aiDeploy(s, c, own, weights) {
+  const front = Object.keys(weights); if (!front.length) return;
+  const busy = new Set(s.landBattles.filter(b => b.owner === c).map(b => b.from));
+  const have = {}; for (const id of own) have[id] = armyAt(s, id, c)?.n || 0;
+  for (const m of s.moves) if (m.owner === c && have[m.to] != null) have[m.to] += m.n;
+  const total = Object.values(have).reduce((a, b) => a + b, 0);
+  const rear = own.filter(id => weights[id] == null);
+  const rearKeep = total > rear.length * 3 ? 1 : 0;
+  const pool = Math.max(0, total - rearKeep * rear.length);
+  const wsum = front.reduce((t, id) => t + weights[id], 0);
+  const want = {}; for (const id of own) want[id] = weights[id] != null ? pool * weights[id] / wsum : rearKeep;
+  const deficit = own.filter(id => have[id] < want[id] - 0.5);
+  if (!deficit.length) return;
+  const dist = {}, q = [...deficit]; for (const id of deficit) dist[id] = 0;
+  while (q.length) { const id = q.shift(); for (const nb of REGION_BY_ID[id].neighbors) if (dist[nb] == null && s.regions[nb].ownerCountry === c) { dist[nb] = dist[id] + 1; q.push(nb); } }
+  for (const id of own) {
+    const a = armyAt(s, id, c);
+    if (!a || busy.has(id) || !dist[id]) continue;
+    const n = Math.min(a.n, Math.floor(have[id] - want[id]));
+    if (n < 1) continue;
+    const next = REGION_BY_ID[id].neighbors.filter(nb => dist[nb] === dist[id] - 1)[0];
+    if (!next) continue;
+    const hp = a.hp * n / a.n;
+    a.n -= n; a.hp -= hp; if (a.n <= 0) removeArmy(s, id, c);
+    have[id] -= n;
+    s.moves.push({ id: s.nextId++, owner: c, from: id, to: next, n, hp, org: a.org, daysLeft: LAND.moveDays });
+  }
+}
+// Peso de cada región fronteriza: 1 + divisiones enemigas (o no aliadas) al otro lado / 5
+function borderWeights(s, c, own, isFoe) {
+  const w = {};
+  for (const id of own) for (const nb of REGION_BY_ID[id].neighbors) {
+    const o = s.regions[nb].ownerCountry;
+    if (o === c || !isFoe(o)) continue;
+    w[id] = (w[id] ?? 1) + (armyAt(s, nb, o)?.n || 0) / 5;
+  }
+  return w;
+}
 // IA terrestre: produce divisiones, reagrupa hacia el frente y ataca donde tiene ventaja
 function aiLandDay(s, ev) {
   const P = s.playerCountry;
@@ -3072,8 +3203,9 @@ function aiLandDay(s, ev) {
   for (const c of countries) {
     const own = ownedRegions(s, c), enemies = enemiesOf(s, c), war = enemies.length > 0;
     const mil = own.reduce((t, id) => t + (s.regions[id].coreOf === c ? REGION_BY_ID[id].buildings.milFactories : 0), 0);
-    const cap = Math.round(coreRegions(s, c).reduce((t, id) => t + recruitablePop(REGION_BY_ID[id]), 0) / LAND.divManpower);
-    s.aiBuild[c] = (s.aiBuild[c] || 0) + Math.max(0.02, mil) * LAND.aiBuildPerMil[war ? 'war' : 'peace'];
+    const mob = war ? (LAND.mobilization[c] || 1) : 1;
+    const cap = Math.round(coreRegions(s, c).reduce((t, id) => t + recruitablePop(REGION_BY_ID[id]), 0) / LAND.divManpower * mob);
+    s.aiBuild[c] = (s.aiBuild[c] || 0) + Math.max(0.02, mil) * LAND.aiBuildPerMil[war ? 'war' : 'peace'] * mob;
     const front = own.filter(id => REGION_BY_ID[id].neighbors.some(nb => enemies.includes(s.regions[nb].ownerCountry)));
     while (s.aiBuild[c] >= 1) {
       s.aiBuild[c] -= 1;
@@ -3081,7 +3213,13 @@ function aiLandDay(s, ev) {
       const where = front.length ? front.sort((a, b) => (armyAt(s, a, c)?.n || 0) - (armyAt(s, b, c)?.n || 0))[0] : capitalOf(s, c);
       if (where) addArmy(s, where, c, 1, 1, 1);
     }
-    if (!war) continue;
+    if (!war || !front.length) {   // en paz (o sin frente terrestre): cubrir fronteras con vecinos que no son aliados
+      if (s.day % LAND.aiPeaceDeployEvery === 0) {
+        // fronteras con vecinos grandes que no son aliados (≥ 10 divisiones)
+        aiDeploy(s, c, own, borderWeights(s, c, own, (o) => !friendly(s, c, o) && countryDivisions(s, o) >= 10));
+      }
+      continue;
+    }
     // defensa de emergencia: si atacan una región propia vacía, un vecino manda la mitad de su pila (1 día)
     for (const b of s.landBattles) {
       if (s.regions[b.to].ownerCountry !== c || armyAt(s, b.to, c) || s.moves.some(m => m.owner === c && m.to === b.to)) continue;
@@ -3093,28 +3231,15 @@ function aiLandDay(s, ev) {
       s.moves.push({ id: s.nextId++, owner: c, from: src, to: b.to, n, hp, org: a.org, daysLeft: 1 });
     }
     // reagrupar: cada pocos días, pilas de retaguardia avanzan un salto hacia el frente
-    if (s.day % LAND.aiRegroupEvery === 0 && front.length) {
-      const dist = {}, q = [...front]; for (const id of front) dist[id] = 0;
-      while (q.length) { const id = q.shift(); for (const nb of REGION_BY_ID[id].neighbors) if (dist[nb] == null && s.regions[nb].ownerCountry === c) { dist[nb] = dist[id] + 1; q.push(nb); } }
-      for (const id of own) {
-        const a = armyAt(s, id, c);
-        if (!a || !dist[id] || inBattleFrom(s, id, c)) continue;
-        const keep = REGION_BY_ID[id].vp >= 20 ? 1 : 0;
-        if (a.n - keep < 1) continue;
-        const next = REGION_BY_ID[id].neighbors.filter(nb => dist[nb] === dist[id] - 1)[0];
-        if (!next) continue;
-        const n = a.n - keep, hp = a.hp * n / a.n;
-        a.n -= n; a.hp -= hp; if (a.n <= 0) removeArmy(s, id, c);
-        s.moves.push({ id: s.nextId++, owner: c, from: id, to: next, n, hp, org: a.org, daysLeft: LAND.moveDays });
-      }
-    }
+    if (s.day % LAND.aiRegroupEvery === 0) aiDeploy(s, c, own, borderWeights(s, c, own, (o) => enemies.includes(o)));
     // atacar
     for (const id of front) {
       const a = armyAt(s, id, c);
       if (!a || a.n < 2 || a.org < LAND.aiMinOrg || inBattleFrom(s, id, c)) continue;
-      const targets = attackTargets(s, id, c).map(t => ({ t, d: stackScore(defendersAt(s, t, c).map(d => d.a), true) })).sort((x, y) => x.d - y.d);
+      const targets = attackTargets(s, id, c).filter(t => !aiHeld(s, c, s.regions[t].ownerCountry))
+        .map(t => ({ t, d: defendersAt(s, t, c).reduce((x, d) => x + stackScore([d.a], true) * armyQuality(d.c, s), 0) * regionDefense(t) })).sort((x, y) => x.d - y.d);
       const best = targets[0];
-      if (best && landPower(a, false) >= LAND.aiAttackRatio * best.d) s.landBattles.push({ id: s.nextId++, owner: c, from: id, to: best.t, startDay: s.day, days: 0, dmgA: 0, dmgD: 0 });
+      if (best && landPower(a, false) * armyQuality(c, s) * supplyFactor(s, id, c) * winterFactor(s, best.t, c) >= LAND.aiAttackRatio * best.d) s.landBattles.push({ id: s.nextId++, owner: c, from: id, to: best.t, startDay: s.day, days: 0, dmgA: 0, dmgD: 0 });
     }
   }
 }
@@ -3153,7 +3278,7 @@ function landDay(s, ev) {
     if (fighting.has(id + '|' + c)) continue;
     a.org = Math.min(1, a.org + LAND.orgRecovery);
     const miss = a.n - a.hp; if (miss <= 1e-6) continue;
-    let add = Math.min(miss, a.n * LAND.reinforce);
+    let add = Math.min(miss, a.n * (c === P ? LAND.reinforce : LAND.aiReinforce));
     if (c === P) add = Math.min(add, s.nation.manpower / LAND.divManpower, s.equipment.infantry / LAND.divEquipment);
     if (add <= 0) continue;
     a.hp += add;
@@ -4132,7 +4257,7 @@ function statTiles(st, hullKey) {
     ['Vida', fmt1(st.hp), `org. ${st.org} [DISEÑO]`],
     ['Combustible', fmt1(st.fuel), 'del motor']
   ];
-  if (st.squadrons) tiles.push(['Escuadrones', st.squadrons, '[NO VERIFICADO] sin efecto']);
+  if (st.squadrons) tiles.push(['Escuadrones', st.squadrons, 'ataque aéreo cada 2 h [DISEÑO]']);
   const extras = [];
   if (st.hitBonus) extras.push(`impacto +${fmt1(st.hitBonus * 100)}%`);
   if (st.torpedoProtection) extras.push(`protección contra torpedos +${fmt1(st.torpedoProtection * 100)}%`);
@@ -4648,6 +4773,7 @@ function armyBlock(id) {
   if (!state.armies) return '';
   const P = state.playerCountry, st = state.armies[id] || {}, mine = st[P];
   let h = '<div class="section">Ejército</div>';
+  if (REGION_DEFENSE[id]) h += `<div class="tag warn" style="margin-bottom:6px">${REGION_DEFENSE[id].name}: defensa ×${REGION_DEFENSE[id].mult}</div>`;
   const others = Object.entries(st).filter(([c, a]) => c !== P && a.n > 0);
   h += others.map(([c, a]) => `<div class="kv"><span>${countryDot(c)} ${countryName(c)}</span><span>${a.n} div. · fuerza ${Math.round(a.hp / a.n * 100)}% · org. ${Math.round(a.org * 100)}%</span></div>`).join('');
   const incoming = state.landBattles.filter(b => b.to === id);
@@ -4659,7 +4785,7 @@ function armyBlock(id) {
     if (!fight) {
       const at = attackTargets(state, id, P);
       if (at.length) h += `<div class="section">Atacar</div><div class="btn-list" style="flex-direction:column">${at.map(t => {
-        const dp = stackScore(defendersAt(state, t, P).map(d => d.a), true), dn = defendersAt(state, t, P).reduce((x, d) => x + d.a.n, 0), [lbl, cls] = oddsLabel(mine, dp);
+        const dp = defendersAt(state, t, P).reduce((x, d) => x + stackScore([d.a], true) * armyQuality(d.c, state), 0) * regionDefense(t) / (supplyFactor(state, id, P) * armyQuality(P, state) * winterFactor(state, t, P)), dn = defendersAt(state, t, P).reduce((x, d) => x + d.a.n, 0), [lbl, cls] = oddsLabel(mine, dp);
         return `<button class="block" data-act="landattack" data-from="${id}" data-to="${t}">${countryDot(state.regions[t].ownerCountry)}${REGION_BY_ID[t].name} · ${dn} div. enemigas · <span class="tag ${cls}">${lbl}</span></button>`; }).join('')}</div>`;
       const mt = moveTargets(state, id, P);
       if (mt.length) h += `<div class="section">Mover</div>
@@ -4668,7 +4794,7 @@ function armyBlock(id) {
     }
   } else if (isAtWar(state, P, state.regions[id].ownerCountry)) {
     const from = REGION_BY_ID[id].neighbors.filter(nb => armyAt(state, nb, P) && !inBattleFrom(state, nb, P));
-    const dp = stackScore(defendersAt(state, id, P).map(d => d.a), true);
+    const dp = defendersAt(state, id, P).reduce((x, d) => x + stackScore([d.a], true) * armyQuality(d.c, state), 0) * regionDefense(id) / (armyQuality(P, state) * winterFactor(state, id, P));
     h += from.length ? `<div class="section">Atacar desde</div><div class="btn-list" style="flex-direction:column">${from.map(f => { const a = armyAt(state, f, P), [lbl, cls] = oddsLabel(a, dp);
       return `<button class="block" data-act="landattack" data-from="${f}" data-to="${id}">${REGION_BY_ID[f].name} · ${a.n} div. · <span class="tag ${cls}">${lbl}</span></button>`; }).join('')}</div>`
       : '<div class="note">No tienes divisiones en estados vecinos. Muévelas al frente para atacar.</div>';
