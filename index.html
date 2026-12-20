@@ -279,6 +279,9 @@
   .field { display: block; font-size: 14px; color: var(--muted); margin: 6px 0 10px; }
   .field input { display: block; width: 100%; margin-top: 4px; min-height: 44px; font: inherit; font-size: 16px; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; }
   .seg.top { margin-top: 0; }
+  .air-new { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .air-new button { min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 14px; line-height: 1.2; padding: 6px; }
+  .air-new small { font-size: 12px; opacity: .75; }
   .route { fill: none; stroke-width: 2; stroke-dasharray: 6 5; vector-effect: non-scaling-stroke; }
   .route.own { stroke: #7fb6ff; } .route.enemy { stroke: #ff7a6b; } .route.neutral { stroke: #b9b39f; }
   .fleet-mark circle { stroke: #0b0d0c; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
@@ -396,7 +399,7 @@
 const CONFIG = {
   saveKey: 'frente1939_save',
   legacySaveKeys: ['mareas_de_ceniza_save'],  // guardado de la v1 (mapa ficticio)
-  schemaVersion: 17,
+  schemaVersion: 18,
   defaultSeed: 19390901,
   startDateUTC: Date.UTC(1939, 8, 1),          // escenario de prueba (y guardados anteriores a la v14)
   politicalPowerPerDay: 2,                     // [DISEÑO]
@@ -516,7 +519,8 @@ const ECONOMY = {
   manpowerDaysToFill: 365,    // [DISEÑO] la población reclutable entra en la reserva a lo largo de un año
   fuelPerOil: 1,              // [DISEÑO] combustible por unidad de petróleo producida al día
   missingResourceFactor: 0.5, // [DISEÑO] una línea sin alguno de sus recursos produce al 50%
-  maxLineQuantity: 99
+  maxLineQuantity: 99,
+  maxPlaneQuantity: 990, planeStep: 10   // [DISEÑO] las líneas de aviones cuentan aviones (de 10 en 10)
 };
 // [SUPUESTO] Lista de los seis recursos (no verificada). [DISEÑO] Sin comercio ni sectores civiles: el saldo mensual se acumula en reservas.
 const RESOURCES = {
@@ -535,7 +539,12 @@ const EQUIPMENT = {
   anti_air:    { name: 'Antiaéreo',            cost: 70,  needs: { steel: 0.2, aluminium: 0.05 }, tech: 'aa1' },
   motorized:   { name: 'Camiones',             cost: 73,  needs: { steel: 0.2, rubber: 0.1 },    tech: 'motorized' },
   light_tank:  { name: 'Tanques ligeros',      cost: 279, needs: { steel: 0.4, chromium: 0.05 }, tech: 'lt0' },
-  medium_tank: { name: 'Tanques medios',       cost: 349, needs: { steel: 0.5, chromium: 0.1 },  tech: 'mt0' }
+  medium_tank: { name: 'Tanques medios',       cost: 349, needs: { steel: 0.5, chromium: 0.1 },  tech: 'mt0' },
+  // v18: aviones. Aquí 1 unidad = 1 avión. [APROX.] costo = costo por avión de HOI4 (de memoria) × 25/43; recursos [DISEÑO]
+  fighter:     { name: 'Cazas',                     cost: 13, needs: { steel: 0.1, aluminium: 0.05 },  tech: 'ftr0',  plane: true },
+  cas:         { name: 'Apoyo aéreo cercano',       cost: 14, needs: { steel: 0.1, aluminium: 0.05 },  tech: 'cas1',  plane: true },
+  tac_bomber:  { name: 'Bombarderos tácticos',      cost: 21, needs: { steel: 0.15, aluminium: 0.05 }, tech: 'tac1',  plane: true },
+  nav_bomber:  { name: 'Bombarderos navales',       cost: 15, needs: { steel: 0.1, aluminium: 0.05 },  tech: 'navb1', plane: true }
 };
 function normalizeEquipment(e) { for (const k of Object.keys(EQUIPMENT)) e[k] = e[k] || 0; return e; }
 // --- v17: reservas por modelo y modernización de las tropas del jugador ---
@@ -567,6 +576,7 @@ function takeEquip(s, k, q) {   // gasta primero los modelos más nuevos; devuel
 // Lotes de un tipo de equipo que llevan las tropas del jugador (pilas, marchas y entrenamiento)
 function fieldLots(s, k) {
   const P = s.playerCountry; let F = 0;
+  if (EQUIPMENT[k]?.plane) return (s.airWings || []).filter(w => w.type === k).reduce((t, w) => t + w.planes, 0);
   for (const st of Object.values(s.armies || {})) if (st[P]) F += st[P].hp * (stackStats(s, P, st[P]).eq[k] || 0);
   for (const m of s.moves || []) if (m.owner === P) F += m.hp * (stackStats(s, P, m).eq[k] || 0);
   for (const t of s.training || []) F += t.n * (divStats(s, P, tplOf(s, t.tpl, P)).eq[k] || 0);
@@ -590,7 +600,7 @@ function modernizeDay(s, ev) {
     const q = Math.min(arr[best], Math.max(0.5, F * LAND.modernizePerDay));
     arr[best] -= q; arr[Math.floor(ft)] += q;
     s.fieldTier[k] = Math.min(best, ft + q * (best - ft) / F);
-    if (Math.floor(s.fieldTier[k] + 1e-6) > Math.floor(ft + 1e-6)) ev.push({ type: 'good', text: `Tus tropas ya usan ${modelName(k, Math.floor(s.fieldTier[k] + 1e-6))}.` });
+    if (Math.floor(s.fieldTier[k] + 1e-6) > Math.floor(ft + 1e-6)) ev.push({ type: 'good', text: `${EQUIPMENT[k].plane ? 'Tus alas' : 'Tus tropas'} ya usan ${modelName(k, Math.floor(s.fieldTier[k] + 1e-6))}.` });
   }
 }
 const NAVAL_LINE_NEEDS = { steel: 0.25, chromium: 0.05 };  // [DISEÑO] por astillero y día
@@ -705,9 +715,9 @@ const LAND = {
   attack: 1.0, defense: 1.25,   // [DISEÑO] el defensor pega un 25% más fuerte
   widthScale: 3.5,          // [DISEÑO] cada región equivale a ~3.5 provincias de frente: ancho de la batalla = ancho [REAL] del terreno × 3.5
   hitLow: 0.1, hitHigh: 0.4,   // [NO VERIFICADO] HOI4: los ataques que no superan la defensa (o penetración) aciertan el 10%; los que la superan, el 40%
-  armorReduction: 0.5,
-  attackerDefShare: 0.3,
-  modernizePerDay: 0.05,    // [DISEÑO] parte del equipo de las tropas que se cambia por día por un modelo más nuevo    // [DISEÑO] el atacante se protege con su penetración + 30% de su defensa (planificación, elegir el punto de ataque)      // [NO VERIFICADO] blindaje mayor que la perforación enemiga: daño recibido a la mitad
+  armorReduction: 0.5,      // [NO VERIFICADO] blindaje mayor que la perforación enemiga: daño recibido a la mitad
+  attackerDefShare: 0.3,    // [DISEÑO] el atacante se protege con su penetración + 30% de su defensa (planificación, elegir el punto de ataque)
+  modernizePerDay: 0.05,    // [DISEÑO] parte del equipo de las tropas que se cambia por día por un modelo más nuevo
   hpPerHit: 0.4,            // [DISEÑO] PV que quita cada impacto (calibrado en simulación)
   orgPerHit: 0.17,          // [DISEÑO] organización que quita cada impacto (repartida en toda la pila)
   startArmyXp: 30, armyXpPerWeek: 1, armyXpPerBattleDay: 0.1,   // [DISEÑO] experiencia del ejército (edición de plantillas)
@@ -810,7 +820,7 @@ const BATTALIONS = {
   mot: { mainEq: 'infantry', name: 'Motorizada',   group: 'inf', hp: 25,  org: 60, width: 2, mp: 1200, train: 90,  speed: 12,   eq: { infantry: 1, motorized: 1 },  soft: 3,  hard: 0.5, def: 20, brk: 2,  armor: 0,  pierce: 1,  hardness: 0.1, infEq: true, tech: 'motorized' },
   art: { mainEq: 'artillery', name: 'Artillería',   group: 'art', hp: 0.6, org: 0,  width: 3, mp: 500,  train: 120, speed: 4,    eq: { artillery: 1 },               soft: 25, hard: 2,   def: 10, brk: 6,  armor: 0,  pierce: 5,  hardness: 0,   tech: 'art0' },
   at:  { mainEq: 'anti_tank', name: 'Antitanque',   group: 'art', hp: 0.6, org: 0,  width: 1, mp: 500,  train: 120, speed: 4,    eq: { anti_tank: 1 },               soft: 4,  hard: 15,  def: 4,  brk: 0,  armor: 0,  pierce: 75, hardness: 0,   tech: 'at1' },
-  aa:  { mainEq: 'anti_air', name: 'Antiaéreo',    group: 'art', hp: 0.6, org: 0,  width: 1, mp: 500,  train: 120, speed: 4,    eq: { anti_air: 1 },                soft: 3,  hard: 7,   def: 4,  brk: 1,  armor: 0,  pierce: 25, hardness: 0,   tech: 'aa1' },
+  aa:  { mainEq: 'anti_air', name: 'Antiaéreo',    group: 'art', hp: 0.6, org: 0,  width: 1, mp: 500,  train: 120, speed: 4,    eq: { anti_air: 1 },                soft: 3,  hard: 7,   def: 4,  brk: 1,  armor: 0,  pierce: 25, hardness: 0,   tech: 'aa1', air: 19 },
   lt:  { mainEq: 'light_tank', name: 'Tanque ligero', group: 'arm', hp: 2,  org: 10, width: 2, mp: 500,  train: 180, speed: 10,   eq: { light_tank: 1 },              soft: 13, hard: 4,   def: 4,  brk: 26, armor: 10, pierce: 10, hardness: 0.8, tech: 'lt0' },
   mt:  { mainEq: 'medium_tank', name: 'Tanque medio', group: 'arm', hp: 2,   org: 10, width: 2, mp: 500,  train: 180, speed: 8,    eq: { medium_tank: 1 },             soft: 19, hard: 14,  def: 5,  brk: 36, armor: 60, pierce: 61, hardness: 0.9, tech: 'mt0' }
 };
@@ -836,14 +846,21 @@ const EQUIP_MODELS = {
                  { name: 'II', tech: 'inf2', stats: INF_EQ_TIERS[2] }, { name: 'III', tech: 'inf3', stats: INF_EQ_TIERS[3] } ],
   artillery:   [ { name: 'de entreguerras', tech: 'art0', mult: {} }, { name: 'I', tech: 'art1', mult: { soft: 1.2, hard: 1.2 } }, { name: 'II', tech: 'art2', mult: { soft: 1.44, hard: 1.44, brk: 1.2 } } ],
   anti_tank:   [ { name: 'I', tech: 'at1', mult: {} }, { name: 'II', tech: 'at2', mult: { hard: 1.4, pierce: 1.4 } } ],
-  anti_air:    [ { name: 'I', tech: 'aa1', mult: {} }, { name: 'II', tech: 'aa2', mult: { soft: 1.2, hard: 1.3 } } ],
+  anti_air:    [ { name: 'I', tech: 'aa1', mult: {} }, { name: 'II', tech: 'aa2', mult: { soft: 1.2, hard: 1.3, air: 1.3 } } ],
   light_tank:  [ { name: 'básico', tech: 'lt0', mult: {} }, { name: 'I', tech: 'lt1', mult: { soft: 1.25, brk: 1.2, armor: 1.5 } }, { name: 'II', tech: 'lt2', mult: { soft: 1.5, hard: 1.3, brk: 1.4, armor: 2 } } ],
-  medium_tank: [ { name: 'básico', tech: 'mt0', mult: {} }, { name: 'I', tech: 'mt1', mult: { soft: 1.2, hard: 1.2, brk: 1.2, armor: 1.3 } }, { name: 'II', tech: 'mt2', mult: { soft: 1.4, hard: 1.4, brk: 1.4, armor: 1.6, pierce: 1.3 } } ]
+  medium_tank: [ { name: 'básico', tech: 'mt0', mult: {} }, { name: 'I', tech: 'mt1', mult: { soft: 1.2, hard: 1.2, brk: 1.2, armor: 1.3 } }, { name: 'II', tech: 'mt2', mult: { soft: 1.4, hard: 1.4, brk: 1.4, armor: 1.6, pierce: 1.3 } } ],
+  // v18 aviones: atk = ataque aéreo, def = defensa aérea, agi = agilidad, gnd = ataque a tierra, nav = ataque naval. Todo [APROX.] (orden de magnitud de HOI4, de memoria)
+  fighter:     [ { name: 'de entreguerras', tech: 'ftr0', air: { atk: 12, def: 8,  agi: 55, gnd: 0,  nav: 0 } }, { name: 'I',  tech: 'ftr1', air: { atk: 18, def: 10, agi: 60, gnd: 0, nav: 0 } },
+                 { name: 'II', tech: 'ftr2', air: { atk: 25, def: 12, agi: 65, gnd: 0, nav: 0 } },              { name: 'III', tech: 'ftr3', air: { atk: 32, def: 14, agi: 70, gnd: 0, nav: 0 } } ],
+  cas:         [ { name: 'I',  tech: 'cas1', air: { atk: 6, def: 12, agi: 40, gnd: 14, nav: 4 } }, { name: 'II', tech: 'cas2', air: { atk: 8, def: 14, agi: 44, gnd: 19, nav: 5 } },
+                 { name: 'III', tech: 'cas3', air: { atk: 10, def: 16, agi: 48, gnd: 24, nav: 6 } } ],
+  tac_bomber:  [ { name: 'I',  tech: 'tac1', air: { atk: 4, def: 16, agi: 30, gnd: 8, nav: 3 } },  { name: 'II', tech: 'tac2', air: { atk: 5, def: 20, agi: 33, gnd: 11, nav: 4 } } ],
+  nav_bomber:  [ { name: 'I',  tech: 'navb1', air: { atk: 4, def: 12, agi: 35, gnd: 0, nav: 12 } }, { name: 'II', tech: 'navb2', air: { atk: 5, def: 14, agi: 38, gnd: 0, nav: 16 } } ]
 };
 const MODEL_COST_STEP = 0.15;
 // Árbol de investigación. year = año de la tecnología; cost × RESEARCH.daysPerCost = días. Años y costos [APROX.]; efectos de mejora [APROX.] / [DISEÑO].
 // Tipos de efecto: modelo de equipo (hay que producirlo), módulos navales (hay que diseñar y construir o reformar barcos), mejora directa.
-const TECH_CATS = { inf: 'Infantería', art: 'Artillería', arm: 'Blindados', doc: 'Doctrina terrestre', ind: 'Industria', nav: 'Naval' };
+const TECH_CATS = { inf: 'Infantería', art: 'Artillería', arm: 'Blindados', doc: 'Doctrina terrestre', air: 'Aviación', ind: 'Industria', nav: 'Naval' };
 const TECHS = {
   inf1:            { name: 'Equipo de infantería I',     cat: 'inf', year: 1936, cost: 1.5, req: [],             fx: {} },
   inf2:            { name: 'Equipo de infantería II',    cat: 'inf', year: 1939, cost: 1.5, req: ['inf1'],       fx: {} },
@@ -868,6 +885,20 @@ const TECHS = {
   doc1:            { name: 'Doctrina terrestre I',       cat: 'doc', year: 1936, cost: 1.5, req: [],             fx: { docOrg: 0.05, docAtk: 0.05 } },
   doc2:            { name: 'Doctrina terrestre II',      cat: 'doc', year: 1939, cost: 1.5, req: ['doc1'],       fx: { docOrg: 0.05, docAtk: 0.05 } },
   doc3:            { name: 'Doctrina terrestre III',     cat: 'doc', year: 1942, cost: 1.5, req: ['doc2'],       fx: { docOrg: 0.05, docAtk: 0.05 } },
+  ftr0:            { name: 'Caza de entreguerras',       cat: 'air', year: 1933, cost: 1,   req: [],             fx: {} },
+  ftr1:            { name: 'Caza I',                     cat: 'air', year: 1936, cost: 1.5, req: ['ftr0'],       fx: {} },
+  ftr2:            { name: 'Caza II',                    cat: 'air', year: 1940, cost: 1.5, req: ['ftr1'],       fx: {} },
+  ftr3:            { name: 'Caza III',                   cat: 'air', year: 1943, cost: 1.5, req: ['ftr2'],       fx: {} },
+  cas1:            { name: 'Apoyo aéreo cercano I',      cat: 'air', year: 1936, cost: 1.5, req: ['ftr0'],       fx: {} },
+  cas2:            { name: 'Apoyo aéreo cercano II',     cat: 'air', year: 1940, cost: 1.5, req: ['cas1'],       fx: {} },
+  cas3:            { name: 'Apoyo aéreo cercano III',    cat: 'air', year: 1943, cost: 1.5, req: ['cas2'],       fx: {} },
+  tac1:            { name: 'Bombardero táctico I',       cat: 'air', year: 1936, cost: 1.5, req: ['ftr0'],       fx: {} },
+  tac2:            { name: 'Bombardero táctico II',      cat: 'air', year: 1940, cost: 1.5, req: ['tac1'],       fx: {} },
+  navb1:           { name: 'Bombardero naval I',         cat: 'air', year: 1936, cost: 1.5, req: ['tac1'],       fx: {} },
+  navb2:           { name: 'Bombardero naval II',        cat: 'air', year: 1940, cost: 1.5, req: ['navb1'],      fx: {} },
+  air_doc1:        { name: 'Doctrina aérea I',           cat: 'air', year: 1936, cost: 1.5, req: [],             fx: { airDoc: 0.1 } },
+  air_doc2:        { name: 'Doctrina aérea II',          cat: 'air', year: 1939, cost: 1.5, req: ['air_doc1'],   fx: { airDoc: 0.1 } },
+  air_doc3:        { name: 'Doctrina aérea III',         cat: 'air', year: 1942, cost: 1.5, req: ['air_doc2'],   fx: { airDoc: 0.1 } },
   ind1:            { name: 'Máquinas herramientas básicas',    cat: 'ind', year: 1936, cost: 1.5, req: [],       fx: { production: 0.10 } },
   ind2:            { name: 'Máquinas herramientas mejoradas',  cat: 'ind', year: 1939, cost: 1.5, req: ['ind1'], fx: { production: 0.10 } },
   ind3:            { name: 'Máquinas herramientas avanzadas',  cat: 'ind', year: 1942, cost: 1.5, req: ['ind2'], fx: { production: 0.10 } },
@@ -884,16 +915,17 @@ const MODULE_TECH = {}; for (const [t, d] of Object.entries(TECHS)) for (const m
 const RESEARCH = {
   daysPerCost: 100,       // [NO VERIFICADO] fuentes de la comunidad: los costos son múltiplos de 100 días
   aheadPerYear: 2,        // [NO VERIFICADO] adelantarse: +200% de tiempo por año (la fórmula actual de HOI4 no se pudo leer)
-  slots: { DEU: 3, GBR: 3, FRA: 3, ITA: 3, SOV: 3, default: 2 },   // [APROX.] grandes potencias 3, el resto 2
+  slots: { DEU: 4, GBR: 4, FRA: 4, ITA: 4, SOV: 4, default: 2 },   // [APROX.] grandes potencias 4 (v18: +1 con la aviación), el resto 2
   // [DISEÑO] orden de la IA
-  aiOrder: ['inf1', 'art0', 'support_weapons', 'doc1', 'ind1', 'lt0', 'motorized', 'at1', 'art1', 'inf2', 'doc2', 'ind2', 'aa1', 'lt1', 'mt0', 'eng2', 'rec2', 'lt2', 'aa2', 'at2', 'mt1', 'inf3', 'art2', 'doc3', 'ind3', 'mt2',
+  aiOrder: ['inf1', 'art0', 'ftr0', 'support_weapons', 'doc1', 'ind1', 'ftr1', 'lt0', 'tac1', 'motorized', 'at1', 'cas1', 'air_doc1', 'art1', 'inf2', 'doc2', 'ind2', 'aa1', 'navb1', 'lt1', 'mt0', 'ftr2', 'eng2', 'rec2',
+    'cas2', 'air_doc2', 'lt2', 'aa2', 'tac2', 'at2', 'mt1', 'inf3', 'art2', 'doc3', 'navb2', 'ftr3', 'ind3', 'mt2', 'cas3', 'air_doc3',
     'nav_aa2', 'nav_light2', 'nav_torp2', 'nav_engine2', 'nav_armor2', 'nav_heavy2', 'nav_radar2']
 };
 const MAJORS = ['DEU', 'GBR', 'FRA', 'ITA', 'SOV'];
 // [APROX.] tecnologías ya investigadas al empezar
 const START_TECHS = {
-  '1936': { all: ['art0'], majors: ['inf1', 'support_weapons', 'doc1'], DEU: ['lt0', 'motorized'], SOV: ['lt0'], FRA: ['lt0'], GBR: ['lt0', 'motorized'], POL: ['inf1'], CZE: ['inf1', 'lt0'] },
-  '1939': { all: ['art0', 'inf1'], majors: ['support_weapons', 'motorized', 'at1', 'aa1', 'ind1', 'doc1'], DEU: ['lt0', 'lt1', 'mt0', 'doc2'], SOV: ['lt0', 'lt1'], FRA: ['lt0', 'lt1'], GBR: ['lt0', 'lt1'], ITA: ['lt0'], POL: ['support_weapons', 'at1', 'lt0'] }
+  '1936': { all: ['art0'], majors: ['inf1', 'support_weapons', 'doc1', 'ftr0', 'tac1'], DEU: ['lt0', 'motorized', 'cas1'], SOV: ['lt0', 'cas1'], FRA: ['lt0'], GBR: ['lt0', 'motorized', 'navb1'], ITA: ['navb1'], POL: ['inf1', 'ftr0'], CZE: ['inf1', 'lt0', 'ftr0'] },
+  '1939': { all: ['art0', 'inf1'], majors: ['support_weapons', 'motorized', 'at1', 'aa1', 'ind1', 'doc1', 'ftr0', 'ftr1', 'tac1', 'air_doc1'], DEU: ['lt0', 'lt1', 'mt0', 'doc2', 'cas1', 'navb1'], SOV: ['lt0', 'lt1', 'cas1'], FRA: ['lt0', 'lt1'], GBR: ['lt0', 'lt1', 'navb1'], ITA: ['lt0', 'cas1', 'navb1'], POL: ['support_weapons', 'at1', 'lt0', 'ftr0', 'tac1'] }
 };
 // [APROX.] parte de las divisiones iniciales que son blindadas
 const START_ARMOR = { '1936': { DEU: 3, SOV: 4, FRA: 2, GBR: 1 }, '1939': { DEU: 6, SOV: 6, FRA: 3, GBR: 2, ITA: 2, POL: 1 } };
@@ -1000,6 +1032,7 @@ function divStats(s, c, tpl) {
     hardness: sum(bats, 'hardness') / nb,
     armor: 0.3 * maxOf('armor') + 0.7 * sum(bats, 'armor') / nb,     // [NO VERIFICADO] 30% del máximo + 70% de la media
     pierce: 0.4 * maxOf('pierce') + 0.6 * sum(bats, 'pierce') / nb,  // [NO VERIFICADO] 40% del máximo + 60% de la media
+    air: sum(bats, 'air'),   // v18: ataque antiaéreo de la división (suma de batallones)
     mp: sum(all, 'mp') / 1000, eq, train: all.reduce((t, x) => Math.max(t, x.train), 0),
     speed: bats.length ? Math.min(...bats.map(x => x.speed)) : 4
   };
@@ -1053,16 +1086,16 @@ function tplOf(s, id, c) { return s.divTemplates?.[id] || s.divTemplates?.[lineT
 // Medias por división de una pila según su composición { plantilla: divisiones }
 function stackStats(s, c, a) {
   const t = a.t && Object.keys(a.t).length ? a.t : { [lineTplId(c)]: a.n || 1 };
-  let tot = 0; const out = { width: 0, hp: 0, org: 0, soft: 0, hard: 0, def: 0, brk: 0, hardness: 0, armor: 0, pierce: 0, mp: 0, speed: 99, eq: {} };
+  let tot = 0; const out = { width: 0, hp: 0, org: 0, soft: 0, hard: 0, def: 0, brk: 0, hardness: 0, armor: 0, pierce: 0, air: 0, mp: 0, speed: 99, eq: {} };
   for (const [id, n] of Object.entries(t)) {
     if (n <= 0) continue;
     const d = divStats(s, c, tplOf(s, id, c)); tot += n;
-    for (const k of ['width', 'hp', 'org', 'soft', 'hard', 'def', 'brk', 'hardness', 'armor', 'pierce', 'mp']) out[k] += d[k] * n;
+    for (const k of ['width', 'hp', 'org', 'soft', 'hard', 'def', 'brk', 'hardness', 'armor', 'pierce', 'air', 'mp']) out[k] += (d[k] || 0) * n;
     for (const [k, v] of Object.entries(d.eq)) out.eq[k] = (out.eq[k] || 0) + v * n;
     out.speed = Math.min(out.speed, d.speed);
   }
   if (!tot) return divStats(s, c, tplOf(s, lineTplId(c), c));
-  for (const k of ['width', 'hp', 'org', 'soft', 'hard', 'def', 'brk', 'hardness', 'armor', 'pierce', 'mp']) out[k] /= tot;
+  for (const k of ['width', 'hp', 'org', 'soft', 'hard', 'def', 'brk', 'hardness', 'armor', 'pierce', 'air', 'mp']) out[k] /= tot;
   for (const k of Object.keys(out.eq)) out.eq[k] /= tot;
   return out;
 }
@@ -1884,7 +1917,7 @@ function setupNavies(s) {
   return s;
 }
 function createInitialState(playerCountry, seed, startDate = '1939') {
-  const s = setupLand(setupNavies(setupNaval(createBaseState(playerCountry, seed, startDate))));
+  const s = setupAir(setupLand(setupNavies(setupNaval(createBaseState(playerCountry, seed, startDate)))));
   for (const id of occupiedRegionIds(s)) reinforceGarrison(s, id);
   return syncBuildings(s);
 }
@@ -2067,6 +2100,8 @@ function applyDailyIncome(n, inc) {
 }
 
 /* ---------- Líneas de producción (1C) ---------- */
+function lineMaxQty(kind, item) { return kind === 'equipment' && EQUIPMENT[item]?.plane ? ECONOMY.maxPlaneQuantity : ECONOMY.maxLineQuantity; }
+function qtyStep(kind, item) { return kind === 'equipment' && EQUIPMENT[item]?.plane ? ECONOMY.planeStep : 1; }
 function lineItem(s, l) {
   if (l.kind === 'equipment') return { name: EQUIP_MODELS[l.item] ? modelName(l.item, l.tier || 0) : EQUIPMENT[l.item].name, cost: EQUIPMENT[l.item].cost * (1 + MODEL_COST_STEP * (l.tier || 0)), needs: EQUIPMENT[l.item].needs };
   if (l.kind === 'convoy') return { name: 'Convoy', cost: CONVOY_COST, needs: NAVAL_LINE_NEEDS };
@@ -2084,7 +2119,7 @@ function lineOutput(s, l) {
 function addLine(s, kind, item, quantity, assigned) {
   const n = clone(s);
   const free = lineBuilding({ kind }) === 'mil' ? freeMil(n) : freeDock(n);
-  const q = clamp(Math.floor(quantity), 1, ECONOMY.maxLineQuantity), a = clamp(Math.floor(assigned), 0, Math.min(free, ECONOMY.maxAssignedPerLine));
+  const q = clamp(Math.floor(quantity), 1, lineMaxQty(kind, item)), a = clamp(Math.floor(assigned), 0, Math.min(free, ECONOMY.maxAssignedPerLine));
   if (kind === 'equipment' && !EQUIPMENT[item]) return s;
   if (kind === 'ship' && !getTemplate(n, item)) return s;
   n.productionLines.push({ id: n.nextId++, kind, item, quantity: q, assigned: a, progress: 0, ...(kind === 'equipment' && EQUIP_MODELS[item] ? { tier: researchedModel(n, n.playerCountry, item) } : {}) });
@@ -2101,7 +2136,7 @@ function setLineAssigned(s, lineId, assigned) {
 }
 function setLineQuantity(s, lineId, q) {
   if (!s.productionLines.some(x => x.id === lineId)) return s;
-  const n = clone(s); n.productionLines.find(x => x.id === lineId).quantity = clamp(q, 1, ECONOMY.maxLineQuantity); return n;
+  const l = s.productionLines.find(x => x.id === lineId), n = clone(s); n.productionLines.find(x => x.id === lineId).quantity = clamp(q, 1, lineMaxQty(l.kind, l.item)); return n;
 }
 // Cambiar una línea al modelo más nuevo investigado ([DISEÑO] se conserva el progreso)
 function upgradeLine(s, lineId) {
@@ -2141,7 +2176,7 @@ function productionDay(s, ev) {
         l.progress -= it.cost; l.quantity--;
         if (l.kind === 'ship') launchShip(s, it.tpl, ev);
         else if (l.kind === 'convoy') { s.nation.convoys++; ev.push({ type: 'good', text: 'Producción: +1 convoy.' }); }
-        else { addEquip(s, l.item, 1, l.tier || 0); ev.push({ type: 'good', text: `Producción: +1 lote de ${it.name.toLowerCase()}.` }); }
+        else { addEquip(s, l.item, 1, l.tier || 0); if (!EQUIPMENT[l.item].plane) ev.push({ type: 'good', text: `Producción: +1 lote de ${it.name.toLowerCase()}.` }); }
       }
     }
     if (l.quantity > 0) keep.push(l);
@@ -2799,6 +2834,14 @@ function battleHours(s, b, units, ev) {
         shots.push({ target, ...r, side: cv.side }); b.hits[cv.side]++; b.engaged[cv.key] = true;
       }
     }
+    // v18 [DISEÑO] bombarderos con base en tierra que vuelan sobre la zona: escuadrones virtuales cada AIR.navalEvery horas
+    if (b.landAir && b.hour % AIR.navalEvery === 0) for (const side of ['P', 'E']) {
+      const sq = b.landAir[side] || 0; if (sq <= 0) continue;
+      const foes = (side === 'P' ? sideB : sideA).filter(u => u.cls !== 'submarine');
+      if (!foes.length) continue;
+      const r = airWave(s, sq, foes, side);
+      b.shots[side] += r.tries; b.hits[side] += r.shots.length; shots.push(...r.shots);
+    }
     // daño de la hora: 60% a la vida; a la organización el 100% × (1 − vida/vidaMáx) [SUPUESTO]
     for (const x of shots) {
       const u = x.target;
@@ -2946,6 +2989,7 @@ function navalDay(s0, s, ev) {
     }
     for (const u of units) if (!b.start[u.key]) b.start[u.key] = { hp: u.obj.hp, org: u.obj.org };
     b.escort = escortEff;
+    b.landAir = s.airSea?.[z] && !s.airSea[z].struck ? { P: s.airSea[z].P, E: s.airSea[z].E } : null;
     battleHours(s, b, units, ev);
     for (const u of units) inBattle.add(u.key);
     removeSunk(s, b, units);
@@ -3307,9 +3351,13 @@ function landExchange(s, owner, from, to, att, defs, W, rA = 1, rD = 1) {
   const engD = Math.min(defHp, W.total / Math.max(1, SD.width)) / W.k;
   const atkA = engA * (SA.soft * (1 - SD.hardness) + SA.hard * SD.hardness) * armyQuality(owner, s) * supplyFactor(s, from, owner) * winterFactor(s, to, owner) * rA;
   const atkD = engD * (SD.soft * (1 - SA.hardness) + SD.hard * SA.hardness) * defQ * rD;
-  let hitsD = combatHits(atkA, engD * SD.def) / regionDefense(to), hitsA = combatHits(atkD, engA * (SA.brk + LAND.attackerDefShare * SA.def));
+  // v18: superioridad aérea enemiga y apoyo aéreo cercano (estado aéreo del día en la región)
+  const as = s.airStatus?.[to], pen = (sup) => 1 - AIR.supPenalty * Math.max(0, 2 * sup - 1);
+  const fA = as ? pen(as.supD) : 1, fD = as ? pen(as.supA) : 1;
+  let hitsD = combatHits(atkA * fA, engD * SD.def) / regionDefense(to), hitsA = combatHits(atkD * fD, engA * (SA.brk + LAND.attackerDefShare * SA.def));
   if (SD.armor > SA.pierce) hitsD *= LAND.armorReduction;
   if (SA.armor > SD.pierce) hitsA *= LAND.armorReduction;
+  if (as) { hitsD += as.casA / W.k; hitsA += as.casD / W.k; }
   return { SA, SD, defHp, defN, hitsD, hitsA, engA, engD };
 }
 // Ventaja esperada: días que aguanta el atacante ÷ días que aguanta el defensor (por organización). ≥ 1 = favorable.
@@ -3745,6 +3793,270 @@ function landDay(s, ev) {
   checkCapitulations(s, ev);
 }
 
+/* ---------- Guerra aérea (v18) ---------- */
+// Modelo para móvil: el jugador agrupa sus aviones en alas con una misión; la IA usa reservas abstractas por tipo de avión.
+// Cada día, sobre cada región con batallas terrestres y cada zona marítima con flotas enemigas, los bandos se enfrentan:
+// superioridad = poder aéreo propio ÷ total; el apoyo cercano suma impactos a la batalla; los bombarderos navales atacan flotas.
+const AIR_TYPES = ['fighter', 'cas', 'tac_bomber', 'nav_bomber'];
+const AIR_ROLE = { fighter: 'Superioridad aérea: protege a tus tropas y flotas y derriba aviones', cas: 'Apoyo cercano: ataca a las divisiones enemigas en batalla',
+  tac_bomber: 'Apoyo cercano (más resistente) o ataque naval', nav_bomber: 'Ataque naval contra flotas enemigas' };
+const AIR = {
+  wingMax: 300,          // [DISEÑO] aviones por ala (en HOI4 las alas suelen ser de 100; aquí más grandes para manejar menos alas en el móvil)
+  wingMin: 10,           // [DISEÑO] mínimo para formar un ala
+  refillPerDay: 0.1,     // [DISEÑO] parte del tamaño del ala que se repone por día desde la reserva
+  kill: 0.02,            // [DISEÑO] derribos por día = kill × Σ(aviones × ataque aéreo) ÷ defensa aérea media enemiga
+  agility: 0.01,         // [DISEÑO] ±1% de derribos por punto de diferencia de agilidad media
+  maxLossShare: 0.15,    // [DISEÑO] tope de pérdidas por combate aéreo por día y bando
+  supPenalty: 0.2,       // [DISEÑO] con superioridad enemiga total, el ataque terrestre cae un 20% (calibrado en simulación)
+  supMin: 0.3,           // [DISEÑO] eficacia de los bombarderos sin superioridad (30% → 100% con superioridad total)
+  casHit: 0.01,          // [DISEÑO] impactos de tierra por punto de ataque a tierra (calibrado en simulación)
+  aaHalf: 400,           // [DISEÑO] ataque antiaéreo que reduce a la mitad el daño del apoyo cercano
+  aaKill: 0.04,          // [DISEÑO] pérdidas diarias máximas de bombarderos por la AA (fracción)
+  navRef: 12,            // [DISEÑO] ataque naval de referencia (bombardero naval I)
+  squadronPlanes: 10,    // [DISEÑO] aviones por escuadrón en los ataques navales
+  navalEvery: 6,         // [DISEÑO] horas entre oleadas de los aviones con base en tierra
+  aiBuildPerMil: { peace: 0.1, war: 0.35 },   // [DISEÑO] aviones por fábrica militar y día (IA)
+  aiCapPerMil: 200,      // [DISEÑO] tope de aviones de la IA por fábrica militar
+  aiMix: { fighter: 0.45, cas: 0.15, tac_bomber: 0.3, nav_bomber: 0.1 },   // [DISEÑO] reparto de la producción de la IA
+  aiSeaFighters: 0.1, aiSeaTac: 0.2   // [DISEÑO] parte de los cazas / tácticos de la IA que vuela sobre el mar donde hay flotas del jugador
+};
+// [APROX.] aviones al empezar: orden de magnitud histórico (no son cifras de HOI4)
+const START_AIR = {
+  '1936': { DEU: { fighter: 400, cas: 100, tac_bomber: 300 }, GBR: { fighter: 450, tac_bomber: 300, nav_bomber: 100 }, FRA: { fighter: 450, tac_bomber: 300 },
+            ITA: { fighter: 400, tac_bomber: 350, nav_bomber: 80 }, SOV: { fighter: 1000, cas: 200, tac_bomber: 600 }, POL: { fighter: 120, tac_bomber: 80 }, CZE: { fighter: 100, tac_bomber: 50 } },
+  '1939': { DEU: { fighter: 1100, cas: 350, tac_bomber: 900, nav_bomber: 100 }, GBR: { fighter: 700, tac_bomber: 500, nav_bomber: 200 }, FRA: { fighter: 550, cas: 50, tac_bomber: 350 },
+            ITA: { fighter: 500, cas: 100, tac_bomber: 450, nav_bomber: 100 }, SOV: { fighter: 1600, cas: 400, tac_bomber: 900, nav_bomber: 100 }, POL: { fighter: 160, tac_bomber: 120 } }
+};
+function planeStats(s, c, type) {
+  const ms = EQUIP_MODELS[type], t = eqTier(s, c, type), lo = clamp(Math.floor(t), 0, ms.length - 1), hi = Math.min(ms.length - 1, lo + 1), f = t - lo, o = {};
+  for (const k of ['atk', 'def', 'agi', 'gnd', 'nav']) o[k] = ms[lo].air[k] + (ms[hi].air[k] - ms[lo].air[k]) * f;
+  const doc = 1 + techBonus(s, c, 'airDoc'), q = armyQuality(c, s);   // [DISEÑO] calidad de pilotos = la misma tabla de calidad del ejército
+  o.atk *= doc * q; o.gnd *= doc; o.nav *= doc;
+  return o;
+}
+const WING_NAMES = { fighter: 'Ala de cazas', cas: 'Ala de apoyo cercano', tac_bomber: 'Ala de bombarderos tácticos', nav_bomber: 'Ala de bombarderos navales' };
+function newWing(s, type, planes) {
+  const num = s.airWings.filter(w => w.type === type).reduce((t, w) => Math.max(t, w.num || 0), 0) + 1;
+  const w = { id: s.nextId++, type, num, name: `${WING_NAMES[type]} ${num}`, planes, size: AIR.wingMax, target: 'auto', lost: 0, kills: 0, sup: null };
+  s.airWings.push(w); return w;
+}
+function setupAir(s) {
+  Object.assign(s, { airWings: [], aiAir: {}, airStatus: {}, airSea: {}, airWarned: {} });
+  const start = START_AIR[s.startDate === '1936' ? '1936' : '1939'], P = s.playerCountry;
+  syncEqTiers(s);
+  for (const c of Object.keys(COUNTRIES)) {
+    const a = start[c] || {};
+    if (c !== P) { s.aiAir[c] = Object.fromEntries(AIR_TYPES.map(t => [t, a[t] || 0])); continue; }
+    for (const type of AIR_TYPES) { let left = a[type] || 0; while (left >= AIR.wingMin) { const q = Math.min(AIR.wingMax, left); newWing(s, type, q); left -= q; } }
+  }
+  return s;
+}
+// --- Acciones del jugador (puras) ---
+function createWing(s0, type) {
+  if (!EQUIPMENT[type]?.plane || (s0.equipment[type] || 0) < AIR.wingMin) return s0;
+  const s = clone(s0), q = Math.min(AIR.wingMax, Math.floor(s.equipment[type]));
+  receiveEquip(s, type, q, takeEquip(s, type, q));
+  const w = newWing(s, type, q);
+  addLog(s, `se forma «${w.name}» con ${q} aviones.`);
+  return s;
+}
+function disbandWing(s0, id) {
+  if (!s0.airWings.some(w => w.id === id)) return s0;
+  const s = clone(s0), w = s.airWings.find(x => x.id === id);
+  s.airWings = s.airWings.filter(x => x.id !== id);
+  if (w.planes > 0) addEquip(s, w.type, w.planes, Math.floor((s.fieldTier[w.type] ?? 0) + 1e-6));
+  addLog(s, `«${w.name}» se disuelve: ${Math.round(w.planes)} aviones vuelven a la reserva.`);
+  return s;
+}
+// Destinos posibles de un ala: automático, reserva, regiones del frente (o con batallas) y zonas marítimas junto a costa propia o aliada
+function wingTargets(s, w) {
+  const P = s.playerCountry, out = [{ id: 'auto', label: w.type === 'nav_bomber' ? 'Automático: flotas enemigas junto a tu costa' : 'Automático: todas tus batallas' }, { id: 'reserve', label: 'En reserva (no vuela, no tiene bajas)' }];
+  const mine = (id) => { const o = s.regions[id].ownerCountry; return o === P || (friendly(s, P, o) && !isAtWar(s, P, o)); };
+  if (w.type !== 'nav_bomber') {
+    const battle = new Set(s.landBattles.filter(b => b.owner === P || s.regions[b.to].ownerCountry === P || armyAt(s, b.to, P)).map(b => b.to));
+    const front = Object.keys(s.regions).filter(id => mine(id) && REGION_BY_ID[id].neighbors.some(nb => isAtWar(s, P, s.regions[nb].ownerCountry)));
+    for (const id of [...new Set([...battle, ...front])]) out.push({ id: 'r:' + id, label: `${REGION_BY_ID[id].name}${battle.has(id) ? ' · batalla' : ' · frente'}` });
+  }
+  for (const z of SEA_ZONES_DATA) if (z.coastalRegions.some(mine)) out.push({ id: 'z:' + z.id, label: `${z.name} (mar)${enemyFleetsIn(s, z.id).length ? ' · flota enemiga' : ''}` });
+  return out;
+}
+function setWingTarget(s0, id, target) {
+  const w0 = s0.airWings.find(w => w.id === id);
+  if (!w0 || !wingTargets(s0, w0).some(t => t.id === target)) return s0;
+  const s = clone(s0), w = s.airWings.find(x => x.id === id);
+  w.target = target; w.sup = null;
+  return s;
+}
+function wingTargetLabel(s, w) {
+  if (w.target === 'auto') return w.type === 'nav_bomber' ? 'Automático (mar)' : 'Automático (frente)';
+  if (w.target === 'reserve') return 'En reserva';
+  return w.target.startsWith('z:') ? SEA_BY_ID[w.target.slice(2)].name : REGION_BY_ID[w.target.slice(2)].name;
+}
+// --- Combate aéreo ---
+function airSide(list) {
+  let n = 0, pow = 0, def = 0, agi = 0;
+  for (const x of list) { n += x.planes; pow += x.planes * x.st.atk; def += x.planes * x.st.def; agi += x.planes * x.st.agi; }
+  return { n, pow, def: n ? def / n : 0, agi: n ? agi / n : 0 };
+}
+// aa1 = antiaéreo que protege al bando 1 (dispara a los bombarderos del bando 2) y viceversa
+function airClash(S1, S2, aa1, aa2) {
+  const a = airSide(S1), b = airSide(S2);
+  const sup1 = a.pow + b.pow > 0 ? a.pow / (a.pow + b.pow) : 0.5;
+  const shoot = (X, Y, attackers, targets) => {
+    if (!X.n || !Y.n) return;
+    const k = Math.min(Y.n * AIR.maxLossShare, AIR.kill * X.pow * clamp(1 + AIR.agility * (X.agi - Y.agi), 0.5, 1.5) / Math.max(1, Y.def));
+    for (const x of targets) x.loss = (x.loss || 0) + k * x.planes / Y.n;
+    for (const x of attackers) x.kills = (x.kills || 0) + (X.pow ? k * x.planes * x.st.atk / X.pow : 0);
+  };
+  shoot(a, b, S1, S2); shoot(b, a, S2, S1);
+  for (const [list, aa] of [[S1, aa2], [S2, aa1]]) for (const x of list) if (x.type !== 'fighter') x.loss = (x.loss || 0) + x.planes * AIR.aaKill * aa / (aa + AIR.aaHalf);
+  for (const x of [...S1, ...S2]) x.loss = Math.min(x.planes, x.loss || 0);
+  return { sup1, n1: a.n, n2: b.n, loss1: S1.reduce((t, x) => t + x.loss, 0), loss2: S2.reduce((t, x) => t + x.loss, 0) };
+}
+function applyAirLosses(s, list, sup) {
+  for (const x of list) {
+    if (x.wing) { x.wing.planes = Math.max(0, x.wing.planes - x.loss); x.wing.lost += x.loss; x.wing.kills += x.kills || 0; x.wing._s += sup(x); x.wing._n++; }
+    else if (s.aiAir[x.c]) s.aiAir[x.c][x.type] = Math.max(0, s.aiAir[x.c][x.type] - x.loss);
+  }
+}
+function groundHits(list, sup, aa) {
+  let g = 0;
+  for (const x of list) if (x.type === 'cas' || x.type === 'tac_bomber') g += (x.planes - x.loss) * x.st.gnd;
+  return g * AIR.casHit * (AIR.supMin + (1 - AIR.supMin) * sup) / (1 + aa / AIR.aaHalf);
+}
+function airOverRegion(s, L, list) {
+  const D = s.regions[L].ownerCountry;
+  const side = (c) => c === D || (friendly(s, c, D) && !isAtWar(s, c, D)) ? 'D' : isAtWar(s, c, D) ? 'A' : null;
+  const A = [], Dl = [];
+  for (const x of list) { const sd = side(x.c); if (!sd || x.planes < 0.5) continue; x.st = planeStats(s, x.c, x.type); (sd === 'A' ? A : Dl).push(x); }
+  if (!A.length && !Dl.length) return null;
+  let aaD = 0, aaA = 0;
+  for (const [c, a] of Object.entries(s.armies[L] || {})) if (side(c) === 'D') aaD += a.hp * stackStats(s, c, a).air;
+  for (const b of s.landBattles) if (b.to === L) { const a = armyAt(s, b.from, b.owner); if (a) aaA += a.hp * stackStats(s, b.owner, a).air; }
+  const r = airClash(A, Dl, aaA, aaD);
+  const st = { D, supA: r.sup1, supD: 1 - r.sup1, casA: groundHits(A, r.sup1, aaD), casD: groundHits(Dl, 1 - r.sup1, aaA), nA: r.n1, nD: r.n2, lossA: r.loss1, lossD: r.loss2 };
+  applyAirLosses(s, [...A, ...Dl], (x) => A.includes(x) ? r.sup1 : 1 - r.sup1);
+  return st;
+}
+// Una oleada de escuadrones contra barcos (la usan las batallas navales y los ataques diarios)
+function airWave(s, sq, foes, side) {
+  const C = NAVAL_COMBAT, live = foes.filter(u => u.obj.hp > 1e-9), out = { tries: 0, shots: [] };
+  if (!live.length || sq <= 0) return out;
+  const aa = live.reduce((t, u) => t + (u.aa || 0), 0) + C.convoyAA * live.filter(u => u.cls === 'convoy').length;
+  const p = C.air.hit * (1 - aa / (aa + C.air.aaHalf));
+  const n = Math.floor(sq) + (rnd(s) < sq % 1 ? 1 : 0);
+  for (let q = 0; q < n; q++) {
+    out.tries++;
+    if (rnd(s) >= p) continue;
+    const target = pickWeighted(s, live.map(u => ({ u, w: (C.air.weights[u.cls] || 1) * (1 + C.damagedBonusMax * (1 - u.obj.hp / u.maxHp)) })));
+    if (target) out.shots.push({ target, ...shotDamage(s, { cat: 'air', attack: C.air.dmg, pierce: 0, ignoresArmor: true }, target, 100), side });
+  }
+  return out;
+}
+// Ataque aéreo de un día contra flotas sin batalla naval en la zona
+function airStrikeDay(s, z, sq, foes, side, ev) {
+  const C = NAVAL_COMBAT; let hits = 0;
+  for (let h = 0; h < C.hoursPerDay; h += AIR.navalEvery) {
+    for (const x of airWave(s, sq, foes, side).shots) {
+      const u = x.target; if (u.obj.hp <= 0) continue;
+      u.obj.hp = Math.max(0, u.obj.hp - C.hpShare * x.dmg);
+      u.obj.org = Math.max(0, (u.obj.org ?? u.maxOrg) - x.dmg * Math.max(C.orgDamageMin, 1 - u.obj.hp / u.maxHp));
+      hits++;
+    }
+  }
+  const sunk = foes.filter(u => u.obj.hp <= 1e-9);
+  if (sunk.length) {
+    removeSunk(s, null, foes);
+    ev.push({ type: side === 'P' ? 'good' : 'bad', important: true, text: `${side === 'P' ? 'Tus bombarderos hunden' : 'Bombarderos enemigos hunden'} en ${SEA_BY_ID[z].name}: ${sunk.map(u => u.name).join(', ')}.` });
+  } else if (hits && side === 'E' && !((s.airWarned ||= {})[z] > s.day)) {
+    s.airWarned[z] = s.day + 7;
+    ev.push({ type: 'warn', text: `Bombarderos enemigos atacan a tu flota en ${SEA_BY_ID[z].name} (${hits} impactos). Manda cazas a esa zona para protegerla.` });
+  }
+  return hits;
+}
+function airOverSea(s, z, list, ev) {
+  const P = s.playerCountry, Pl = [], El = [];
+  for (const x of list) { if (x.planes < 0.5) continue; x.st = planeStats(s, x.c, x.type); (x.c === P ? Pl : El).push(x); }
+  if (!Pl.length && !El.length) return;
+  const eShips = enemyFleetsIn(s, z).flatMap(f => f.ships.map(o => combatUnitFromShip('ai:' + o.id, o, 'E', o.hull, o.modules, `${o.name} (${countryName(f.owner)})`))).filter(u => u.obj.hp > 1e-9);
+  const pShips = playerFleets(s).filter(f => f.zone === z).flatMap(f => fleetShips(s, f).map(x => combatUnitFromShip('ship:' + x.obj.id, x.obj, 'P', x.hull, x.modules, x.name))).filter(u => u.obj.hp > 1e-9);
+  const k = 2;   // [DISEÑO] la AA naval está en la escala de los portaaviones (semivalor 120): se lleva a la escala aérea
+  const r = airClash(Pl, El, k * pShips.reduce((t, u) => t + (u.aa || 0), 0), k * eShips.reduce((t, u) => t + (u.aa || 0), 0));
+  applyAirLosses(s, [...Pl, ...El], (x) => Pl.includes(x) ? r.sup1 : 1 - r.sup1);
+  const squads = (L, sup) => L.reduce((t, x) => t + (x.planes - x.loss) * x.st.nav, 0) / AIR.navRef / AIR.squadronPlanes * (AIR.supMin + (1 - AIR.supMin) * sup);
+  const rec = s.airSea[z] = { P: eShips.length ? squads(Pl, r.sup1) : 0, E: pShips.length ? squads(El, 1 - r.sup1) : 0, supP: r.sup1, nP: r.n1, nE: r.n2, lossP: r.loss1, lossE: r.loss2, struck: false, hitsP: 0, hitsE: 0 };
+  if (s.battles?.[z]) return;   // hay batalla naval: los aviones entran en sus oleadas horarias
+  rec.struck = true;
+  if (rec.P > 0) rec.hitsP = airStrikeDay(s, z, rec.P, eShips, 'P', ev);
+  if (rec.E > 0) rec.hitsE = airStrikeDay(s, z, rec.E, pShips, 'E', ev);
+}
+function airDay(s, ev) {
+  if (!s.airWings) return;
+  const P = s.playerCountry;
+  s.airStatus = {}; s.airSea = {};
+  // 1) producción de la IA (abstracta, según sus fábricas militares)
+  for (const [c, A] of Object.entries(s.aiAir)) {
+    if (s.capitulated?.[c]) { for (const t of AIR_TYPES) A[t] = 0; continue; }
+    const own = ownedRegions(s, c); if (!own.length) continue;
+    const mil = own.reduce((t, id) => t + (s.regions[id].coreOf === c ? REGION_BY_ID[id].buildings.milFactories : 0), 0);
+    if (AIR_TYPES.reduce((t, k) => t + A[k], 0) >= mil * AIR.aiCapPerMil) continue;
+    const war = enemiesOf(s, c).length > 0;
+    const add = mil * AIR.aiBuildPerMil[war ? 'war' : 'peace'] * (war ? LAND.mobilization[c] || 1 : 1) * (1 + techBonus(s, c, 'production'));
+    const types = AIR_TYPES.filter(k => k === 'fighter' || hasTech(s, c, EQUIPMENT[k].tech)), wsum = types.reduce((t, k) => t + AIR.aiMix[k], 0);
+    for (const k of types) A[k] += add * AIR.aiMix[k] / wsum;
+  }
+  // 2) alas del jugador: se reponen desde la reserva
+  for (const w of s.airWings) {
+    const q = Math.min(w.size - w.planes, w.size * AIR.refillPerDay, s.equipment[w.type] || 0);
+    if (q >= 1) { receiveEquip(s, w.type, q, takeEquip(s, w.type, q)); w.planes += q; }
+    w._s = 0; w._n = 0;
+  }
+  // 3) cielo de las batallas terrestres
+  const locs = [...new Set(s.landBattles.map(b => b.to))];
+  const involved = {}, inv = (c, L) => (involved[c] ||= new Set()).add(L);
+  for (const b of s.landBattles) { inv(b.owner, b.to); inv(s.regions[b.to].ownerCountry, b.to); for (const d of defendersAt(s, b.to, b.owner)) inv(d.c, b.to); }
+  const land = {}, put = (L, x) => (land[L] ||= []).push(x);
+  for (const [c, set] of Object.entries(involved)) {
+    if (c === P || !s.aiAir[c]) continue;
+    const Ls = [...set];
+    for (const type of ['fighter', 'cas', 'tac_bomber']) {
+      const n = s.aiAir[c][type] * (type === 'fighter' ? 1 - AIR.aiSeaFighters : type === 'tac_bomber' ? 1 - AIR.aiSeaTac : 1);
+      if (n >= 1) for (const L of Ls) put(L, { c, type, planes: n / Ls.length });
+    }
+  }
+  const wingLocs = (w) => w.target === 'auto' ? [...(involved[P] || [])] : w.target.startsWith('r:') ? locs.filter(L => L === w.target.slice(2) || REGION_BY_ID[w.target.slice(2)].neighbors.includes(L)) : [];
+  for (const w of s.airWings) {
+    if (w.type === 'nav_bomber' || w.planes < 1 || w.target === 'reserve') continue;
+    const Ls = wingLocs(w); if (!Ls.length) continue;
+    for (const L of Ls) put(L, { c: P, type: w.type, planes: w.planes / Ls.length, wing: w });
+  }
+  for (const L of locs) { const st = airOverRegion(s, L, land[L] || []); if (st) s.airStatus[L] = st; }
+  // 4) cielo de las zonas marítimas con flotas del jugador o enemigas
+  const mineCoast = (z) => SEA_BY_ID[z].coastalRegions.some(id => { const o = s.regions[id].ownerCountry; return o === P || (friendly(s, P, o) && !isAtWar(s, P, o)); });
+  const pZones = new Set(playerFleets(s).filter(f => fleetShips(s, f).length).map(f => f.zone));
+  const eZones = new Set(SEA_ZONES_DATA.map(z => z.id).filter(z => enemyFleetsIn(s, z).some(f => f.ships.length)));
+  const sea = {}, putSea = (z, x) => (sea[z] ||= []).push(x);
+  for (const [c, A] of Object.entries(s.aiAir)) {
+    if (!isAtWar(s, c, P)) continue;
+    const Zs = [...pZones].filter(z => SEA_BY_ID[z].coastalRegions.some(id => s.regions[id].ownerCountry === c));
+    if (!Zs.length) continue;
+    for (const [type, share] of [['nav_bomber', 1], ['fighter', AIR.aiSeaFighters], ['tac_bomber', AIR.aiSeaTac]]) if (A[type] * share >= 1) for (const z of Zs) putSea(z, { c, type, planes: A[type] * share / Zs.length });
+  }
+  for (const w of s.airWings) {
+    if (w.planes < 1 || w.target === 'reserve') continue;
+    const Zs = w.target.startsWith('z:') ? [w.target.slice(2)] : w.target === 'auto' && w.type === 'nav_bomber' ? [...eZones].filter(mineCoast) : [];
+    if (!Zs.length) continue;
+    for (const z of Zs) putSea(z, { c: P, type: w.type, planes: w.planes / Zs.length, wing: w });
+  }
+  for (const z of Object.keys(sea)) airOverSea(s, z, sea[z], ev);
+  for (const w of s.airWings) { w.sup = w._n ? w._s / w._n : null; delete w._s; delete w._n; }   // superioridad media donde combatió hoy
+}
+// Resumen de la fuerza aérea de un país (para la interfaz)
+function airTotals(s, c) {
+  if (c === s.playerCountry) { const o = Object.fromEntries(AIR_TYPES.map(t => [t, 0])); for (const w of s.airWings || []) o[w.type] += w.planes; return o; }
+  return s.aiAir?.[c] || Object.fromEntries(AIR_TYPES.map(t => [t, 0]));
+}
+
 /* ---------- Avance de un día ---------- */
 function advanceDay(s0) {
   if (s0.gameOver) return { state: s0, events: [] };
@@ -3756,6 +4068,7 @@ function advanceDay(s0) {
   intelDay(s, ev);
   productionDay(s, ev);
   shipyardDay(s, ev);
+  airDay(s, ev);
   navalDay(s0, s, ev);
   researchDay(s, ev);
   landDay(s, ev);
@@ -3985,6 +4298,14 @@ function migrate(saved) {
     syncEqTiers(s);
     for (const l of s.productionLines || []) if (l.kind === 'equipment' && EQUIP_MODELS[l.item] && l.tier == null) l.tier = researchedModel(s, s.playerCountry, l.item);
     s.version = 17;
+  }
+  if (s.version === 17) {
+    // v18: guerra aérea. Tecnologías aéreas iniciales según la fecha, aviones iniciales (alas del jugador, reservas de la IA)
+    const st = START_TECHS[s.startDate === '1936' ? '1936' : '1939'];
+    for (const [c, r] of Object.entries(s.research || {})) for (const t of [...st.all, ...(MAJORS.includes(c) ? st.majors : []), ...(st[c] || [])]) if (TECHS[t].cat === 'air' && !r.done.includes(t)) r.done.push(t);
+    normalizeEquipment(s.equipment ||= {});
+    setupAir(s);
+    s.version = 18;
   }
   return s.version === CONFIG.schemaVersion ? { state: s, migratedFrom: v < CONFIG.schemaVersion ? v : null } : { state: null };
 }
@@ -5018,7 +5339,7 @@ function newLineSheetHtml() {
   const nl = ui.newLine;
   const kinds = [['equipment', 'Equipo'], ['ship', 'Barco'], ['convoy', 'Convoy']];
   let h = `<h2>Nueva línea de producción</h2><div class="seg">${kinds.map(([k, l]) => `<button class="${nl.kind === k ? 'on' : ''}" data-act="nlkind" data-v="${k}">${l}</button>`).join('')}</div>`;
-  if (nl.kind === 'equipment') h += Object.entries(EQUIPMENT).filter(([, e]) => !e.tech || hasTech(state, state.playerCountry, e.tech)).map(([k, e]) => `<button class="opt ${nl.item === k ? 'on' : ''}" data-act="nlitem" data-v="${k}"><b>${e.name}</b><small>${e.cost} puntos por lote · usa ${Object.entries(e.needs).map(([r, v]) => `${v} de ${RESOURCES[r].name.toLowerCase()}`).join(', ')} por fábrica y día</small></button>`).join('');
+  if (nl.kind === 'equipment') h += Object.entries(EQUIPMENT).filter(([, e]) => !e.tech || hasTech(state, state.playerCountry, e.tech)).map(([k, e]) => `<button class="opt ${nl.item === k ? 'on' : ''}" data-act="nlitem" data-v="${k}"><b>${e.name}</b><small>${e.cost} puntos por ${e.plane ? 'avión' : 'lote'} · usa ${Object.entries(e.needs).map(([r, v]) => `${v} de ${RESOURCES[r].name.toLowerCase()}`).join(', ')} por fábrica y día</small></button>`).join('');
   else if (nl.kind === 'ship') h += state.templates.map(t => { const st = designStats(t.hull, t.modules); return `<button class="opt ${nl.item === t.id ? 'on' : ''}" data-act="nlitem" data-v="${t.id}"><b>${t.name}</b><small>${HULLS[t.hull].name} · ${fmt1(st.cost)} puntos · ${st.buildDays} días con 1 astillero</small></button>`; }).join('') || '<div class="empty">No hay plantillas: diseña un barco primero.</div>';
   else h += `<div class="card"><b>Convoy</b><div class="mut">${CONVOY_COST} puntos [REAL]. Se suma a tu reserva de convoyes.</div></div>`;
   const draft = { kind: nl.kind, item: nl.kind === 'convoy' ? 'convoy' : nl.item, quantity: nl.qty, assigned: nl.assigned, progress: 0 };
@@ -5201,6 +5522,7 @@ function sheetHtml() {
     case 'gameover': return gameOverHtml();
     case 'event': return eventSheetHtml();
     case 'divdesign': return divDesignerHtml();
+    case 'wing': return wingSheetHtml();
     default: return null;
   }
 }
@@ -5326,19 +5648,21 @@ function divDesignerHtml() {
   return h;
 }
 // Pestaña Investigación
-const STAT_NAMES = { soft: 'ataque blando', hard: 'ataque duro', brk: 'penetración', armor: 'blindaje', pierce: 'perforación', def: 'defensa' };
+const STAT_NAMES = { soft: 'ataque blando', hard: 'ataque duro', brk: 'penetración', armor: 'blindaje', pierce: 'perforación', def: 'defensa', air: 'ataque antiaéreo' };
 function techKind(t) { const fx = TECHS[t].fx; return fx.model ? 'prod' : fx.modules ? 'ship' : 'direct'; }
 function techEffectText(t) {
   const fx = TECHS[t].fx, out = [];
   if (fx.unlock) out.push('desbloquea ' + fx.unlock.map(batName).join(', ').toLowerCase());
   if (fx.model) {
     const m = EQUIP_MODELS[fx.model.eq][fx.model.tier], prev = EQUIP_MODELS[fx.model.eq][fx.model.tier - 1];
-    if (m.stats) out.push(`nuevo modelo ${m.name}: ataque ${m.stats.soft}/${m.stats.hard}, defensa ${m.stats.def}, penetración ${m.stats.brk}, perforación ${m.stats.pierce} por batallón`);
+    if (m.air) out.push(`nuevo modelo ${m.name}: ${m.air.atk ? `ataque aéreo ${m.air.atk}, ` : ''}defensa aérea ${m.air.def}, agilidad ${m.air.agi}${m.air.gnd ? `, ataque a tierra ${m.air.gnd}` : ''}${m.air.nav ? `, ataque naval ${m.air.nav}` : ''}`);
+    else if (m.stats) out.push(`nuevo modelo ${m.name}: ataque ${m.stats.soft}/${m.stats.hard}, defensa ${m.stats.def}, penetración ${m.stats.brk}, perforación ${m.stats.pierce} por batallón`);
     else if (prev) out.push(`nuevo modelo ${m.name}: ${Object.entries(m.mult).map(([st, v]) => `${STAT_NAMES[st]} +${Math.round((v / (prev.mult[st] || 1) - 1) * 100)}%`).join(', ')}`);
     else out.push(`modelo ${m.name}`);
   }
   for (const [k, m] of Object.entries(fx.supPct || {})) out.push(`${batName(k).toLowerCase()}: ${Object.entries(m).map(([st, v]) => `${st === 'defPct' ? 'defensa' : 'ataque'} de la división +${Math.round(v * 100)}%`).join(', ')}`);
   if (fx.docOrg) out.push(`organización +${Math.round(fx.docOrg * 100)}% y ataque +${Math.round(fx.docAtk * 100)}% en todas las divisiones`);
+  if (fx.airDoc) out.push(`ataque aéreo, a tierra y naval de todos tus aviones +${Math.round(fx.airDoc * 100)}%`);
   if (fx.production) out.push(`producción +${Math.round(fx.production * 100)}%`);
   if (fx.modules) out.push('módulos: ' + fx.modules.map(m => MODULES[m].name).join(', '));
   return out.join(' · ');
@@ -5408,6 +5732,7 @@ function armyBlock(id) {
   h += others.map(([c, a]) => `<div class="kv"><span>${countryDot(c)} ${countryName(c)}</span><span>${a.n} div. · fuerza ${Math.round(a.hp / a.n * 100)}% · org. ${Math.round(a.org * 100)}%</span></div><div class="mut" style="margin:-2px 0 4px">${compText(state, c, a)}</div>`).join('');
   const incoming = state.landBattles.filter(b => b.to === id);
   h += incoming.map(b => `<div class="tag bad" style="margin:4px 0">${countryName(b.owner)} ataca desde ${REGION_BY_ID[b.from].name} · día ${b.days}</div>`).join('');
+  h += airLine(id);
   if (mine) {
     const fight = inBattleFrom(state, id, P);
     h += `<div class="card"><div class="row"><b>Tus divisiones: ${mine.n}</b><span class="mut">fuerza ${Math.round(mine.hp / mine.n * 100)}% · org. ${Math.round(mine.org * 100)}%</span></div>
@@ -5431,7 +5756,67 @@ function armyBlock(id) {
   } else if (!others.length) h += '<div class="empty">Sin divisiones.</div>';
   return h;
 }
+/* ---------- Interfaz de la guerra aérea (v18) ---------- */
+// Silueta vista desde arriba, dibujada con código; color según el tipo
+const PLANE_COLOR = { fighter: '#8fbbe8', cas: '#e3b552', tac_bomber: '#de8a62', nav_bomber: '#72c4a4' };
+function planeIcon(type, sz = 22) {
+  const c = PLANE_COLOR[type], big = type === 'tac_bomber' || type === 'nav_bomber';
+  const body = big ? 'M12 2c.9 0 1.3 1 1.3 2.3V9l9 3.6v2.2l-9-2.2v5l2.6 2v1.6L12 20.4l-3.9.8v-1.6l2.6-2v-5l-9 2.2v-2.2l9-3.6V4.3C10.7 3 11.1 2 12 2z'
+    : 'M12 2.5c.7 0 1.1.9 1.1 2V9.5l7.4 3.2v1.8l-7.4-1.8v4.6l2.1 1.6v1.4L12 19.6l-3.2.7v-1.4l2.1-1.6v-4.6l-7.4 1.8v-1.8l7.4-3.2V4.5c0-1.1.4-2 1.1-2z';
+  const extra = big ? `<rect x="6" y="10.6" width="1.6" height="2.6" rx=".5" fill="${c}"/><rect x="16.4" y="10.6" width="1.6" height="2.6" rx=".5" fill="${c}"/>` : '';
+  const mark = type === 'nav_bomber' ? '<path d="M10.6 16.2h2.8" stroke="#123" stroke-width="1"/>' : type === 'cas' ? '<circle cx="12" cy="11.5" r="1.1" fill="#123"/>' : '';
+  return `<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" aria-hidden="true" style="vertical-align:middle"><path fill="${c}" d="${body}"/>${extra}${mark}</svg>`;
+}
+function supText(sup) { return sup == null ? '' : `superioridad ${Math.round(sup * 100)}%`; }
+function airLine(id) {
+  const a = state.airStatus?.[id]; if (!a) return '';
+  const P = state.playerCountry, mineD = a.D === P || (friendly(state, P, a.D) && !isAtWar(state, P, a.D));
+  const side = mineD ? 'D' : isAtWar(state, P, a.D) ? 'A' : null;
+  if (!side) return `<div class="mut">Aire: ${Math.round(a.nA)} aviones atacantes contra ${Math.round(a.nD)} defensores.</div>`;
+  const own = side === 'A' ? a.supA : a.supD, cOwn = side === 'A' ? a.casA : a.casD, cEn = side === 'A' ? a.casD : a.casA;
+  return `<div class="mut">${planeIcon('fighter', 16)} Aire: tu bando ${Math.round(side === 'A' ? a.nA : a.nD)} aviones, el enemigo ${Math.round(side === 'A' ? a.nD : a.nA)} · ${supText(own)} · apoyo cercano ${fmt1(cOwn)} contra ${fmt1(cEn)} impactos/día</div>`;
+}
+function airHtml() {
+  const P = state.playerCountry, wings = state.airWings || [], tot = airTotals(state, P);
+  const sum = AIR_TYPES.reduce((t, k) => t + tot[k], 0);
+  const reserve = AIR_TYPES.filter(k => (state.equipment[k] || 0) >= 0.5).map(k => state.eqTiers?.[k]
+    ? state.eqTiers[k].map((q, i) => q >= 0.5 ? `${modelName(k, i).toLowerCase()} ${Math.floor(q)}` : '').filter(Boolean).join(' · ')
+    : `${EQUIPMENT[k].name.toLowerCase()} ${Math.floor(state.equipment[k])}`).join(' · ');
+  let h = `<div class="card"><div class="row"><b>Fuerza aérea: ${fmt(Math.round(sum))} aviones</b><span class="mut">${wings.length} ${wings.length === 1 ? 'ala' : 'alas'}</span></div>
+    <div class="mut">${AIR_TYPES.map(k => `${planeIcon(k, 16)} ${Math.round(tot[k])}`).join(' &nbsp; ')}</div>
+    <div class="mut">Reserva: ${reserve || 'sin aviones (prodúcelos en Producción)'}</div>
+    <div class="mut">Modelos en uso: ${AIR_TYPES.filter(k => tot[k] >= 0.5).map(k => { const ft = state.fieldTier?.[k] ?? 0, lo = Math.floor(ft + 1e-6);
+      return ft - lo > 0.01 ? `${modelName(k, lo).toLowerCase()} → ${EQUIP_MODELS[k][lo + 1].name} (${Math.round((ft - lo) * 100)}%)` : modelName(k, lo).toLowerCase(); }).join(' · ') || '—'}</div></div>`;
+  h += `<div class="section">Formar un ala nueva (hasta ${AIR.wingMax} aviones de la reserva)</div><div class="air-new">${AIR_TYPES.map(k => {
+    const have = Math.floor(state.equipment[k] || 0);
+    return `<button data-act="wingnew" data-v="${k}"${have < AIR.wingMin ? ' disabled' : ''}>${planeIcon(k)} ${EQUIPMENT[k].name}<small>${have} en reserva</small></button>`; }).join('')}</div>`;
+  h += `<div class="section">Alas</div>`;
+  h += wings.map(w => `<div class="card"><div class="row"><b>${planeIcon(w.type)} ${w.name}</b><span class="mut">${Math.round(w.planes)}/${w.size}</span></div>
+      <div class="mut">${modelName(w.type, Math.floor((state.fieldTier?.[w.type] ?? 0) + 1e-6))} · ${AIR_ROLE[w.type].split(':')[0]}</div>
+      <div class="mut">Misión: <b>${wingTargetLabel(state, w)}</b>${w.sup != null ? ` · ${supText(w.sup)}` : w.target === 'reserve' ? '' : ' · sin combate hoy'} · bajas ${Math.round(w.lost)} · derribos ${Math.round(w.kills)}</div>
+      <div class="row" style="margin-top:6px;gap:8px"><button style="flex:1" data-act="wingmission" data-id="${w.id}">Misión</button><button class="danger" data-act="wingdisband" data-id="${w.id}">Disolver</button></div></div>`).join('') || '<div class="empty">No tienes alas. Produce aviones y forma una.</div>';
+  const P2 = (L) => { const a = state.airStatus[L]; return a.D === P || friendly(state, P, a.D) || isAtWar(state, P, a.D); };
+  const land = Object.keys(state.airStatus || {}).filter(P2), sea = Object.entries(state.airSea || {});
+  if (land.length || sea.length) {
+    h += `<div class="section">Cielo hoy</div>`;
+    h += land.map(L => `<div class="alert"><div class="txt">${REGION_BY_ID[L].name}<small>${airLine(L).replace(/<[^>]+>/g, '').replace(/^\s*Aire: /, '')}</small></div><button data-go="${L}">Ver</button></div>`).join('');
+    h += sea.map(([z, a]) => `<div class="alert"><div class="txt">${SEA_BY_ID[z].name} (mar)<small>tuyos ${Math.round(a.nP)} · enemigos ${Math.round(a.nE)} · ${supText(a.supP)}${a.struck ? ` · impactos: tuyos ${a.hitsP}, enemigos ${a.hitsE}` : ' · dentro de la batalla naval'}</small></div></div>`).join('');
+  }
+  h += `<div class="note">Cada día, sobre cada batalla, el bando con más poder aéreo (cazas sobre todo) gana superioridad: sus bombarderos rinden más y el ataque terrestre enemigo cae hasta un ${Math.round(AIR.supPenalty * 100)}%. El apoyo cercano suma impactos a la batalla; la artillería antiaérea de las divisiones lo reduce. Los bombarderos navales atacan flotas en las zonas junto a tu costa. Las alas se reponen solas desde la reserva (${Math.round(AIR.refillPerDay * 100)}% por día) y se modernizan al producir modelos nuevos.</div>`;
+  return h;
+}
+function wingSheetHtml() {
+  const w = state.airWings.find(x => x.id === ui.wing);
+  if (!w) return '<div class="empty">El ala ya no existe.</div>';
+  return `<h2>${planeIcon(w.type, 26)} ${w.name}</h2><div class="sub">${AIR_ROLE[w.type]}</div>
+    <div class="btn-list" style="flex-direction:column">${wingTargets(state, w).map(t => `<button class="opt ${w.target === t.id ? 'on' : ''}" data-act="wingtarget" data-v="${t.id}"><b>${t.label}</b></button>`).join('')}</div>
+    <div class="note">Sobre una región, el ala combate en las batallas de esa región y de sus vecinas. En el mar, protege tus flotas (cazas) o ataca las enemigas (bombarderos).</div>`;
+}
 function armyHtml() {
+  const sec = `<div class="seg top">${[['land', 'Tierra'], ['air', `Aire (${(state.airWings || []).length})`]].map(([k, l]) => `<button class="${(ui.armySection || 'land') === k ? 'on' : ''}" data-act="armysec" data-v="${k}">${l}</button>`).join('')}</div>`;
+  return sec + (ui.armySection === 'air' ? airHtml() : landArmyHtml());
+}
+function landArmyHtml() {
   const P = state.playerCountry, n = state.nation;
   const total = countryDivisions(state, P), q = ui.trainQty || 1;
   const stacks = Object.entries(state.armies).filter(([id, st]) => st[P]).map(([id, st]) => ({ id, a: st[P] })).sort((x, y) => y.a.n - x.a.n);
@@ -5791,6 +6176,11 @@ function onAct(el) {
     case 'trainqty': ui.trainQty = clamp((ui.trainQty || 1) + parseInt(el.dataset.d, 10), 1, 50); return refresh();
     case 'train': { const n = ui.trainQty || 1, next = trainDivisions(state, n, id); if (next !== state) toast(`Entrenando ${divsText(n)}`, 'good'); return commit(next); }
     case 'ddopen': return openDivDesigner(id || null);
+    case 'armysec': ui.armySection = v; return refresh();
+    case 'wingnew': { const next = createWing(state, v); if (next !== state) toast(`${WING_NAMES[v]} formada`, 'good'); return commit(next); }
+    case 'wingmission': ui.wing = parseInt(id, 10); return openSheet('wing', wingSheetHtml());
+    case 'wingtarget': { const next = setWingTarget(state, ui.wing, v); closeSheet(); return commit(next); }
+    case 'wingdisband': { const w = state.airWings.find(x => x.id === parseInt(id, 10)); if (!w) return; toast(`${w.name} disuelta: los aviones vuelven a la reserva`, 'info'); return commit(disbandWing(state, w.id)); }
     case 'ddbat': ui.dd.name = $('dd-name')?.value ?? ui.dd.name; ui.dd.pick = { kind: 'bat', i: parseInt(el.dataset.i, 10) }; return refreshSheet();
     case 'ddsup': ui.dd.name = $('dd-name')?.value ?? ui.dd.name; ui.dd.pick = { kind: 'sup', i: parseInt(el.dataset.i, 10) }; return refreshSheet();
     case 'ddback': ui.dd.pick = null; return refreshSheet();
@@ -5906,8 +6296,8 @@ function onAct(el) {
     case 'nlkind':
       ui.newLine.kind = v; ui.newLine.item = v === 'equipment' ? 'infantry' : v === 'ship' ? (state.templates[0]?.id ?? null) : 'convoy';
       ui.newLine.assigned = Math.min(ui.newLine.assigned || 1, v === 'equipment' ? freeMil(state) : freeDock(state)); return refreshSheet();
-    case 'nlitem': ui.newLine.item = ui.newLine.kind === 'ship' ? parseInt(v, 10) : v; return refreshSheet();
-    case 'nlqty': ui.newLine.qty = clamp(ui.newLine.qty + parseInt(el.dataset.d, 10), 1, ECONOMY.maxLineQuantity); return refreshSheet();
+    case 'nlitem': ui.newLine.item = ui.newLine.kind === 'ship' ? parseInt(v, 10) : v; if (EQUIPMENT[v]?.plane && ui.newLine.qty < ECONOMY.planeStep) ui.newLine.qty = 50; ui.newLine.qty = Math.min(ui.newLine.qty, lineMaxQty(ui.newLine.kind, ui.newLine.item)); return refreshSheet();
+    case 'nlqty': { const nl = ui.newLine; nl.qty = clamp(nl.qty + parseInt(el.dataset.d, 10) * qtyStep(nl.kind, nl.item), 1, lineMaxQty(nl.kind, nl.item)); return refreshSheet(); }
     case 'nlassign': {
       const free = ui.newLine.kind === 'equipment' ? freeMil(state) : freeDock(state);
       ui.newLine.assigned = clamp(ui.newLine.assigned + parseInt(el.dataset.d, 10), 0, Math.min(free, ECONOMY.maxAssignedPerLine)); return refreshSheet();
@@ -5919,7 +6309,7 @@ function onAct(el) {
     }
     case 'lineassign': { const l = state.productionLines.find(x => x.id === parseInt(id, 10)); return commit(setLineAssigned(state, l.id, l.assigned + parseInt(el.dataset.d, 10))); }
     case 'lineupgrade': return commit(upgradeLine(state, parseInt(id, 10)));
-    case 'lineqty': { const l = state.productionLines.find(x => x.id === parseInt(id, 10)); return commit(setLineQuantity(state, l.id, l.quantity + parseInt(el.dataset.d, 10))); }
+    case 'lineqty': { const l = state.productionLines.find(x => x.id === parseInt(id, 10)); return commit(setLineQuantity(state, l.id, l.quantity + parseInt(el.dataset.d, 10) * qtyStep(l.kind, l.item))); }
     case 'lineremove': return commit(removeLine(state, parseInt(id, 10)));
     case 'refit': ui.refit = { shipId: parseInt(id, 10), step: 'slot', slot: null, mod: null }; return openSheet('refit', refitSheetHtml());
     case 'refitslot': Object.assign(ui.refit, { slot: parseInt(el.dataset.i, 10), step: 'module' }); return refreshSheet();
