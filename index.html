@@ -255,6 +255,16 @@
   .chips.wrap .chip { color: var(--text); }
   .chips.wrap .chip.on { color: #20180a; }
   .ship-svg { width: 100%; height: auto; display: block; margin-top: 8px; border-radius: 10px; border: 1px solid #2c4150; }
+  .dd-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+  .dd-col { display: flex; flex-direction: column; gap: 4px; }
+  .dd-cell { min-height: 52px; padding: 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; border-style: dashed; color: var(--muted); }
+  .dd-cell.full { border-style: solid; border-color: var(--olive); color: var(--text); }
+  .dd-cell small { font-size: 14px; line-height: 1.05; text-align: center; overflow: hidden; text-overflow: ellipsis; max-width: 100%; white-space: nowrap; }
+  .dd-name { width: 100%; font-size: 16px; padding: 10px; margin: 4px 0 6px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 10px; }
+  .dd-mini { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); font-size: 14px; }
+  .bat-ico { vertical-align: middle; }
+  .card.tech.done { opacity: .7; }
+  nav.bottom button { min-width: 0; }
   .slot-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .slot { min-height: 56px; text-align: left; display: flex; flex-direction: column; justify-content: center; border-style: dashed; font-size: 15px; }
   .slot small { color: var(--muted); font-weight: 400; font-size: 14px; }
@@ -362,6 +372,7 @@
       <button id="outliner-btn" aria-label="Resumen">RESUMEN <span class="count" id="alert-count">0</span></button>
     </section>
     <section class="view" id="view-army"><div class="pad" id="army-view"></div></section>
+    <section class="view" id="view-research"><div class="pad" id="research-view"></div></section>
     <section class="view" id="view-production"><div class="pad" id="production-view"></div></section>
     <section class="view" id="view-fleet"><div class="pad" id="fleet-view"></div></section>
     <section class="view" id="view-intel"><div class="pad" id="intel-view"></div></section>
@@ -385,7 +396,7 @@
 const CONFIG = {
   saveKey: 'frente1939_save',
   legacySaveKeys: ['mareas_de_ceniza_save'],  // guardado de la v1 (mapa ficticio)
-  schemaVersion: 15,
+  schemaVersion: 16,
   defaultSeed: 19390901,
   startDateUTC: Date.UTC(1939, 8, 1),          // escenario de prueba (y guardados anteriores a la v14)
   politicalPowerPerDay: 2,                     // [DISEÑO]
@@ -517,8 +528,16 @@ const STOCK_RESOURCES = ['steel', 'aluminium', 'tungsten', 'chromium', 'rubber']
 const EQUIPMENT = {
   infantry:    { name: 'Equipo de infantería', cost: 25, needs: { steel: 0.2 } },
   support:     { name: 'Equipo de apoyo',      cost: 40, needs: { steel: 0.2, tungsten: 0.05 } },
-  armored_car: { name: 'Autos blindados',      cost: 60, needs: { steel: 0.3, chromium: 0.05 } }
+  armored_car: { name: 'Autos blindados',      cost: 60, needs: { steel: 0.3, chromium: 0.05 } },
+  // v16: [APROX.] costo = costo de producción del batallón en la wiki de HOI4 × 25/43 (el lote de infantería vale 25 y en la wiki 43); recursos [DISEÑO]
+  artillery:   { name: 'Artillería',           cost: 73,  needs: { steel: 0.3, tungsten: 0.05 }, tech: 'art0' },
+  anti_tank:   { name: 'Antitanque',           cost: 84,  needs: { steel: 0.3, tungsten: 0.1 },  tech: 'at1' },
+  anti_air:    { name: 'Antiaéreo',            cost: 70,  needs: { steel: 0.2, aluminium: 0.05 }, tech: 'aa1' },
+  motorized:   { name: 'Camiones',             cost: 73,  needs: { steel: 0.2, rubber: 0.1 },    tech: 'motorized' },
+  light_tank:  { name: 'Tanques ligeros',      cost: 279, needs: { steel: 0.4, chromium: 0.05 }, tech: 'lt0' },
+  medium_tank: { name: 'Tanques medios',       cost: 349, needs: { steel: 0.5, chromium: 0.1 },  tech: 'mt0' }
 };
+function normalizeEquipment(e) { for (const k of Object.keys(EQUIPMENT)) e[k] = e[k] || 0; return e; }
 const NAVAL_LINE_NEEDS = { steel: 0.25, chromium: 0.05 };  // [DISEÑO] por astillero y día
 const CONVOY_COST = 70;                                    // [REAL] costo de producción de un convoy
 // [DISEÑO] Reservas iniciales por país (las fábricas y astilleros salen ahora de los estados).
@@ -615,10 +634,10 @@ const LAWS = {
 const DEFAULT_LAW = 'civilian_oversight';   // [REAL]
 const IDEOLOGY_NAMES = { fascism: 'fascistas', communism: 'comunistas', democracy: 'democracias' };
 // [DISEÑO] Equipo inicial en reserva (lotes), para las guarniciones.
-const START_EQUIPMENT = {
-  DEU: { infantry: 80, support: 10, armored_car: 10 }, GBR: { infantry: 60, support: 10, armored_car: 10 },
-  FRA: { infantry: 60, support: 10, armored_car: 10 }, ITA: { infantry: 50, support: 5, armored_car: 5 },
-  SOV: { infantry: 100, support: 10, armored_car: 10 }
+const START_EQUIPMENT = {   // [DISEÑO] reservas iniciales (lotes); v16 añade artillería, camiones y tanques
+  DEU: { infantry: 80, support: 10, armored_car: 10, artillery: 20, motorized: 8, light_tank: 4 }, GBR: { infantry: 60, support: 10, armored_car: 10, artillery: 15, motorized: 8, light_tank: 2 },
+  FRA: { infantry: 60, support: 10, armored_car: 10, artillery: 20, motorized: 4, light_tank: 3 }, ITA: { infantry: 50, support: 5, armored_car: 5, artillery: 12, light_tank: 2 },
+  SOV: { infantry: 100, support: 10, armored_car: 10, artillery: 25, motorized: 4, light_tank: 6 }
 };
 
 /* ---------- Guerra terrestre (v15): divisiones, frentes, conquista, capitulación ---------- */
@@ -629,10 +648,14 @@ const LAND = {
   divEquipment: 10,         // [DISEÑO] lotes de equipo de infantería por división
   trainDays: 30,            // [DISEÑO] días de entrenamiento
   attack: 1.0, defense: 1.25,   // [DISEÑO] el defensor pega un 25% más fuerte
-  frontage: 16,             // [DISEÑO] divisiones por bando que combaten a la vez (ancho de combate)
-  dmg: 0.025,               // [DISEÑO] fuerza que quita cada división enfrentada por día
-  orgDmg: 0.05,             // [DISEÑO] (cada región es grande: tomarla lleva semanas) organización que quita cada división enfrentada por día (repartida en la pila)
-  orgRecovery: 0.025,       // [DISEÑO] por día fuera de combate
+  widthScale: 3.5,          // [DISEÑO] cada región equivale a ~3.5 provincias de frente: ancho de la batalla = ancho [REAL] del terreno × 3.5
+  hitLow: 0.1, hitHigh: 0.4,   // [NO VERIFICADO] HOI4: los ataques que no superan la defensa (o penetración) aciertan el 10%; los que la superan, el 40%
+  armorReduction: 0.5,
+  attackerDefShare: 0.3,    // [DISEÑO] el atacante se protege con su penetración + 30% de su defensa (planificación, elegir el punto de ataque)      // [NO VERIFICADO] blindaje mayor que la perforación enemiga: daño recibido a la mitad
+  hpPerHit: 0.4,            // [DISEÑO] PV que quita cada impacto (calibrado en simulación)
+  orgPerHit: 0.17,          // [DISEÑO] organización que quita cada impacto (repartida en toda la pila)
+  startArmyXp: 30, armyXpPerWeek: 1, armyXpPerBattleDay: 0.1,   // [DISEÑO] experiencia del ejército (edición de plantillas)
+  orgRecovery: 0.04,        // [DISEÑO] por día fuera de combate (fracción de la máxima)
   reinforce: 0.05,          // [DISEÑO] fracción de la pila que se repone por día (si hay mano de obra y equipo)
   vpDefense: 0.01,          // [DISEÑO] defensa extra por punto de victoria de la región
   aiReinforce: 0.02,        // [DISEÑO] la IA repone gratis, pero más despacio
@@ -644,12 +667,12 @@ const LAND = {
   seaMoveDays: 5,           // [DISEÑO] traslado por mar entre costas propias o aliadas
   retreatOrg: 0.05,         // [DISEÑO] una pila se retira al bajar de este nivel de organización
   surrender: 0.80,          // [NO VERIFICADO] capitula al perder el 80% de los puntos de victoria de sus cores
-  surrenderBy: { SOV: 0.95 },   // [APROX.] la URSS aguanta casi hasta el final
+  surrenderBy: { SOV: 0.95, DEU: 0.9 },   // [APROX.] la URSS y Alemania aguantan casi hasta el final
   justifyPP: 25, justifyDays: 30,   // [DISEÑO] justificar un objetivo de guerra
   declareStability: -5,     // [DISEÑO] estabilidad al declarar la guerra
   aiBuildPerMil: { peace: 0.002, war: 0.006 },
-  mobilization: { SOV: 2 },  // [DISEÑO] multiplica el tope y el ritmo de divisiones de la IA en guerra (movilización masiva soviética)   // [DISEÑO] divisiones nuevas por día y fábrica militar (IA)
-  aiAttackRatio: 1.3, aiMinOrg: 0.75, aiRegroupEvery: 5,  // [DISEÑO]
+  mobilization: { SOV: 1.6 },  // [DISEÑO] multiplica el tope y el ritmo de divisiones de la IA en guerra (movilización masiva soviética)   // [DISEÑO] divisiones nuevas por día y fábrica militar (IA)
+  aiAttackRatio: 1.7, aiMinOrg: 0.75, aiRegroupEvery: 5,  // [DISEÑO]
   supplyFreeHops: 2, supplyPerHop: 0.12, supplyMin: 0.5,   // [DISEÑO] el ataque pierde 12% por salto más allá de 2 desde tu territorio; sin conexión, 50%
   aiPeaceDeployEvery: 15    // [DISEÑO] en paz, la IA acerca tropas a fronteras con vecinos que no son aliados
 };
@@ -664,8 +687,8 @@ const REGION_DEFENSE = {
   FI_SOUTH:   { mult: 1.4, name: 'Línea Mannerheim' },
   SU_KARELIA: { mult: 1.2, name: 'Bosques y pantanos' }
 };
-// [DISEÑO] Calidad del ejército (sustituye a tecnología, doctrina y mandos hasta que exista la investigación). [APROX.] orden relativo.
-const ARMY_QUALITY = { DEU: 1.3, GBR: 1.05, FRA: 1.0, FIN: 1.1, SOV: 0.9, ITA: 0.8, POL: 0.85, default: 0.85 };
+// [DISEÑO] Calidad del ejército (doctrina y mandos; la tecnología ya la da la investigación). [APROX.] orden relativo.
+const ARMY_QUALITY = { DEU: 1.25, GBR: 1.05, FRA: 1.0, FIN: 1.1, SOV: 0.9, ITA: 0.8, POL: 0.85, default: 0.85 };
 // [DISEÑO] el Ejército Rojo mejora con la guerra (purgas superadas, nuevas armas)
 const ARMY_QUALITY_BY_YEAR = { SOV: { 1942: 1.05, 1943: 1.2 } };
 function gameYear(s) { return s ? new Date(startDef(s).utc + s.day * 86400000).getUTCFullYear() : 1939; }
@@ -692,6 +715,277 @@ const START_DIVISIONS = {
 };
 // [APROX.] Sucesos históricos que hace la IA (si el país que actúa es el jugador, no pasan solos).
 // type: annex (regiones pasan a ser core del país), take (ocupación), faction (cambia de bando), war (declara la guerra).
+/* ---------- v16: batallones, plantillas de división e investigación ---------- */
+// [REAL] Ancho de combate por terreno (notas de parche y diario de desarrollo de Paradox, 2024): base / refuerzo por cada dirección de ataque extra.
+// Desierto: no aparece en esas notas → [NO VERIFICADO] igual que llanura.
+const TERRAIN = {
+  plains:   { name: 'Llanura',  width: 90, reinforce: 45 },
+  desert:   { name: 'Desierto', width: 90, reinforce: 45 },
+  forest:   { name: 'Bosque',   width: 84, reinforce: 42 },
+  jungle:   { name: 'Jungla',   width: 84, reinforce: 42 },
+  hills:    { name: 'Colinas',  width: 80, reinforce: 40 },
+  marsh:    { name: 'Pantano',  width: 78, reinforce: 26 },
+  mountain: { name: 'Montaña',  width: 75, reinforce: 25 },
+  urban:    { name: 'Urbano',   width: 96, reinforce: 32 }
+};
+// [APROX.] terreno dominante de cada región (a ojo sobre el mapa; las que no aparecen son llanura)
+const REGION_TERRAIN = {
+  CH: 'mountain', IT_NW: 'mountain', DE_AUSTRIA: 'mountain', NO: 'mountain', YU_WEST: 'mountain', YU_EAST: 'hills', AL_NORTH: 'mountain', AL_SOUTH: 'mountain',
+  GR_NORTH: 'mountain', GR_EPIRUS: 'mountain', GR_ATHENS: 'hills', GR_CRETE: 'mountain', ES_NORTH: 'mountain', SK: 'mountain', RO_TRANSYLV: 'mountain', SU_CAUCASUS: 'mountain',
+  CZ_BOHMEN: 'hills', BG: 'hills', IT_ROMA: 'hills', IT_NAPOLI: 'hills', IT_SICILIA: 'hills', IT_SARDEGNA: 'hills', FR_SUDEST: 'hills', FR_EST: 'hills',
+  DE_SUDWEST: 'hills', DE_BAYERN: 'hills', DE_SACHSEN: 'hills', ES_CENTRO: 'hills', ES_EAST: 'hills', ES_SOUTH: 'hills', PT: 'hills', TR_WEST: 'hills', TR_EAST: 'mountain',
+  GB_SCOTLAND: 'hills', GB_WEST: 'hills', MA: 'mountain',
+  FI_SOUTH: 'forest', FI_NORTH: 'forest', SE_SOUTH: 'forest', SE_NORTH: 'forest', SU_KARELIA: 'forest', POL_WILNO: 'forest', LIT: 'forest', LAT: 'forest', EST: 'forest', DE_OSTPR: 'forest',
+  SU_BELARUS: 'marsh', POL_POLESIE: 'marsh', NL: 'marsh',
+  DZ: 'desert', TN: 'desert', LY_WEST: 'desert', LY_EAST: 'desert', EG: 'desert',
+  GB_LONDON: 'urban', DE_RUHR: 'urban', DE_BERLIN: 'urban', FR_PARIS: 'urban', SU_MOSCOW: 'urban', SU_LENINGRAD: 'urban', MT: 'urban'
+};
+function regionTerrain(id) { return TERRAIN[REGION_TERRAIN[id]] ? REGION_TERRAIN[id] : 'plains'; }
+
+// [REAL] Batallones: wiki de HOI4 «Land units» (tabla marcada como verificada para la versión 1.5).
+// hp = PV, org = organización, width = ancho, mp = mano de obra (personas), train = días de entrenamiento, speed = km/h,
+// soft/hard/def/brk = ataque blando, duro, defensa, penetración con el equipo inicial; armor = blindaje; pierce = perforación; hardness = dureza.
+// eq = equipo que usa: [DISEÑO] 1 lote = lo que necesita un batallón (100 fusiles, 36 cañones, 60 tanques…).
+// group = columna del diseñador ([REAL] en HOI4 cada columna lleva un solo tipo de grupo).
+// [NO VERIFICADO] artillería: la tabla muestra un 5 en la columna de blindaje; aquí se toma como perforación 5.
+const BATTALIONS = {
+  inf: { name: 'Infantería',   group: 'inf', hp: 25,  org: 60, width: 2, mp: 1000, train: 90,  speed: 4,    eq: { infantry: 1 },                soft: 3,  hard: 0.5, def: 20, brk: 2,  armor: 0,  pierce: 1,  hardness: 0,   infEq: true },
+  cav: { name: 'Caballería',   group: 'inf', hp: 25,  org: 70, width: 2, mp: 1000, train: 120, speed: 6.4,  eq: { infantry: 1.2 },              soft: 3,  hard: 0.5, def: 20, brk: 2,  armor: 0,  pierce: 1,  hardness: 0,   infEq: true },
+  mot: { name: 'Motorizada',   group: 'inf', hp: 25,  org: 60, width: 2, mp: 1200, train: 90,  speed: 12,   eq: { infantry: 1, motorized: 1 },  soft: 3,  hard: 0.5, def: 20, brk: 2,  armor: 0,  pierce: 1,  hardness: 0.1, infEq: true, tech: 'motorized' },
+  art: { name: 'Artillería',   group: 'art', hp: 0.6, org: 0,  width: 3, mp: 500,  train: 120, speed: 4,    eq: { artillery: 1 },               soft: 25, hard: 2,   def: 10, brk: 6,  armor: 0,  pierce: 5,  hardness: 0,   tech: 'art0' },
+  at:  { name: 'Antitanque',   group: 'art', hp: 0.6, org: 0,  width: 1, mp: 500,  train: 120, speed: 4,    eq: { anti_tank: 1 },               soft: 4,  hard: 15,  def: 4,  brk: 0,  armor: 0,  pierce: 75, hardness: 0,   tech: 'at1' },
+  aa:  { name: 'Antiaéreo',    group: 'art', hp: 0.6, org: 0,  width: 1, mp: 500,  train: 120, speed: 4,    eq: { anti_air: 1 },                soft: 3,  hard: 7,   def: 4,  brk: 1,  armor: 0,  pierce: 25, hardness: 0,   tech: 'aa1' },
+  lt:  { name: 'Tanque ligero', group: 'arm', hp: 2,  org: 10, width: 2, mp: 500,  train: 180, speed: 10,   eq: { light_tank: 1 },              soft: 13, hard: 4,   def: 4,  brk: 26, armor: 10, pierce: 10, hardness: 0.8, tech: 'lt0' },
+  mt:  { name: 'Tanque medio', group: 'arm', hp: 2,   org: 10, width: 2, mp: 500,  train: 180, speed: 8,    eq: { medium_tank: 1 },             soft: 19, hard: 14,  def: 5,  brk: 36, armor: 60, pierce: 61, hardness: 0.9, tech: 'mt0' }
+};
+const BAT_GROUPS = { inf: 'Infantería', art: 'Apoyo de línea', arm: 'Blindados' };
+// Compañías de apoyo: hp, org, mano de obra y equipo [NO VERIFICADO] (resumen de la wiki, no leído literal); efectos [DISEÑO]
+const SUPPORT_COMPANIES = {
+  eng: { name: 'Ingenieros',     hp: 2, org: 20, mp: 300, train: 120, eq: { infantry: 0.1, support: 0.3 }, defPct: 0.10, tech: 'support_weapons', fx: '+10% defensa' },
+  rec: { name: 'Reconocimiento', hp: 2, org: 20, mp: 500, train: 120, eq: { infantry: 0.4, support: 0.1 }, atkPct: 0.05, tech: 'support_weapons', fx: '+5% ataque' }
+};
+// [REAL] 5 columnas × 5 batallones y 5 compañías de apoyo (diseñador de divisiones de HOI4)
+const DIV = { cols: 5, rows: 5, support: 5, maxWidth: 50 /* [DISEÑO] tope de ancho de una división */ };
+// Equipo de infantería: [REAL] Básico 3/0.5/20/2 y I 6/1/22/3 (wiki «Infantry technology»); perforación, II y III [APROX.]
+const INF_EQ_TIERS = [
+  { name: 'Básico', soft: 3,  hard: 0.5, def: 20, brk: 2, pierce: 1 },
+  { name: 'I',      soft: 6,  hard: 1,   def: 22, brk: 3, pierce: 4 },
+  { name: 'II',     soft: 9,  hard: 1.5, def: 26, brk: 4, pierce: 5 },
+  { name: 'III',    soft: 12, hard: 2,   def: 30, brk: 5, pierce: 6 }
+];
+// Árbol de investigación. year = año de la tecnología; cost × RESEARCH.daysPerCost = días. Años y costos [APROX.]; efectos de mejora [APROX.].
+const TECH_CATS = { inf: 'Infantería', art: 'Artillería', arm: 'Blindados', ind: 'Industria' };
+const TECHS = {
+  inf1:            { name: 'Equipo de infantería I',     cat: 'inf', year: 1936, cost: 1.5, req: [],             fx: { infTier: 1 } },
+  inf2:            { name: 'Equipo de infantería II',    cat: 'inf', year: 1939, cost: 1.5, req: ['inf1'],       fx: { infTier: 2 } },
+  inf3:            { name: 'Equipo de infantería III',   cat: 'inf', year: 1942, cost: 1.5, req: ['inf2'],       fx: { infTier: 3 } },
+  support_weapons: { name: 'Armas de apoyo',             cat: 'inf', year: 1936, cost: 1,   req: ['inf1'],       fx: { unlock: ['eng', 'rec'] } },
+  motorized:       { name: 'Infantería motorizada',      cat: 'inf', year: 1936, cost: 1,   req: ['inf1'],       fx: { unlock: ['mot'] } },
+  art0:            { name: 'Artillería de entreguerras', cat: 'art', year: 1934, cost: 1,   req: [],             fx: { unlock: ['art'] } },
+  art1:            { name: 'Artillería I',               cat: 'art', year: 1939, cost: 1.5, req: ['art0'],       fx: { mult: { art: { soft: 1.2, hard: 1.2 } } } },
+  art2:            { name: 'Artillería II',              cat: 'art', year: 1942, cost: 1.5, req: ['art1'],       fx: { mult: { art: { soft: 1.2, hard: 1.2 } } } },
+  at1:             { name: 'Antitanque I',               cat: 'art', year: 1936, cost: 1,   req: ['art0'],       fx: { unlock: ['at'] } },
+  at2:             { name: 'Antitanque II',              cat: 'art', year: 1941, cost: 1.5, req: ['at1'],        fx: { mult: { at: { hard: 1.4, pierce: 1.4 } } } },
+  aa1:             { name: 'Antiaéreo I',                cat: 'art', year: 1936, cost: 1,   req: ['art0'],       fx: { unlock: ['aa'] } },
+  lt0:             { name: 'Tanque ligero básico',       cat: 'arm', year: 1934, cost: 1.5, req: [],             fx: { unlock: ['lt'] } },
+  lt1:             { name: 'Tanque ligero I',            cat: 'arm', year: 1936, cost: 1.5, req: ['lt0'],        fx: { mult: { lt: { soft: 1.25, brk: 1.2, armor: 1.5 } } } },
+  mt0:             { name: 'Tanque medio básico',        cat: 'arm', year: 1939, cost: 2,   req: ['lt0'],        fx: { unlock: ['mt'] } },
+  mt1:             { name: 'Tanque medio I',             cat: 'arm', year: 1941, cost: 2,   req: ['mt0'],        fx: { mult: { mt: { soft: 1.2, hard: 1.2, brk: 1.2, armor: 1.3 } } } },
+  ind1:            { name: 'Máquinas herramientas básicas',    cat: 'ind', year: 1936, cost: 1.5, req: [],       fx: { production: 0.10 } },
+  ind2:            { name: 'Máquinas herramientas mejoradas',  cat: 'ind', year: 1939, cost: 1.5, req: ['ind1'], fx: { production: 0.10 } },
+  ind3:            { name: 'Máquinas herramientas avanzadas',  cat: 'ind', year: 1942, cost: 1.5, req: ['ind2'], fx: { production: 0.10 } }
+};
+const RESEARCH = {
+  daysPerCost: 100,       // [NO VERIFICADO] fuentes de la comunidad: los costos son múltiplos de 100 días
+  aheadPerYear: 2,        // [NO VERIFICADO] adelantarse: +200% de tiempo por año (la fórmula actual de HOI4 no se pudo leer)
+  slots: { DEU: 3, GBR: 3, FRA: 3, ITA: 3, SOV: 3, default: 2 },   // [APROX.] grandes potencias 3, el resto 2
+  // [DISEÑO] orden de la IA
+  aiOrder: ['inf1', 'art0', 'support_weapons', 'ind1', 'lt0', 'motorized', 'at1', 'art1', 'inf2', 'ind2', 'aa1', 'lt1', 'mt0', 'at2', 'inf3', 'art2', 'mt1', 'ind3']
+};
+const MAJORS = ['DEU', 'GBR', 'FRA', 'ITA', 'SOV'];
+// [APROX.] tecnologías ya investigadas al empezar
+const START_TECHS = {
+  '1936': { all: ['art0'], majors: ['inf1', 'support_weapons'], DEU: ['lt0', 'motorized'], SOV: ['lt0'], FRA: ['lt0'], GBR: ['lt0', 'motorized'], POL: ['inf1'], CZE: ['inf1', 'lt0'] },
+  '1939': { all: ['art0', 'inf1'], majors: ['support_weapons', 'motorized', 'at1', 'aa1', 'ind1'], DEU: ['lt0', 'lt1', 'mt0'], SOV: ['lt0', 'lt1'], FRA: ['lt0', 'lt1'], GBR: ['lt0', 'lt1'], ITA: ['lt0'], POL: ['support_weapons', 'at1', 'lt0'] }
+};
+// [APROX.] parte de las divisiones iniciales que son blindadas
+const START_ARMOR = { '1936': { DEU: 3, SOV: 4, FRA: 2, GBR: 1 }, '1939': { DEU: 6, SOV: 6, FRA: 3, GBR: 2, ITA: 2, POL: 1 } };
+// [DISEÑO] proporción de divisiones blindadas que construye la IA
+const AI_ARMOR_SHARE = { DEU: 0.2, SOV: 0.12, GBR: 0.1, FRA: 0.1, ITA: 0.06, default: 0 };
+
+function researchOf(s, c) { return (s.research ||= {})[c] ||= { done: [], slots: [] }; }
+function hasTech(s, c, t) { return !!s.research?.[c]?.done.includes(t); }
+function researchSlots(c) { return RESEARCH.slots[c] ?? RESEARCH.slots.default; }
+function setupResearch(s) {
+  s.research = {};
+  const key = s.startDate === '1936' ? '1936' : '1939', st = START_TECHS[key];
+  for (const c of Object.keys(COUNTRIES)) {
+    const done = new Set([...st.all, ...(MAJORS.includes(c) ? st.majors : []), ...(st[c] || [])]);
+    s.research[c] = { done: Object.keys(TECHS).filter(t => done.has(t)), slots: Array.from({ length: researchSlots(c) }, () => null) };
+  }
+}
+function techYearsAhead(s, t) { return Math.max(0, (Date.UTC(TECHS[t].year, 0, 1) - (startDef(s).utc + s.day * 86400000)) / (365 * 86400000)); }
+function techDays(s, t) { return TECHS[t].cost * RESEARCH.daysPerCost * (1 + RESEARCH.aheadPerYear * techYearsAhead(s, t)); }
+function techAvailable(s, c, t) {
+  const r = researchOf(s, c);
+  return !r.done.includes(t) && !r.slots.some(x => x && x.tech === t) && TECHS[t].req.every(q => r.done.includes(q));
+}
+function techBonus(s, c, k) { return (s.research?.[c]?.done || []).reduce((t, x) => t + (TECHS[x].fx[k] || 0), 0); }
+function startResearch(s0, slot, t) {
+  const P = s0.playerCountry, r0 = researchOf(s0, P);
+  if (!TECHS[t] || !techAvailable(s0, P, t) || slot < 0 || slot >= r0.slots.length || r0.slots[slot]) return s0;
+  const s = clone(s0);
+  researchOf(s, P).slots[slot] = { tech: t, progress: 0 };
+  addLog(s, `empieza la investigación de «${TECHS[t].name}» (${Math.ceil(techDays(s, t))} días).`);
+  return s;
+}
+function cancelResearch(s0, slot) {
+  const s = clone(s0), r = researchOf(s, s.playerCountry);
+  if (r.slots[slot]) r.slots[slot] = null;   // [DISEÑO] se pierde el avance (HOI4 lo guarda; aquí, simplificado)
+  return s;
+}
+// Un día de investigación para todos los países (la IA elige sola)
+function researchDay(s, ev) {
+  if (!s.research) return;
+  const P = s.playerCountry;
+  for (const [c, r] of Object.entries(s.research)) {
+    if (s.capitulated?.[c] || (c !== P && !ownedRegions(s, c).length)) continue;
+    let changed = false;
+    r.slots.forEach((sl, i) => {
+      if (!sl && c !== P) {
+        const t = RESEARCH.aiOrder.find(x => techAvailable(s, c, x) && techYearsAhead(s, x) < 0.5);
+        if (t) r.slots[i] = sl = { tech: t, progress: 0 };
+      }
+      if (!sl) return;
+      sl.progress += 1 / techDays(s, sl.tech);
+      if (sl.progress >= 1 - 1e-9) {
+        r.done.push(sl.tech); r.slots[i] = null; changed = true;
+        if (c === P) ev.push({ type: 'good', important: true, text: `Investigación terminada: ${TECHS[sl.tech].name}.` });
+      }
+    });
+    if (changed && c !== P) aiUpdateTemplates(s, c);
+  }
+}
+
+// --- Estadísticas de batallón y de división (según la tecnología del país) ---
+function batStats(s, c, k) {
+  const b = { ...BATTALIONS[k] };
+  if (b.infEq) {
+    const tier = Math.min(INF_EQ_TIERS.length - 1, techBonus(s, c, 'infTier') ? Math.max(...(s.research?.[c]?.done || []).map(t => TECHS[t].fx.infTier || 0)) : 0);
+    Object.assign(b, (({ soft, hard, def, brk, pierce }) => ({ soft, hard, def, brk, pierce }))(INF_EQ_TIERS[tier]));
+  }
+  for (const t of s.research?.[c]?.done || []) for (const [st, m] of Object.entries(TECHS[t].fx.mult?.[k] || {})) b[st] *= m;
+  return b;
+}
+function unlockedBattalion(s, c, k) { const t = (BATTALIONS[k] || SUPPORT_COMPANIES[k])?.tech; return !t || hasTech(s, c, t); }
+const DIV_CACHE = new Map();
+function divStats(s, c, tpl) {
+  const key = c + '|' + (s.research?.[c]?.done || []).join(',') + '|' + tpl.bats.join(',') + '|' + tpl.sup.join(',');
+  let v = DIV_CACHE.get(key); if (v) return v;
+  const bats = tpl.bats.filter(Boolean).map(k => batStats(s, c, k)), sups = tpl.sup.filter(Boolean).map(k => SUPPORT_COMPANIES[k]);
+  const all = [...bats, ...sups], sum = (list, f) => list.reduce((t, x) => t + (x[f] || 0), 0);
+  const eq = {};
+  for (const x of all) for (const [k, n] of Object.entries(x.eq)) eq[k] = (eq[k] || 0) + n;
+  const nb = Math.max(1, bats.length);
+  const maxOf = (f) => bats.reduce((t, x) => Math.max(t, x[f] || 0), 0);
+  const atkPct = sum(sups, 'atkPct'), defPct = sum(sups, 'defPct');
+  v = {
+    bats: bats.length, sups: sups.length,
+    width: sum(bats, 'width'), hp: sum(all, 'hp'), org: all.length ? sum(all, 'org') / all.length : 0,   // [NO VERIFICADO] org = media de batallones y compañías
+    soft: sum(bats, 'soft') * (1 + atkPct), hard: sum(bats, 'hard') * (1 + atkPct), def: sum(bats, 'def') * (1 + defPct), brk: sum(bats, 'brk'),
+    hardness: sum(bats, 'hardness') / nb,
+    armor: 0.3 * maxOf('armor') + 0.7 * sum(bats, 'armor') / nb,     // [NO VERIFICADO] 30% del máximo + 70% de la media
+    pierce: 0.4 * maxOf('pierce') + 0.6 * sum(bats, 'pierce') / nb,  // [NO VERIFICADO] 40% del máximo + 60% de la media
+    mp: sum(all, 'mp') / 1000, eq, train: all.reduce((t, x) => Math.max(t, x.train), 0),
+    speed: bats.length ? Math.min(...bats.map(x => x.speed)) : 4
+  };
+  if (DIV_CACHE.size > 500) DIV_CACHE.clear();
+  DIV_CACHE.set(key, v);
+  return v;
+}
+function validTemplate(s, c, tpl) {
+  const bats = tpl.bats.filter(Boolean);
+  if (!bats.length) return 'Añade al menos un batallón.';
+  for (let col = 0; col < DIV.cols; col++) {
+    const g = new Set(tpl.bats.slice(col * DIV.rows, col * DIV.rows + DIV.rows).filter(Boolean).map(k => BATTALIONS[k].group));
+    if (g.size > 1) return `La columna ${col + 1} mezcla grupos (cada columna, un solo grupo).`;
+  }
+  if (new Set(tpl.sup.filter(Boolean)).size !== tpl.sup.filter(Boolean).length) return 'Cada compañía de apoyo solo una vez.';
+  if ([...bats, ...tpl.sup.filter(Boolean)].some(k => !unlockedBattalion(s, c, k))) return 'Hay batallones sin investigar.';
+  if (divStats(s, c, tpl).width > DIV.maxWidth) return `Ancho máximo ${DIV.maxWidth}.`;
+  return '';
+}
+// Plantillas por defecto (IA y arranque): 7 inf + 2 art con artillería; si no, 9 inf. Blindada: 2 tanques + 4 motorizada/infantería + 1 art.
+function makeTpl(cols, sup) { const bats = Array(DIV.cols * DIV.rows).fill(null); cols.forEach((col, i) => col.forEach((k, j) => { bats[i * DIV.rows + j] = k; })); return { bats, sup: [...sup, ...Array(DIV.support - sup.length).fill(null)] }; }
+function defaultLine(s, c) {
+  const sup = hasTech(s, c, 'support_weapons') ? ['eng', 'rec'] : [];
+  return hasTech(s, c, 'art0') && MAJORS.includes(c) ? makeTpl([['inf', 'inf', 'inf', 'inf'], ['inf', 'inf', 'inf'], ['art', 'art']], sup)
+    : hasTech(s, c, 'art0') ? makeTpl([['inf', 'inf', 'inf', 'inf', 'inf'], ['inf', 'inf', 'inf'], ['art']], sup)
+    : makeTpl([['inf', 'inf', 'inf', 'inf', 'inf'], ['inf', 'inf', 'inf', 'inf']], sup);
+}
+function defaultArmor(s, c) {
+  if (!hasTech(s, c, 'lt0')) return null;
+  const tank = hasTech(s, c, 'mt0') ? ['mt', 'lt'] : ['lt', 'lt'], inf = hasTech(s, c, 'motorized') ? 'mot' : 'inf';
+  return makeTpl([tank, [inf, inf, inf, inf], ['art']], hasTech(s, c, 'support_weapons') ? ['eng', 'rec'] : []);
+}
+function lineTplId(c) { return c + ':line'; }
+function armorTplId(c) { return c + ':armor'; }
+function setupDivTemplates(s) {
+  s.divTemplates ||= {};
+  for (const c of Object.keys(COUNTRIES)) {
+    s.divTemplates[lineTplId(c)] ||= { id: lineTplId(c), owner: c, name: 'División de infantería', ...defaultLine(s, c) };
+    const ar = defaultArmor(s, c);
+    if (ar && !s.divTemplates[armorTplId(c)]) s.divTemplates[armorTplId(c)] = { id: armorTplId(c), owner: c, name: 'División blindada', ...ar };
+  }
+}
+// La IA actualiza sus plantillas al investigar (sin costo: [DISEÑO])
+function aiUpdateTemplates(s, c) {
+  if (c === s.playerCountry || !s.divTemplates) return;
+  Object.assign(s.divTemplates[lineTplId(c)] ||= { id: lineTplId(c), owner: c, name: 'División de infantería' }, defaultLine(s, c));
+  const ar = defaultArmor(s, c);
+  if (ar) Object.assign(s.divTemplates[armorTplId(c)] ||= { id: armorTplId(c), owner: c, name: 'División blindada' }, ar);
+}
+function tplOf(s, id, c) { return s.divTemplates?.[id] || s.divTemplates?.[lineTplId(c)] || { bats: defaultLine(s, c).bats, sup: [] }; }
+// Medias por división de una pila según su composición { plantilla: divisiones }
+function stackStats(s, c, a) {
+  const t = a.t && Object.keys(a.t).length ? a.t : { [lineTplId(c)]: a.n || 1 };
+  let tot = 0; const out = { width: 0, hp: 0, org: 0, soft: 0, hard: 0, def: 0, brk: 0, hardness: 0, armor: 0, pierce: 0, mp: 0, speed: 99, eq: {} };
+  for (const [id, n] of Object.entries(t)) {
+    if (n <= 0) continue;
+    const d = divStats(s, c, tplOf(s, id, c)); tot += n;
+    for (const k of ['width', 'hp', 'org', 'soft', 'hard', 'def', 'brk', 'hardness', 'armor', 'pierce', 'mp']) out[k] += d[k] * n;
+    for (const [k, v] of Object.entries(d.eq)) out.eq[k] = (out.eq[k] || 0) + v * n;
+    out.speed = Math.min(out.speed, d.speed);
+  }
+  if (!tot) return divStats(s, c, tplOf(s, lineTplId(c), c));
+  for (const k of ['width', 'hp', 'org', 'soft', 'hard', 'def', 'brk', 'hardness', 'armor', 'pierce', 'mp']) out[k] /= tot;
+  for (const k of Object.keys(out.eq)) out.eq[k] /= tot;
+  return out;
+}
+// Composición: sumar, quitar proporcionalmente y recortar
+function addComp(dst, src) { for (const [k, n] of Object.entries(src || {})) if (n > 0) dst[k] = (dst[k] || 0) + n; return dst; }
+function takeComp(t, n) {   // quita n divisiones repartidas por plantilla (mutando t); devuelve lo quitado
+  const out = {}, tot = Object.values(t).reduce((a, b) => a + b, 0);
+  if (tot <= 0 || n <= 0) return out;
+  let left = Math.min(n, tot);
+  const keys = Object.keys(t).sort((a, b) => t[b] - t[a]);
+  for (const k of keys) { const q = Math.min(t[k], Math.floor(n * t[k] / tot)); if (q > 0) { out[k] = q; t[k] -= q; left -= q; } }
+  for (const k of keys) { if (left <= 0) break; if (t[k] > 0) { out[k] = (out[k] || 0) + 1; t[k]--; left--; } }
+  for (const k of Object.keys(t)) if (t[k] <= 0) delete t[k];
+  return out;
+}
+function trimComp(a) {   // ajusta la composición a a.n
+  const tot = Object.values(a.t || {}).reduce((x, y) => x + y, 0);
+  if (tot > a.n) takeComp(a.t, tot - a.n);
+}
+// Separa n divisiones de una pila (con su parte de fuerza y composición)
+function splitArmy(a, n) {
+  n = Math.min(n, a.n);
+  const hp = a.hp * n / a.n, t = takeComp(a.t ||= {}, n);
+  a.n -= n; a.hp -= hp;
+  return { n, hp, org: a.org, t };
+}
+
 const TIMELINE = [
   { key: 'anschluss', date: [1938, 2, 12], type: 'annex', actor: 'DEU', regions: ['DE_AUSTRIA'], from: 'AUT', text: 'Anschluss: Alemania se anexiona Austria.' },
   { key: 'bohemia',   date: [1939, 2, 15], type: 'take',  actor: 'DEU', regions: ['CZ_BOHMEN'], from: 'CZE', also: { SK: 'SLO' }, text: 'Alemania ocupa Bohemia-Moravia; Eslovaquia se separa.' },
@@ -1416,7 +1710,7 @@ function createBaseState(playerCountry, seed, startDate = '1939') {
     enemyStability: {}, enemyWarSupport: {},
     intel: { infiltrated: {}, reports: [] },
     templates: [], productionLines: [], ships: [],
-    equipment: { ...START_EQUIPMENT[playerCountry] },
+    equipment: normalizeEquipment({ ...START_EQUIPMENT[playerCountry] }),
     unlockedHulls: [...HULL_ORDER],  // la investigación (fase futura) los irá desbloqueando con unlockHull()
     fleets: [], routes: [], battleLog: [], battles: {},
     pendingEvents: [], eventCooldown: {}, lastConvoyLoss: null
@@ -1681,7 +1975,7 @@ function lineShortage(s, l) {
   return Object.entries(it.needs).filter(([k, v]) => s.nation[k] < v * l.assigned).map(([k]) => k);
 }
 function lineOutput(s, l) {
-  return l.assigned * ECONOMY.productionPerBuilding * (lineShortage(s, l).length ? ECONOMY.missingResourceFactor : 1);
+  return l.assigned * ECONOMY.productionPerBuilding * (1 + techBonus(s, s.playerCountry, 'production')) * (lineShortage(s, l).length ? ECONOMY.missingResourceFactor : 1);
 }
 function addLine(s, kind, item, quantity, assigned) {
   const n = clone(s);
@@ -1722,7 +2016,7 @@ function productionDay(s, ev) {
     if (l.assigned > 0 && isFinite(it.cost)) {
       const short = lineShortage(s, l);
       for (const [k, v] of Object.entries(it.needs)) if (!short.includes(k)) s.nation[k] -= v * l.assigned;
-      l.progress += l.assigned * ECONOMY.productionPerBuilding * (short.length ? ECONOMY.missingResourceFactor : 1);
+      l.progress += l.assigned * ECONOMY.productionPerBuilding * (1 + techBonus(s, s.playerCountry, 'production')) * (short.length ? ECONOMY.missingResourceFactor : 1);
       while (l.progress >= it.cost - 1e-9 && l.quantity > 0) {
         // un barco no se bota sin su tripulación: la línea espera con el progreso lleno
         if (l.kind === 'ship' && s.nation.manpower < HULLS[it.tpl.hull].crew / 1000) {
@@ -2834,12 +3128,16 @@ function resolveEvent(state, eventId, optIdx) {
 
 /* ---------- Guerra terrestre ---------- */
 function armyAt(s, id, c) { return (s.armies[id] || {})[c] || null; }
-function addArmy(s, id, c, n, hp, org) {
+function addArmy(s, id, c, n, hp, org, t) {
   if (n <= 0) return;
-  const a = ((s.armies[id] ||= {})[c] ||= { n: 0, hp: 0, org: 1 });
+  const a = ((s.armies[id] ||= {})[c] ||= { n: 0, hp: 0, org: 1, t: {} });
   const tot = a.hp + hp;
   a.org = tot > 0 ? (a.org * a.hp + org * hp) / tot : 1;
   a.n += n; a.hp = Math.min(a.n, tot);
+  const comp = t && Object.keys(t).length ? t : { [lineTplId(c)]: n };
+  addComp(a.t ||= {}, comp); trimComp(a);
+  const tot2 = Object.values(a.t).reduce((x, y) => x + y, 0);
+  if (tot2 < a.n) a.t[lineTplId(c)] = (a.t[lineTplId(c)] || 0) + a.n - tot2;
 }
 function removeArmy(s, id, c) { if (s.armies[id]) { delete s.armies[id][c]; if (!Object.keys(s.armies[id]).length) delete s.armies[id]; } }
 function countryDivisions(s, c) {
@@ -2872,12 +3170,44 @@ function surrenderProgress(s, c) {
   }
   return tot ? lost / tot : 0;
 }
-// [DISEÑO] Puntuación para estimar una batalla: daño por día (limitado por el ancho de combate) × cuánto aguanta la pila (fuerza × organización).
-function stackScore(list, def) {
-  const hp = list.reduce((t, a) => t + a.hp, 0); if (hp <= 0) return 0;
-  const org = list.reduce((t, a) => t + a.hp * a.org, 0) / hp;
-  return Math.min(hp, LAND.frontage) * (def ? LAND.defense : LAND.attack) * hp * org;
+// Ancho de la batalla: [REAL] ancho del terreno + refuerzo por cada dirección de ataque extra; × escala de región [DISEÑO]
+function battleWidth(s, to, owner) {
+  const T = TERRAIN[regionTerrain(to)];
+  const k = Math.max(1, (s.landBattles || []).filter(x => x.to === to && (x.owner === owner || friendly(s, x.owner, owner))).length);
+  return { total: (T.width + T.reinforce * (k - 1)) * LAND.widthScale, k };
 }
+function combatHits(atk, prot) { return LAND.hitLow * Math.min(atk, prot) + LAND.hitHigh * Math.max(0, atk - prot); }
+// Intercambio de un día entre una pila atacante y los defensores de una región (rA, rD = azar; 1 = esperado)
+function landExchange(s, owner, from, to, att, defs, W, rA = 1, rD = 1) {
+  const SA = stackStats(s, owner, att);
+  const defHp = defs.reduce((t, d) => t + d.a.hp, 0), defN = defs.reduce((t, d) => t + d.a.n, 0);
+  const SD = { width: 0, hp: 0, org: 0, soft: 0, hard: 0, def: 0, brk: 0, hardness: 0, armor: 0, pierce: 0 };
+  let defQ = 0;
+  for (const d of defs) {
+    const st = stackStats(s, d.c, d.a), w = d.a.hp / Math.max(1e-9, defHp);
+    for (const k of Object.keys(SD)) SD[k] += st[k] * w;
+    defQ += armyQuality(d.c, s) * w;
+  }
+  const engA = Math.min(att.hp, W.total / W.k / Math.max(1, SA.width));
+  const engD = Math.min(defHp, W.total / Math.max(1, SD.width)) / W.k;
+  const atkA = engA * (SA.soft * (1 - SD.hardness) + SA.hard * SD.hardness) * armyQuality(owner, s) * supplyFactor(s, from, owner) * winterFactor(s, to, owner) * rA;
+  const atkD = engD * (SD.soft * (1 - SA.hardness) + SD.hard * SA.hardness) * defQ * rD;
+  let hitsD = combatHits(atkA, engD * SD.def) / regionDefense(to), hitsA = combatHits(atkD, engA * (SA.brk + LAND.attackerDefShare * SA.def));
+  if (SD.armor > SA.pierce) hitsD *= LAND.armorReduction;
+  if (SA.armor > SD.pierce) hitsA *= LAND.armorReduction;
+  return { SA, SD, defHp, defN, hitsD, hitsA, engA, engD };
+}
+// Ventaja esperada: días que aguanta el atacante ÷ días que aguanta el defensor (por organización). ≥ 1 = favorable.
+function battleOdds(s, owner, from, to, att) {
+  const defs = defendersAt(s, to, owner);
+  if (!defs.length) return Infinity;
+  if (!att || att.n < 1) return 0;
+  const x = landExchange(s, owner, from, to, att, defs, battleWidth(s, to, owner));
+  const defOrg = defs.reduce((t, d) => t + d.a.org * d.a.n, 0) * Math.max(1, x.SD.org);
+  const daysD = defOrg / Math.max(1e-9, x.hitsD * LAND.orgPerHit), daysA = att.org * att.n * Math.max(1, x.SA.org) / Math.max(1e-9, x.hitsA * LAND.orgPerHit);
+  return daysA / daysD;
+}
+function landPower(a) { return a ? a.hp * a.org : 0; }
 function surrenderLimit(c) { return LAND.surrenderBy[c] ?? LAND.surrender; }
 // Saltos desde el territorio propio conectado (BFS por regiones propias o aliadas)
 function supplyHops(s, from, c) {
@@ -2894,7 +3224,6 @@ function supplyFactor(s, from, c) {
   return clamp(1 - LAND.supplyPerHop * Math.max(0, h - LAND.supplyFreeHops), LAND.supplyMin, 1);
 }
 function aiHeld(s, c, target) { return AI_HOLDS.some(h => h.actor === c && h.targets.includes(target) && s.day < dayOf(s, h.until)); }
-function landPower(a, def) { return a ? stackScore([a], def) : 0; }
 function divsText(n) { return `${n} ${n === 1 ? 'división' : 'divisiones'}`; }
 function defendersAt(s, id, attacker) {
   return Object.entries(s.armies[id] || {}).filter(([c, a]) => c !== attacker && a.n > 0 && isAtWar(s, attacker, c)).map(([c, a]) => ({ c, a }));
@@ -2916,10 +3245,18 @@ function deployStart(s, c, total) {
   let rest = total - share.reduce((a, b) => a + b, 0);
   const order = list.map((id, i) => i).sort((a, b) => pops[b] - pops[a]);
   for (let k = 0; rest > 0; k = (k + 1) % order.length, rest--) share[order[k]]++;
-  list.forEach((id, i) => addArmy(s, id, c, share[i], share[i], 1));
+  let armor = Math.min(total, (START_ARMOR[s.startDate === '1936' ? '1936' : '1939'] || {})[c] || 0);
+  if (!s.divTemplates?.[armorTplId(c)]) armor = 0;
+  list.forEach((id, i) => {
+    const ar = i === order[0] ? Math.min(armor, share[i]) : 0;
+    addArmy(s, id, c, share[i], share[i], 1, ar ? { [lineTplId(c)]: share[i] - ar, [armorTplId(c)]: ar } : null);
+  });
 }
 function dayOf(s, [y, m, d]) { return Math.round((Date.UTC(y, m, d) - startDef(s).utc) / 86400000); }
 function setupLand(s) {
+  if (!s.research) setupResearch(s);
+  setupDivTemplates(s);
+  s.nation.armyXp ??= LAND.startArmyXp;
   Object.assign(s, { armies: {}, moves: [], landBattles: [], training: [], wargoals: {}, capitulated: {}, factionChanges: s.factionChanges || {}, timelineDone: [], aiBuild: {}, gameOver: null });
   const owners = [...new Set(Object.values(s.regions).map(r => r.ownerCountry))];
   for (const c of owners) if (COUNTRIES[c]) deployStart(s, c, startDivisions(s, c));
@@ -2967,25 +3304,33 @@ function playerDeclareWar(s0, c) {
 }
 
 // Entrenar divisiones (jugador): mano de obra y equipo al empezar
-function trainBlocker(s, n) {
+function trainBlocker(s, n, tplId) {
+  const P = s.playerCountry, tpl = s.divTemplates?.[tplId];
   if (n < 1) return 'Elige una cantidad.';
-  if (s.nation.manpower < n * LAND.divManpower) return `Necesitas ${fmt(n * LAND.divManpower)}k de mano de obra.`;
-  if (s.equipment.infantry < n * LAND.divEquipment) return `Necesitas ${n * LAND.divEquipment} lotes de equipo de infantería.`;
-  if (!capitalOf(s, s.playerCountry)) return 'No te quedan regiones.';
+  if (!tpl || tpl.owner !== P) return 'Elige una plantilla.';
+  const why = validTemplate(s, P, tpl); if (why) return why;
+  const d = divStats(s, P, tpl);
+  if (s.nation.manpower < n * d.mp) return `Necesitas ${fmt1(n * d.mp)}k de mano de obra.`;
+  for (const [k, v] of Object.entries(d.eq)) if ((s.equipment[k] || 0) + 1e-9 < n * v) return `Necesitas ${fmt1(n * v)} ${Math.abs(n * v - 1) < 1e-9 ? 'lote' : 'lotes'} de ${EQUIPMENT[k].name.toLowerCase()}.`;
+  if (!capitalOf(s, P)) return 'No te quedan regiones.';
   return '';
 }
-function trainDivisions(s0, n) {
-  if (trainBlocker(s0, n)) return s0;
-  const s = clone(s0);
-  s.nation.manpower -= n * LAND.divManpower; s.equipment.infantry -= n * LAND.divEquipment;
-  s.training.push({ id: s.nextId++, n, daysLeft: LAND.trainDays });
-  addLog(s, `empieza el entrenamiento de ${divsText(n)} de infantería (${LAND.trainDays} días).`);
+function trainDivisions(s0, n, tplId) {
+  if (trainBlocker(s0, n, tplId)) return s0;
+  const s = clone(s0), P = s.playerCountry, tpl = s.divTemplates[tplId], d = divStats(s, P, tpl);
+  s.nation.manpower -= n * d.mp;
+  for (const [k, v] of Object.entries(d.eq)) s.equipment[k] -= n * v;
+  s.training.push({ id: s.nextId++, n, tpl: tplId, daysLeft: d.train, days: d.train });
+  addLog(s, `empieza el entrenamiento de ${divsText(n)} «${tpl.name}» (${d.train} días).`);
   return s;
 }
+// Días de marcha según la velocidad de la pila: [DISEÑO] 2 días a 4 km/h, menos para tropas rápidas
+function moveDaysFor(s, c, a) { return Math.max(1, Math.round(LAND.moveDays * 4 / Math.max(4, stackStats(s, c, a).speed))); }
 // Destinos de movimiento: vecino terrestre o costa que comparte zona marítima, en territorio propio o aliado
 function moveTargets(s, from, c) {
   const out = [];
-  for (const nb of REGION_BY_ID[from].neighbors) if (friendly(s, c, s.regions[nb].ownerCountry) && !isAtWar(s, c, s.regions[nb].ownerCountry)) out.push({ id: nb, days: LAND.moveDays, sea: false });
+  const a = armyAt(s, from, c), md = a ? moveDaysFor(s, c, a) : LAND.moveDays;
+  for (const nb of REGION_BY_ID[from].neighbors) if (friendly(s, c, s.regions[nb].ownerCountry) && !isAtWar(s, c, s.regions[nb].ownerCountry)) out.push({ id: nb, days: md, sea: false });
   for (const z of REGION_BY_ID[from].seaZones) for (const id of SEA_BY_ID[z].coastalRegions) {
     if (id === from || out.some(o => o.id === id)) continue;
     if (friendly(s, c, s.regions[id].ownerCountry) && !isAtWar(s, c, s.regions[id].ownerCountry)) out.push({ id, days: LAND.seaMoveDays, sea: true });
@@ -2999,9 +3344,8 @@ function orderMove(s0, c, from, to, frac) {
   if (!a || !t || inBattleFrom(s0, from, c)) return s0;
   const s = clone(s0), st = s.armies[from][c];
   const n = frac >= 1 ? st.n : Math.max(1, Math.floor(st.n * frac));
-  const hp = st.hp * n / st.n;
-  st.n -= n; st.hp -= hp;
-  s.moves.push({ id: s.nextId++, owner: c, from, to, n, hp, org: st.org, daysLeft: t.days });
+  const pc = splitArmy(st, n);
+  s.moves.push({ id: s.nextId++, owner: c, from, to, ...pc, daysLeft: t.days });
   if (st.n <= 0) removeArmy(s, from, c);
   if (c === s.playerCountry) addLog(s, `${divsText(n)} en marcha de ${REGION_BY_ID[from].name} a ${REGION_BY_ID[to].name}${t.sea ? ' por mar' : ''} (${t.days} días).`);
   return s;
@@ -3042,42 +3386,42 @@ function retreatStack(s, id, c, ev) {
   const opts = REGION_BY_ID[id].neighbors.filter(nb => { const o = s.regions[nb].ownerCountry; return (o === c || friendly(s, c, o)) && !isAtWar(s, c, o); });
   if (!opts.length) {
     const keep = Math.floor(a.n * (1 - LAND.encircleLoss)), cap = capitalOf(s, c);
-    if (keep > 0 && cap && cap !== id) addArmy(s, cap, c, keep, a.hp * keep / a.n, 0);
+    if (keep > 0 && cap && cap !== id) addArmy(s, cap, c, keep, a.hp * keep / a.n, 0, takeComp({ ...a.t }, keep));
     ev.push({ region: id, type: c === s.playerCountry ? 'bad' : 'good', important: true, text: `${divsText(a.n)} de ${countryName(c)} ${a.n > 1 ? 'rodeadas y destruidas' : 'rodeada y destruida'} en ${REGION_BY_ID[id].name}.` });
     return;
   }
   const best = opts.sort((x, y) => (s.regions[y].ownerCountry === c) - (s.regions[x].ownerCountry === c) || (armyAt(s, y, c)?.n || 0) - (armyAt(s, x, c)?.n || 0))[0];
-  addArmy(s, best, c, a.n, a.hp, 0);
+  addArmy(s, best, c, a.n, a.hp, 0, a.t);
 }
 function landBattleDay(s, b, ev) {
   const att = armyAt(s, b.from, b.owner);
   if (!att || att.n < 1 || !isAtWar(s, b.owner, s.regions[b.to].ownerCountry) || s.regions[b.from].ownerCountry !== b.owner && !friendly(s, b.owner, s.regions[b.from].ownerCountry)) return 'end';
   const defs = defendersAt(s, b.to, b.owner);
   const P = s.playerCountry;
+  const advance = (org) => {
+    const pc = splitArmy(att, Math.max(1, Math.ceil(att.n * LAND.advanceShare)));
+    if (att.n <= 0) removeArmy(s, b.from, b.owner);
+    addArmy(s, b.to, b.owner, pc.n, pc.hp, org ?? pc.org, pc.t);
+    captureRegion(s, b.to, b.owner, ev);
+  };
   if (!defs.length) {   // región sin defensa: se entra en unos días
     if (++b.days < LAND.walkInDays) return 'go';
-    const mv = Math.max(1, Math.ceil(att.n * LAND.advanceShare)), hp = att.hp * mv / att.n;
-    att.n -= mv; att.hp -= hp; if (att.n <= 0) removeArmy(s, b.from, b.owner);
-    addArmy(s, b.to, b.owner, mv, hp, att.org);
-    captureRegion(s, b.to, b.owner, ev);
-    return 'won';
+    advance(); return 'won';
   }
   b.days++;
-  const defHp = defs.reduce((t, d) => t + d.a.hp, 0), defN = defs.reduce((t, d) => t + d.a.n, 0);
-  const engA = Math.min(att.hp, LAND.frontage), engD = Math.min(defHp, LAND.frontage);
-  const defQ = defs.reduce((t, d) => t + d.a.hp * armyQuality(d.c, s), 0) / Math.max(1e-9, defHp);
-  const A = engA * LAND.attack * armyQuality(b.owner, s) * supplyFactor(s, b.from, b.owner) * winterFactor(s, b.to, b.owner) * (0.85 + 0.3 * rnd(s)), D = engD * LAND.defense * defQ * regionDefense(b.to) * (0.85 + 0.3 * rnd(s));
+  const x = landExchange(s, b.owner, b.from, b.to, att, defs, battleWidth(s, b.to, b.owner), 0.85 + 0.3 * rnd(s), 0.85 + 0.3 * rnd(s));
+  const hpD = x.hitsD * LAND.hpPerHit / Math.max(1, x.SD.hp), hpA = x.hitsA * LAND.hpPerHit / Math.max(1, x.SA.hp);
   for (const d of defs) {
-    const w = d.a.hp / defHp;
-    d.a.hp = Math.max(0, d.a.hp - A * LAND.dmg * w);
-    d.a.org = Math.max(0, d.a.org - A * LAND.orgDmg / Math.max(1, defN));
+    const w = d.a.hp / x.defHp;
+    d.a.hp = Math.max(0, d.a.hp - hpD * w);
+    d.a.org = Math.max(0, d.a.org - x.hitsD * LAND.orgPerHit / (Math.max(1, x.SD.org) * Math.max(1, x.defN)));
   }
-  att.hp = Math.max(0, att.hp - D * LAND.dmg); att.org = Math.max(0, att.org - D * LAND.orgDmg / Math.max(1, att.n));
-  b.dmgA += D * LAND.dmg; b.dmgD += A * LAND.dmg;
-  // divisiones sin fuerza desaparecen
+  att.hp = Math.max(0, att.hp - hpA); att.org = Math.max(0, att.org - x.hitsA * LAND.orgPerHit / (Math.max(1, x.SA.org) * Math.max(1, att.n)));
+  b.dmgA += hpA; b.dmgD += hpD;
+  if (b.owner === P || defs.some(d => d.c === P)) s.nation.armyXp = (s.nation.armyXp || 0) + LAND.armyXpPerBattleDay;
   // [DISEÑO] una pila por debajo de la mitad de su fuerza pierde divisiones enteras
-  for (const d of defs) { if (d.a.hp < 0.5 * d.a.n) d.a.n = Math.ceil(d.a.hp - 1e-9); if (d.a.n <= 0 || d.a.hp <= 0.01) removeArmy(s, b.to, d.c); }
-  if (att.hp < 0.5 * att.n) att.n = Math.ceil(att.hp - 1e-9);
+  for (const d of defs) { if (d.a.hp < 0.5 * d.a.n) { d.a.n = Math.ceil(d.a.hp - 1e-9); trimComp(d.a); } if (d.a.n <= 0 || d.a.hp <= 0.01) removeArmy(s, b.to, d.c); }
+  if (att.hp < 0.5 * att.n) { att.n = Math.ceil(att.hp - 1e-9); trimComp(att); }
   if (att.n <= 0 || att.hp <= 0.01) { removeArmy(s, b.from, b.owner); return 'lost'; }
   if (att.org <= LAND.retreatOrg) {
     if (b.owner === P || defs.some(d => d.c === P)) ev.push({ region: b.to, type: b.owner === P ? 'bad' : 'good', important: true, text: `El ataque de ${countryName(b.owner)} contra ${REGION_BY_ID[b.to].name} fracasa (${b.days} días).` });
@@ -3087,10 +3431,7 @@ function landBattleDay(s, b, ev) {
   const broken = still.length === 0 || still.every(d => d.a.org <= LAND.retreatOrg);
   if (broken) {
     for (const d of still) retreatStack(s, b.to, d.c, ev);
-    const mv = Math.max(1, Math.ceil(att.n * LAND.advanceShare)), hp = att.hp * mv / att.n, org = att.org;
-    att.n -= mv; att.hp -= hp; if (att.n <= 0) removeArmy(s, b.from, b.owner);
-    addArmy(s, b.to, b.owner, mv, hp, org);
-    captureRegion(s, b.to, b.owner, ev);
+    advance(att.org);
     return 'won';
   }
   return 'go';
@@ -3133,7 +3474,7 @@ function timelineDay(s, ev) {
         const r = s.regions[id];
         Object.assign(r, { ownerCountry: t.actor, coreOf: t.type === 'annex' ? t.actor : r.coreOf,
           compliance: t.type === 'take' ? COMPLIANCE.startNonCoreAtGameStart : 0, resistance: t.type === 'take' ? RESISTANCE.startOnOccupy : 0 });
-        const st = s.armies[id]; if (st) { const a = st[t.from]; delete s.armies[id]; if (a) addArmy(s, id, t.actor, a.n, a.hp, a.org); }
+        const st = s.armies[id]; if (st) { const a = st[t.from]; delete s.armies[id]; if (a) addArmy(s, id, t.actor, a.n, a.hp, a.org); }   // pasan a la plantilla de infantería del nuevo dueño
       }
       for (const [id, c] of Object.entries(t.also || {})) {
         const r = s.regions[id]; if (r.ownerCountry !== t.from) continue;
@@ -3180,10 +3521,9 @@ function aiDeploy(s, c, own, weights) {
     if (n < 1) continue;
     const next = REGION_BY_ID[id].neighbors.filter(nb => dist[nb] === dist[id] - 1)[0];
     if (!next) continue;
-    const hp = a.hp * n / a.n;
-    a.n -= n; a.hp -= hp; if (a.n <= 0) removeArmy(s, id, c);
+    const pc = splitArmy(a, n); if (a.n <= 0) removeArmy(s, id, c);
     have[id] -= n;
-    s.moves.push({ id: s.nextId++, owner: c, from: id, to: next, n, hp, org: a.org, daysLeft: LAND.moveDays });
+    s.moves.push({ id: s.nextId++, owner: c, from: id, to: next, ...pc, daysLeft: moveDaysFor(s, c, pc) });
   }
 }
 // Peso de cada región fronteriza: 1 + divisiones enemigas (o no aliadas) al otro lado / 5
@@ -3205,13 +3545,14 @@ function aiLandDay(s, ev) {
     const mil = own.reduce((t, id) => t + (s.regions[id].coreOf === c ? REGION_BY_ID[id].buildings.milFactories : 0), 0);
     const mob = war ? (LAND.mobilization[c] || 1) : 1;
     const cap = Math.round(coreRegions(s, c).reduce((t, id) => t + recruitablePop(REGION_BY_ID[id]), 0) / LAND.divManpower * mob);
-    s.aiBuild[c] = (s.aiBuild[c] || 0) + Math.max(0.02, mil) * LAND.aiBuildPerMil[war ? 'war' : 'peace'] * mob;
+    s.aiBuild[c] = (s.aiBuild[c] || 0) + Math.max(0.02, mil) * LAND.aiBuildPerMil[war ? 'war' : 'peace'] * mob * (1 + techBonus(s, c, 'production'));
     const front = own.filter(id => REGION_BY_ID[id].neighbors.some(nb => enemies.includes(s.regions[nb].ownerCountry)));
     while (s.aiBuild[c] >= 1) {
       s.aiBuild[c] -= 1;
       if (countryDivisions(s, c) >= cap) continue;
       const where = front.length ? front.sort((a, b) => (armyAt(s, a, c)?.n || 0) - (armyAt(s, b, c)?.n || 0))[0] : capitalOf(s, c);
-      if (where) addArmy(s, where, c, 1, 1, 1);
+      const arm = s.divTemplates?.[armorTplId(c)] && rnd(s) < (AI_ARMOR_SHARE[c] ?? AI_ARMOR_SHARE.default);
+      if (where) addArmy(s, where, c, 1, 1, 1, { [arm ? armorTplId(c) : lineTplId(c)]: 1 });
     }
     if (!war || !front.length) {   // en paz (o sin frente terrestre): cubrir fronteras con vecinos que no son aliados
       if (s.day % LAND.aiPeaceDeployEvery === 0) {
@@ -3226,9 +3567,8 @@ function aiLandDay(s, ev) {
       const src = REGION_BY_ID[b.to].neighbors.filter(nb => s.regions[nb].ownerCountry === c && (armyAt(s, nb, c)?.n || 0) >= 2 && !inBattleFrom(s, nb, c))
         .sort((x, y) => armyAt(s, y, c).n - armyAt(s, x, c).n)[0];
       if (!src) continue;
-      const a = armyAt(s, src, c), n = Math.floor(a.n / 2), hp = a.hp * n / a.n;
-      a.n -= n; a.hp -= hp;
-      s.moves.push({ id: s.nextId++, owner: c, from: src, to: b.to, n, hp, org: a.org, daysLeft: 1 });
+      const a = armyAt(s, src, c), pc = splitArmy(a, Math.floor(a.n / 2));
+      s.moves.push({ id: s.nextId++, owner: c, from: src, to: b.to, ...pc, daysLeft: 1 });
     }
     // reagrupar: cada pocos días, pilas de retaguardia avanzan un salto hacia el frente
     if (s.day % LAND.aiRegroupEvery === 0) aiDeploy(s, c, own, borderWeights(s, c, own, (o) => enemies.includes(o)));
@@ -3237,9 +3577,9 @@ function aiLandDay(s, ev) {
       const a = armyAt(s, id, c);
       if (!a || a.n < 2 || a.org < LAND.aiMinOrg || inBattleFrom(s, id, c)) continue;
       const targets = attackTargets(s, id, c).filter(t => !aiHeld(s, c, s.regions[t].ownerCountry))
-        .map(t => ({ t, d: defendersAt(s, t, c).reduce((x, d) => x + stackScore([d.a], true) * armyQuality(d.c, s), 0) * regionDefense(t) })).sort((x, y) => x.d - y.d);
+        .map(t => ({ t, r: battleOdds(s, c, id, t, a) })).sort((x, y) => y.r - x.r);
       const best = targets[0];
-      if (best && landPower(a, false) * armyQuality(c, s) * supplyFactor(s, id, c) * winterFactor(s, best.t, c) >= LAND.aiAttackRatio * best.d) s.landBattles.push({ id: s.nextId++, owner: c, from: id, to: best.t, startDay: s.day, days: 0, dmgA: 0, dmgD: 0 });
+      if (best && best.r >= LAND.aiAttackRatio) s.landBattles.push({ id: s.nextId++, owner: c, from: id, to: best.t, startDay: s.day, days: 0, dmgA: 0, dmgD: 0 });
     }
   }
 }
@@ -3253,7 +3593,7 @@ function landDay(s, ev) {
   for (const t of s.training) t.daysLeft--;
   for (const t of s.training.filter(t => t.daysLeft <= 0)) {
     const cap = capitalOf(s, P);
-    if (cap) { addArmy(s, cap, P, t.n, t.n, 1); ev.push({ type: 'good', region: cap, text: `${divsText(t.n)} ${t.n > 1 ? 'listas' : 'lista'} en ${REGION_BY_ID[cap].name}.` }); }
+    if (cap) { addArmy(s, cap, P, t.n, t.n, 1, { [t.tpl || lineTplId(P)]: t.n }); ev.push({ type: 'good', region: cap, text: `${divsText(t.n)} ${t.n > 1 ? 'listas' : 'lista'} en ${REGION_BY_ID[cap].name}.` }); }
   }
   s.training = s.training.filter(t => t.daysLeft > 0);
   // movimientos
@@ -3261,7 +3601,7 @@ function landDay(s, ev) {
   for (const m of s.moves.filter(m => m.daysLeft <= 0)) {
     const o = s.regions[m.to].ownerCountry;
     const dest = (o === m.owner || (friendly(s, m.owner, o) && !isAtWar(s, m.owner, o))) ? m.to : (s.regions[m.from].ownerCountry === m.owner ? m.from : capitalOf(s, m.owner));
-    if (dest) addArmy(s, dest, m.owner, m.n, m.hp, m.org);
+    if (dest) addArmy(s, dest, m.owner, m.n, m.hp, m.org, m.t);
   }
   s.moves = s.moves.filter(m => m.daysLeft > 0);
   aiLandDay(s, ev);
@@ -3279,10 +3619,11 @@ function landDay(s, ev) {
     a.org = Math.min(1, a.org + LAND.orgRecovery);
     const miss = a.n - a.hp; if (miss <= 1e-6) continue;
     let add = Math.min(miss, a.n * (c === P ? LAND.reinforce : LAND.aiReinforce));
-    if (c === P) add = Math.min(add, s.nation.manpower / LAND.divManpower, s.equipment.infantry / LAND.divEquipment);
-    if (add <= 0) continue;
+    const st = c === P ? stackStats(s, c, a) : null;
+    if (c === P) { add = Math.min(add, s.nation.manpower / Math.max(1e-9, st.mp)); for (const [k, v] of Object.entries(st.eq)) add = Math.min(add, (s.equipment[k] || 0) / Math.max(1e-9, v)); }
+    if (add <= 1e-9) continue;
     a.hp += add;
-    if (c === P) { s.nation.manpower -= add * LAND.divManpower; s.equipment.infantry -= add * LAND.divEquipment; }
+    if (c === P) { s.nation.manpower -= add * st.mp; for (const [k, v] of Object.entries(st.eq)) s.equipment[k] -= add * v; }
   }
   checkCapitulations(s, ev);
 }
@@ -3299,11 +3640,12 @@ function advanceDay(s0) {
   productionDay(s, ev);
   shipyardDay(s, ev);
   navalDay(s0, s, ev);
+  researchDay(s, ev);
   landDay(s, ev);
   for (const e of ev) addLog(s, e.text);
   s.day = s0.day + 1;
   eventsDay(s, ev);
-  if (s.day % 7 === 0) s.nation.navalXp += SHIPYARD.navalXpPerWeek;   // ejercicios navales
+  if (s.day % 7 === 0) { s.nation.navalXp += SHIPYARD.navalXpPerWeek; s.nation.armyXp = (s.nation.armyXp || 0) + LAND.armyXpPerWeek; }   // ejercicios
   return { state: s, events: ev };
 }
 
@@ -3510,6 +3852,17 @@ function migrate(saved) {
     setupLand(s);
     s.version = 15;
   }
+  if (s.version === 15) {
+    // v16: investigación y plantillas de división. Las divisiones existentes pasan a la plantilla de infantería de su país.
+    if (!s.research) setupResearch(s);
+    setupDivTemplates(s);
+    s.nation.armyXp ??= LAND.startArmyXp;
+    normalizeEquipment(s.equipment ||= {});
+    for (const st of Object.values(s.armies || {})) for (const [c, a] of Object.entries(st)) if (!a.t) a.t = { [lineTplId(c)]: a.n };
+    for (const m of s.moves || []) if (!m.t) m.t = { [lineTplId(m.owner)]: m.n };
+    for (const t of s.training || []) { t.tpl ||= lineTplId(s.playerCountry); t.days ||= LAND.trainDays; }
+    s.version = 16;
+  }
   return s.version === CONFIG.schemaVersion ? { state: s, migratedFrom: v < CONFIG.schemaVersion ? v : null } : { state: null };
 }
 
@@ -3559,6 +3912,7 @@ const NAV_ICONS = {
   map:    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z M9 4v14 M15 6v14"/></svg>',
   army:   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="6" width="18" height="12" rx="1.5"/><path d="M3 6l18 12 M21 6L3 18"/></svg>',
   fleet:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 15h18l-3 4H6z M7 15V10h10v5 M11 10V6h2v4"/></svg>',
+  research: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 3h6 M10 3v6l-5 10a1.5 1.5 0 0 0 1.3 2h11.4a1.5 1.5 0 0 0 1.3-2L14 9V3 M7.5 15h9"/></svg>',
   intel:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="6"/><path d="M16 16l5 5"/></svg>',
   empire: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 20h18 M5 20V10 M9 20V10 M15 20V10 M19 20V10 M2 10l10-6 10 6z"/></svg>'
 };
@@ -4539,7 +4893,7 @@ function newLineSheetHtml() {
   const nl = ui.newLine;
   const kinds = [['equipment', 'Equipo'], ['ship', 'Barco'], ['convoy', 'Convoy']];
   let h = `<h2>Nueva línea de producción</h2><div class="seg">${kinds.map(([k, l]) => `<button class="${nl.kind === k ? 'on' : ''}" data-act="nlkind" data-v="${k}">${l}</button>`).join('')}</div>`;
-  if (nl.kind === 'equipment') h += Object.entries(EQUIPMENT).map(([k, e]) => `<button class="opt ${nl.item === k ? 'on' : ''}" data-act="nlitem" data-v="${k}"><b>${e.name}</b><small>${e.cost} puntos por lote · usa ${Object.entries(e.needs).map(([r, v]) => `${v} de ${RESOURCES[r].name.toLowerCase()}`).join(', ')} por fábrica y día</small></button>`).join('');
+  if (nl.kind === 'equipment') h += Object.entries(EQUIPMENT).filter(([, e]) => !e.tech || hasTech(state, state.playerCountry, e.tech)).map(([k, e]) => `<button class="opt ${nl.item === k ? 'on' : ''}" data-act="nlitem" data-v="${k}"><b>${e.name}</b><small>${e.cost} puntos por lote · usa ${Object.entries(e.needs).map(([r, v]) => `${v} de ${RESOURCES[r].name.toLowerCase()}`).join(', ')} por fábrica y día</small></button>`).join('');
   else if (nl.kind === 'ship') h += state.templates.map(t => { const st = designStats(t.hull, t.modules); return `<button class="opt ${nl.item === t.id ? 'on' : ''}" data-act="nlitem" data-v="${t.id}"><b>${t.name}</b><small>${HULLS[t.hull].name} · ${fmt1(st.cost)} puntos · ${st.buildDays} días con 1 astillero</small></button>`; }).join('') || '<div class="empty">No hay plantillas: diseña un barco primero.</div>';
   else h += `<div class="card"><b>Convoy</b><div class="mut">${CONVOY_COST} puntos [REAL]. Se suma a tu reserva de convoyes.</div></div>`;
   const draft = { kind: nl.kind, item: nl.kind === 'convoy' ? 'convoy' : nl.item, quantity: nl.qty, assigned: nl.assigned, progress: 0 };
@@ -4721,12 +5075,14 @@ function sheetHtml() {
     case 'battle': return battleSheetHtml();
     case 'gameover': return gameOverHtml();
     case 'event': return eventSheetHtml();
+    case 'divdesign': return divDesignerHtml();
     default: return null;
   }
 }
 function refreshSheet() {
   if (!sheetKind || sheetKind === 'saveTpl') return;
   if (sheetKind === 'newFleet') { const inp = $('fleet-name'); if (inp) ui.newFleet.name = inp.value; }   // no borrar el nombre que se está escribiendo
+  if (sheetKind === 'divdesign') { const inp = $('dd-name'); if (inp) { ui.dd.name = inp.value; if (document.activeElement === inp) return; } }
   const html = sheetHtml();
   if (html !== null) { const st = $('sheet').scrollTop; $('sheet-body').innerHTML = html; $('sheet').scrollTop = st; }
 }
@@ -4738,6 +5094,142 @@ function toast(msg, type) {
   $('toasts').appendChild(d);
   while ($('toasts').children.length > 3) $('toasts').firstChild.remove();
   setTimeout(() => d.remove(), 3600);
+}
+
+/* ---------- v16: diseñador de divisiones e investigación (UI) ---------- */
+// Símbolos de batallón dibujados con código (estilo de mapa militar genérico)
+function batIcon(k, size = 28) {
+  const b = (inner) => `<svg class="bat-ico" viewBox="0 0 28 20" width="${size}" height="${size * 20 / 28}"><rect x="1" y="1" width="26" height="18" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"/>${inner}</svg>`;
+  switch (k) {
+    case 'inf': return b('<path d="M1 1L27 19M27 1L1 19" stroke="currentColor" stroke-width="1.4"/>');
+    case 'cav': return b('<path d="M1 19L27 1" stroke="currentColor" stroke-width="1.6"/>');
+    case 'mot': return b('<path d="M1 1L27 19M27 1L1 19" stroke="currentColor" stroke-width="1.4"/><circle cx="9" cy="16" r="1.8" fill="currentColor"/><circle cx="19" cy="16" r="1.8" fill="currentColor"/>');
+    case 'art': return b('<circle cx="14" cy="10" r="3.2" fill="currentColor"/>');
+    case 'at':  return b('<path d="M4 18L14 3L24 18" fill="none" stroke="currentColor" stroke-width="1.6"/>');
+    case 'aa':  return b('<path d="M4 18Q14 -2 24 18" fill="none" stroke="currentColor" stroke-width="1.6"/>');
+    case 'lt':  return b('<rect x="6" y="6" width="16" height="8" rx="4" fill="none" stroke="currentColor" stroke-width="1.6"/>');
+    case 'mt':  return b('<rect x="5" y="5" width="18" height="10" rx="5" fill="currentColor" opacity=".85"/>');
+    case 'eng': return b('<path d="M6 14V7H22V14M14 7V14" fill="none" stroke="currentColor" stroke-width="1.6"/>');
+    case 'rec': return b('<path d="M1 19L27 1" stroke="currentColor" stroke-width="1.6"/><circle cx="21" cy="14" r="1.8" fill="currentColor"/>');
+    default:    return b('');
+  }
+}
+function batName(k) { return (BATTALIONS[k] || SUPPORT_COMPANIES[k])?.name || '—'; }
+function divLine(d) {
+  return `ancho ${fmt1(d.width)} · ataque ${fmt1(d.soft)}/${fmt1(d.hard)} · defensa ${fmt1(d.def)} · penetración ${fmt1(d.brk)} · org. ${fmt1(d.org)} · PV ${fmt1(d.hp)}`;
+}
+function divCostLine(d) {
+  return `${fmt1(d.mp)}k hombres · ${Object.entries(d.eq).map(([k, v]) => `${fmt1(v)} ${EQUIPMENT[k].name.toLowerCase()}`).join(' · ')} · ${d.train} días`;
+}
+function compText(s, c, a) {
+  return Object.entries(a.t || {}).filter(([, n]) => n > 0).map(([id, n]) => `${n} × ${tplOf(s, id, c).name}`).join(' · ');
+}
+function playerTemplates(s) { return Object.values(s.divTemplates || {}).filter(t => t.owner === s.playerCountry); }
+function tplInUse(s, id) {
+  return Object.values(s.armies || {}).some(st => Object.values(st).some(a => (a.t || {})[id] > 0)) || (s.moves || []).some(m => (m.t || {})[id] > 0) || (s.training || []).some(t => t.tpl === id);
+}
+// [DISEÑO] costo en experiencia: 2 + 1 por casilla cambiada
+function tplChangeCost(s, draft) {
+  const old = draft.id ? s.divTemplates[draft.id] : { bats: Array(25).fill(null), sup: Array(5).fill(null) };
+  let ch = 0;
+  draft.bats.forEach((k, i) => { if ((k || null) !== (old.bats[i] || null)) ch++; });
+  draft.sup.forEach((k, i) => { if ((k || null) !== (old.sup[i] || null)) ch++; });
+  return ch ? 2 + ch : 0;
+}
+function saveDivTemplate(s0, draft) {
+  const P = s0.playerCountry, name = (draft.name || '').trim().slice(0, 30) || 'División', cost = tplChangeCost(s0, draft);
+  if (validTemplate(s0, P, draft) || (s0.nation.armyXp || 0) < cost) return s0;
+  const s = clone(s0);
+  s.nation.armyXp -= cost;
+  if (draft.id && s.divTemplates[draft.id]) {
+    const t = s.divTemplates[draft.id], filled = draft.bats.filter(Boolean).length + draft.sup.filter(Boolean).length;
+    const same = draft.bats.filter((k, i) => k && k === t.bats[i]).length + draft.sup.filter((k, i) => k && k === t.sup[i]).length;
+    const keep = filled ? same / filled : 1;   // [DISEÑO] las divisiones pierden la fuerza de los batallones nuevos y la reponen con equipo
+    for (const st of Object.values(s.armies)) { const a = st[P]; if (a && a.t?.[t.id]) a.hp = Math.max(0.1 * a.n, a.hp - a.t[t.id] * (1 - keep) * a.hp / a.n); }
+    Object.assign(t, { name, bats: [...draft.bats], sup: [...draft.sup] });
+    addLog(s, `plantilla «${name}» modificada (−${cost} exp. del ejército).`);
+  } else {
+    const id = `${P}:t${s.nextId++}`;
+    s.divTemplates[id] = { id, owner: P, name, bats: [...draft.bats], sup: [...draft.sup] };
+    addLog(s, `nueva plantilla de división «${name}» (−${cost} exp. del ejército).`);
+  }
+  return s;
+}
+function deleteDivTemplate(s0, id) {
+  if (!s0.divTemplates[id] || s0.divTemplates[id].owner !== s0.playerCountry || tplInUse(s0, id) || playerTemplates(s0).length <= 1) return s0;
+  const s = clone(s0); delete s.divTemplates[id]; return s;
+}
+function openDivDesigner(id) {
+  const t = id ? state.divTemplates[id] : null;
+  ui.dd = { id: t ? t.id : null, name: t ? t.name : 'Nueva división', bats: t ? [...t.bats] : Array(25).fill(null), sup: t ? [...t.sup] : Array(5).fill(null), pick: null };
+  openSheet('divdesign', divDesignerHtml());
+}
+function divDesignerHtml() {
+  const P = state.playerCountry, d = ui.dd;
+  if (d.pick) {
+    const sup = d.pick.kind === 'sup', list = sup ? Object.keys(SUPPORT_COMPANIES) : Object.keys(BATTALIONS);
+    const col = sup ? null : Math.floor(d.pick.i / DIV.rows);
+    const colGroup = sup ? null : [...new Set(d.bats.slice(col * DIV.rows, col * DIV.rows + DIV.rows).filter((k, j) => k && col * DIV.rows + j !== d.pick.i).map(k => BATTALIONS[k].group))][0];
+    return `<div class="row" style="margin-bottom:8px"><b>${sup ? 'Compañía de apoyo' : `Columna ${col + 1}`}</b><button data-act="ddback">Atrás</button></div>
+      ${list.map(k => {
+        const def = BATTALIONS[k] || SUPPORT_COMPANIES[k], locked = !unlockedBattalion(state, P, k);
+        const wrong = !sup && colGroup && BATTALIONS[k].group !== colGroup, dup = sup && d.sup.some((x, j) => x === k && j !== d.pick.i);
+        const st = sup ? null : batStats(state, P, k);
+        const why = locked ? `Requiere «${TECHS[def.tech].name}»` : wrong ? `Esta columna es de ${BAT_GROUPS[colGroup].toLowerCase()}` : dup ? 'Ya está en la división' : '';
+        return `<button class="opt" data-act="ddset" data-v="${k}"${why ? ' disabled' : ''}><b>${batIcon(k)} ${def.name}</b>
+          <small>${why || (sup ? `${def.fx} · PV ${def.hp} · org. ${def.org} · ${def.mp} hombres` : `ancho ${st.width} · ataque ${fmt1(st.soft)}/${fmt1(st.hard)} · defensa ${fmt1(st.def)} · penetración ${fmt1(st.brk)} · blindaje ${fmt1(st.armor)} · perforación ${fmt1(st.pierce)} · org. ${st.org}`)}</small></button>`;
+      }).join('')}
+      <button class="opt" data-act="ddset" data-v=""><b>Vaciar casilla</b></button>`;
+  }
+  const st = divStats(state, P, d), why = validTemplate(state, P, d), cost = tplChangeCost(state, d), xp = state.nation.armyXp || 0;
+  const cell = (k, act, i) => `<button class="dd-cell ${k ? 'full' : ''}" data-act="${act}" data-i="${i}">${k ? `${batIcon(k, 26)}<small>${(BATTALIONS[k] || SUPPORT_COMPANIES[k]).name}</small>` : '<small>+</small>'}</button>`;
+  let h = `<div class="row" style="margin-bottom:8px"><b>Diseñador de divisiones</b><span class="mut">exp. ejército ${fmt1(xp)}</span></div>
+    <label class="mut" for="dd-name">Nombre</label><input id="dd-name" class="dd-name" maxlength="30" value="${d.name.replace(/"/g, '&quot;')}">
+    <div class="section">Batallones (5 columnas × 5)</div>
+    <div class="dd-grid">${Array.from({ length: DIV.cols }, (_, c) => `<div class="dd-col">${Array.from({ length: DIV.rows }, (_, r) => cell(d.bats[c * DIV.rows + r], 'ddbat', c * DIV.rows + r)).join('')}</div>`).join('')}</div>
+    <div class="section">Compañías de apoyo</div>
+    <div class="dd-grid">${d.sup.map((k, i) => `<div class="dd-col">${cell(k, 'ddsup', i)}</div>`).join('')}</div>
+    <div class="section">Estadísticas</div>
+    <div class="grid3">
+      ${[['Ancho', st.width], ['Ataque blando', st.soft], ['Ataque duro', st.hard], ['Defensa', st.def], ['Penetración', st.brk], ['Organización', st.org], ['PV', st.hp], ['Dureza', Math.round(st.hardness * 100) + '%'], ['Blindaje', st.armor], ['Perforación', st.pierce], ['Velocidad', st.speed + ' km/h'], ['Entrenamiento', st.train + ' d']]
+        .map(([l, v]) => `<div class="stat"><div class="lbl">${l}</div><div class="val">${typeof v === 'number' ? fmt1(v) : v}</div></div>`).join('')}
+    </div>
+    <div class="note">Costo por división: ${divCostLine(st)}. Ancho de combate del frente: llanura ${TERRAIN.plains.width}, bosque ${TERRAIN.forest.width}, colinas ${TERRAIN.hills.width}, montaña ${TERRAIN.mountain.width}, urbano ${TERRAIN.urban.width} (por provincia; cada región ≈ ${LAND.widthScale} provincias).</div>
+    ${d.id && tplInUse(state, d.id) ? '<div class="note">Las divisiones con esta plantilla cambian al guardar: pierden la fuerza de los batallones nuevos y la reponen con equipo.</div>' : ''}
+    <button class="big gold" data-act="ddsave"${why || xp < cost || !cost ? ' disabled' : ''}>${why || (!cost ? 'Sin cambios' : xp < cost ? `Faltan ${fmt1(cost - xp)} de experiencia` : `Guardar (${cost} exp.)`)}</button>
+    ${d.id ? `<button class="danger" data-act="dddelete"${tplInUse(state, d.id) || playerTemplates(state).length <= 1 ? ' disabled' : ''}>Borrar plantilla${tplInUse(state, d.id) ? ' (en uso)' : ''}</button>` : ''}`;
+  return h;
+}
+// Pestaña Investigación
+function techEffectText(t) {
+  const fx = TECHS[t].fx, out = [];
+  if (fx.unlock) out.push('desbloquea ' + fx.unlock.map(batName).join(', ').toLowerCase());
+  if (fx.infTier) out.push(`equipo de infantería ${INF_EQ_TIERS[fx.infTier].name}: ataque ${INF_EQ_TIERS[fx.infTier].soft}/${INF_EQ_TIERS[fx.infTier].hard}, defensa ${INF_EQ_TIERS[fx.infTier].def}, penetración ${INF_EQ_TIERS[fx.infTier].brk} por batallón`);
+  for (const [k, m] of Object.entries(fx.mult || {})) out.push(`${batName(k).toLowerCase()}: ${Object.entries(m).map(([st, v]) => `${({ soft: 'ataque blando', hard: 'ataque duro', brk: 'penetración', armor: 'blindaje', pierce: 'perforación', def: 'defensa' })[st]} +${Math.round((v - 1) * 100)}%`).join(', ')}`);
+  if (fx.production) out.push(`producción +${Math.round(fx.production * 100)}%`);
+  return out.join(' · ');
+}
+function researchHtml() {
+  const P = state.playerCountry, r = researchOf(state, P), free = r.slots.findIndex(x => !x);
+  let h = `<div class="card"><div class="row"><b>Investigación</b><span class="mut">${r.slots.length} ranuras · ${r.done.length} tecnologías</span></div>
+    <div class="mut">Cada punto de costo son ${RESEARCH.daysPerCost} días. Adelantarse a su año cuesta +${RESEARCH.aheadPerYear * 100}% de tiempo por año.</div></div>`;
+  h += r.slots.map((sl, i) => sl ? `<div class="card"><div class="row"><b>${TECHS[sl.tech].name}</b><button data-act="rescancel" data-i="${i}">Cancelar</button></div>
+      ${prog(TECH_CATS[TECHS[sl.tech].cat], sl.progress * 100, `${Math.ceil((1 - sl.progress) * techDays(state, sl.tech))} días`)}</div>`
+    : `<div class="card"><div class="row"><b>Ranura ${i + 1}</b><span class="tag warn">Libre</span></div><div class="mut">Elige una tecnología de la lista.</div></div>`).join('');
+  for (const [cat, label] of Object.entries(TECH_CATS)) {
+    h += `<div class="section">${label}</div>`;
+    h += Object.entries(TECHS).filter(([, t]) => t.cat === cat).sort((a, b) => a[1].year - b[1].year).map(([k, t]) => {
+      const done = r.done.includes(k), going = r.slots.some(x => x && x.tech === k), ok = techAvailable(state, P, k);
+      const ahead = techYearsAhead(state, k), days = Math.ceil(techDays(state, k));
+      const right = done ? '<span class="tag ok">Investigada</span>' : going ? '<span class="tag gold">En curso</span>'
+        : ok ? `<button class="gold" data-act="research" data-v="${k}"${free < 0 ? ' disabled' : ''}>${free < 0 ? 'Sin ranura' : `${days} d`}</button>`
+        : `<span class="tag">Requiere ${t.req.filter(q => !r.done.includes(q)).map(q => TECHS[q].name).join(', ')}</span>`;
+      return `<div class="card tech ${done ? 'done' : ''}"><div class="row"><b>${t.name}</b><span class="mut">${t.year}</span></div>
+        <div class="mut">${techEffectText(k)}${!done && ahead > 0.01 ? ` · <span style="color:var(--warn)">adelanto ${fmt1(ahead)} años: +${Math.round(RESEARCH.aheadPerYear * ahead * 100)}% de tiempo</span>` : ''}</div>
+        <div class="row" style="margin-top:6px;justify-content:flex-end">${right}</div></div>`;
+    }).join('');
+  }
+  return h;
 }
 
 /* ---------- Ejército: mapa, hoja de región, pestaña y diplomacia ---------- */
@@ -4765,27 +5257,29 @@ function renderArmyLayer() {
     });
   }
 }
-function oddsLabel(att, defPower) {
-  const r = landPower(att, false) / Math.max(0.01, defPower);
-  return defPower <= 0 ? ['sin defensa', 'ok'] : r >= 1.6 ? ['muy favorable', 'ok'] : r >= 1.15 ? ['favorable', 'ok'] : r >= 0.85 ? ['igualado', 'warn'] : ['desfavorable', 'bad'];
+function oddsLabel(r) {
+  return r === Infinity ? ['sin defensa', 'ok'] : r >= 1.6 ? ['muy favorable', 'ok'] : r >= 1.15 ? ['favorable', 'ok'] : r >= 0.85 ? ['igualado', 'warn'] : ['desfavorable', 'bad'];
 }
 function armyBlock(id) {
   if (!state.armies) return '';
   const P = state.playerCountry, st = state.armies[id] || {}, mine = st[P];
   let h = '<div class="section">Ejército</div>';
+  const T = TERRAIN[regionTerrain(id)];
+  h += `<div class="mut" style="margin-bottom:6px">Terreno: ${T.name} · ancho de combate ${T.width} (+${T.reinforce} por dirección extra) × ${LAND.widthScale} provincias</div>`;
   if (REGION_DEFENSE[id]) h += `<div class="tag warn" style="margin-bottom:6px">${REGION_DEFENSE[id].name}: defensa ×${REGION_DEFENSE[id].mult}</div>`;
   const others = Object.entries(st).filter(([c, a]) => c !== P && a.n > 0);
-  h += others.map(([c, a]) => `<div class="kv"><span>${countryDot(c)} ${countryName(c)}</span><span>${a.n} div. · fuerza ${Math.round(a.hp / a.n * 100)}% · org. ${Math.round(a.org * 100)}%</span></div>`).join('');
+  h += others.map(([c, a]) => `<div class="kv"><span>${countryDot(c)} ${countryName(c)}</span><span>${a.n} div. · fuerza ${Math.round(a.hp / a.n * 100)}% · org. ${Math.round(a.org * 100)}%</span></div><div class="mut" style="margin:-2px 0 4px">${compText(state, c, a)}</div>`).join('');
   const incoming = state.landBattles.filter(b => b.to === id);
   h += incoming.map(b => `<div class="tag bad" style="margin:4px 0">${countryName(b.owner)} ataca desde ${REGION_BY_ID[b.from].name} · día ${b.days}</div>`).join('');
   if (mine) {
     const fight = inBattleFrom(state, id, P);
     h += `<div class="card"><div class="row"><b>Tus divisiones: ${mine.n}</b><span class="mut">fuerza ${Math.round(mine.hp / mine.n * 100)}% · org. ${Math.round(mine.org * 100)}%</span></div>
+      <div class="mut">${compText(state, P, mine)}</div>
       ${fight ? `<div class="mut">Atacando ${REGION_BY_ID[fight.to].name} · día ${fight.days}</div><button class="danger" data-act="landstop" data-id="${fight.id}">Detener el ataque</button>` : ''}</div>`;
     if (!fight) {
       const at = attackTargets(state, id, P);
       if (at.length) h += `<div class="section">Atacar</div><div class="btn-list" style="flex-direction:column">${at.map(t => {
-        const dp = defendersAt(state, t, P).reduce((x, d) => x + stackScore([d.a], true) * armyQuality(d.c, state), 0) * regionDefense(t) / (supplyFactor(state, id, P) * armyQuality(P, state) * winterFactor(state, t, P)), dn = defendersAt(state, t, P).reduce((x, d) => x + d.a.n, 0), [lbl, cls] = oddsLabel(mine, dp);
+        const dn = defendersAt(state, t, P).reduce((x, d) => x + d.a.n, 0), [lbl, cls] = oddsLabel(battleOdds(state, P, id, t, mine));
         return `<button class="block" data-act="landattack" data-from="${id}" data-to="${t}">${countryDot(state.regions[t].ownerCountry)}${REGION_BY_ID[t].name} · ${dn} div. enemigas · <span class="tag ${cls}">${lbl}</span></button>`; }).join('')}</div>`;
       const mt = moveTargets(state, id, P);
       if (mt.length) h += `<div class="section">Mover</div>
@@ -4794,8 +5288,7 @@ function armyBlock(id) {
     }
   } else if (isAtWar(state, P, state.regions[id].ownerCountry)) {
     const from = REGION_BY_ID[id].neighbors.filter(nb => armyAt(state, nb, P) && !inBattleFrom(state, nb, P));
-    const dp = defendersAt(state, id, P).reduce((x, d) => x + stackScore([d.a], true) * armyQuality(d.c, state), 0) * regionDefense(id) / (armyQuality(P, state) * winterFactor(state, id, P));
-    h += from.length ? `<div class="section">Atacar desde</div><div class="btn-list" style="flex-direction:column">${from.map(f => { const a = armyAt(state, f, P), [lbl, cls] = oddsLabel(a, dp);
+    h += from.length ? `<div class="section">Atacar desde</div><div class="btn-list" style="flex-direction:column">${from.map(f => { const a = armyAt(state, f, P), [lbl, cls] = oddsLabel(battleOdds(state, P, f, id, a));
       return `<button class="block" data-act="landattack" data-from="${f}" data-to="${id}">${REGION_BY_ID[f].name} · ${a.n} div. · <span class="tag ${cls}">${lbl}</span></button>`; }).join('')}</div>`
       : '<div class="note">No tienes divisiones en estados vecinos. Muévelas al frente para atacar.</div>';
   } else if (!others.length) h += '<div class="empty">Sin divisiones.</div>';
@@ -4803,14 +5296,22 @@ function armyBlock(id) {
 }
 function armyHtml() {
   const P = state.playerCountry, n = state.nation;
-  const total = countryDivisions(state, P), q = ui.trainQty || 1, why = trainBlocker(state, q);
+  const total = countryDivisions(state, P), q = ui.trainQty || 1;
   const stacks = Object.entries(state.armies).filter(([id, st]) => st[P]).map(([id, st]) => ({ id, a: st[P] })).sort((x, y) => y.a.n - x.a.n);
   const enemies = enemiesOf(state, P);
-  let h = `<div class="card"><div class="row"><b>Divisiones: ${total}</b><span class="mut">${fmt(n.manpower)}k mano de obra · ${fmt1(state.equipment.infantry)} lotes de infantería</span></div>
-    <div class="mut">Cada división: ${LAND.divManpower}k de mano de obra y ${LAND.divEquipment} lotes de equipo de infantería, ${LAND.trainDays} días. Aparecen en ${REGION_BY_ID[capitalOf(state, P)]?.name || '—'}.</div>
-    <div class="row" style="margin-top:6px"><span class="mut">cantidad</span><div class="step mini"><button data-act="trainqty" data-d="-1"${q <= 1 ? ' disabled' : ''}>−</button><b>${q}</b><button data-act="trainqty" data-d="1">+</button></div></div>
-    <button class="big" data-act="train"${why ? ' disabled' : ''}>${why || `Entrenar ${divsText(q)}`}</button></div>`;
-  if (state.training.length) h += `<div class="section">En entrenamiento</div>${state.training.map(t => prog(divsText(t.n), (1 - t.daysLeft / LAND.trainDays) * 100, t.daysLeft + ' días')).join('')}`;
+  let h = `<div class="card"><div class="row"><b>Divisiones: ${total}</b><span class="mut">${fmt(n.manpower)}k mano de obra · exp. ejército ${fmt1(n.armyXp || 0)}</span></div>
+    <div class="mut">Equipo: ${Object.entries(EQUIPMENT).filter(([k]) => state.equipment[k] > 0 || k === 'infantry').map(([k, e]) => `${e.name.toLowerCase()} ${fmt1(state.equipment[k])}`).join(' · ')} (lotes)</div>
+    <div class="row" style="margin-top:6px"><span class="mut">cantidad a entrenar</span><div class="step mini"><button data-act="trainqty" data-d="-1"${q <= 1 ? ' disabled' : ''}>−</button><b>${q}</b><button data-act="trainqty" data-d="1">+</button></div></div>
+    <div class="mut">Aparecen en ${REGION_BY_ID[capitalOf(state, P)]?.name || '—'}.</div></div>`;
+  h += `<div class="section">Plantillas de división</div>`;
+  h += playerTemplates(state).map(t => {
+    const d = divStats(state, P, t), why = trainBlocker(state, q, t.id);
+    return `<div class="card"><div class="row"><b>${t.name}</b><span class="dd-mini">${[...new Set(t.bats.filter(Boolean))].map(k => `${batIcon(k, 22)}×${t.bats.filter(x => x === k).length}`).join(' ')}</span></div>
+      <div class="mut">${divLine(d)}</div><div class="mut">${divCostLine(d)}</div>
+      <div class="row" style="margin-top:6px;gap:8px"><button data-act="ddopen" data-id="${t.id}">Editar</button><button class="gold" style="flex:1" data-act="train" data-id="${t.id}"${why ? ' disabled' : ''}>${why || `Entrenar ${q}`}</button></div></div>`;
+  }).join('');
+  h += `<button class="big secondary" data-act="ddopen" data-id="">Nueva plantilla</button>`;
+  if (state.training.length) h += `<div class="section">En entrenamiento</div>${state.training.map(t => prog(`${divsText(t.n)} · ${tplOf(state, t.tpl, P).name}`, (1 - t.daysLeft / (t.days || LAND.trainDays)) * 100, t.daysLeft + ' días')).join('')}`;
   if (enemies.length) {
     h += `<div class="section">Guerra: progreso de capitulación</div>`;
     h += [P, ...enemies].map(c => bar(`${countryName(c)}${c === P ? ' (tú)' : ''}`, surrenderProgress(state, c) * 100 / surrenderLimit(c), c === P ? 'var(--bad)' : 'var(--good)')
@@ -4820,7 +5321,7 @@ function armyHtml() {
   if (battles.length) h += `<div class="section">Batallas terrestres</div>${battles.map(b => `<div class="alert"><div class="txt">${countryDot(b.owner)} ${REGION_BY_ID[b.from].name} → ${REGION_BY_ID[b.to].name}<small>día ${b.days} · bajas atacante ${fmt1(b.dmgA)} div. · defensor ${fmt1(b.dmgD)} div.</small></div><button data-go="${b.to}">Ver</button></div>`).join('')}`;
   const moving = state.moves.filter(m => m.owner === P);
   if (moving.length) h += `<div class="section">En marcha</div>${moving.map(m => `<div class="kv"><span>${m.n} div. ${REGION_BY_ID[m.from].name} → ${REGION_BY_ID[m.to].name}</span><span>${m.daysLeft} d</span></div>`).join('')}`;
-  h += `<div class="section">Dónde están</div>${stacks.map(({ id, a }) => `<div class="alert"><div class="txt">${REGION_BY_ID[id].name}<small>${a.n} div. · fuerza ${Math.round(a.hp / a.n * 100)}% · org. ${Math.round(a.org * 100)}%${inBattleFrom(state, id, P) ? ' · atacando' : ''}</small></div><button data-go="${id}">Ver</button></div>`).join('') || '<div class="empty">No tienes divisiones.</div>'}`;
+  h += `<div class="section">Dónde están</div>${stacks.map(({ id, a }) => `<div class="alert"><div class="txt">${REGION_BY_ID[id].name}<small>${compText(state, P, a)}</small><small>fuerza ${Math.round(a.hp / a.n * 100)}% · org. ${Math.round(a.org * 100)}%${inBattleFrom(state, id, P) ? ' · atacando' : ''}</small></div><button data-go="${id}">Ver</button></div>`).join('') || '<div class="empty">No tienes divisiones.</div>'}`;
   return h;
 }
 function diplomacyHtml() {
@@ -5045,6 +5546,7 @@ function refresh() {
   if (ui.tab === 'empire') $('empire-view').innerHTML = empireHtml();
   if (ui.tab === 'intel') $('intel-view').innerHTML = intelHtml();
   if (ui.tab === 'army') $('army-view').innerHTML = armyHtml();
+  if (ui.tab === 'research') $('research-view').innerHTML = researchHtml();
   renderFleet(); renderProduction();
   if (state.gameOver && sheetKind !== 'gameover') { setPlaying(false); openSheet('gameover', gameOverHtml()); }
 }
@@ -5082,7 +5584,7 @@ function setPlaying(on) {
 }
 
 /* ---------- Pestañas ---------- */
-const TABS = [['map', 'Mapa'], ['army', 'Ejército'], ['production', 'Prod.'], ['fleet', 'Flota'], ['intel', 'Intel.'], ['empire', 'Imperio']];
+const TABS = [['map', 'Mapa'], ['army', 'Ejército'], ['research', 'Invest.'], ['production', 'Prod.'], ['fleet', 'Flota'], ['intel', 'Intel.'], ['empire', 'Imperio']];
 function renderNav() {
   $('nav').innerHTML = TABS.map(([id, l]) => `<button data-tab="${id}" class="${ui.tab === id ? 'active' : ''}">${NAV_ICONS[id]}${l}</button>`).join('');
 }
@@ -5092,6 +5594,7 @@ function switchTab(tab) {
   if (tab === 'empire') $('empire-view').innerHTML = empireHtml();
   if (tab === 'intel') $('intel-view').innerHTML = intelHtml();
   if (tab === 'army') $('army-view').innerHTML = armyHtml();
+  if (tab === 'research') $('research-view').innerHTML = researchHtml();
   renderFleet(); renderProduction();
   if (tab === 'map') setView(ui.view);
 }
@@ -5145,7 +5648,16 @@ function onAct(el) {
   switch (a) {
     case 'tab': closeSheet(); switchTab(v); return;
     case 'trainqty': ui.trainQty = clamp((ui.trainQty || 1) + parseInt(el.dataset.d, 10), 1, 50); return refresh();
-    case 'train': { const n = ui.trainQty || 1, next = trainDivisions(state, n); if (next !== state) toast(`Entrenando ${divsText(n)}`, 'good'); return commit(next); }
+    case 'train': { const n = ui.trainQty || 1, next = trainDivisions(state, n, id); if (next !== state) toast(`Entrenando ${divsText(n)}`, 'good'); return commit(next); }
+    case 'ddopen': return openDivDesigner(id || null);
+    case 'ddbat': ui.dd.name = $('dd-name')?.value ?? ui.dd.name; ui.dd.pick = { kind: 'bat', i: parseInt(el.dataset.i, 10) }; return refreshSheet();
+    case 'ddsup': ui.dd.name = $('dd-name')?.value ?? ui.dd.name; ui.dd.pick = { kind: 'sup', i: parseInt(el.dataset.i, 10) }; return refreshSheet();
+    case 'ddback': ui.dd.pick = null; return refreshSheet();
+    case 'ddset': { const pk = ui.dd.pick; (pk.kind === 'sup' ? ui.dd.sup : ui.dd.bats)[pk.i] = v || null; ui.dd.pick = null; return refreshSheet(); }
+    case 'ddsave': { ui.dd.name = $('dd-name')?.value ?? ui.dd.name; const next = saveDivTemplate(state, ui.dd); if (next !== state) { toast(`Plantilla «${ui.dd.name}» guardada`, 'good'); closeSheet(); } return commit(next); }
+    case 'dddelete': { const next = deleteDivTemplate(state, ui.dd.id); if (next !== state) closeSheet(); return commit(next); }
+    case 'research': { const r = researchOf(state, state.playerCountry), slot = r.slots.findIndex(x => !x); return commit(startResearch(state, slot, v)); }
+    case 'rescancel': return commit(cancelResearch(state, parseInt(el.dataset.i, 10)));
     case 'movefrac': ui.moveFrac = parseFloat(v); return refreshSheet();
     case 'landmove': { const next = orderMove(state, state.playerCountry, el.dataset.from, el.dataset.to, ui.moveFrac ?? 1); closeSheet(); return commit(next); }
     case 'landattack': { const next = orderAttack(state, state.playerCountry, el.dataset.from, el.dataset.to); if (next !== state) toast(`Ataque contra ${REGION_BY_ID[el.dataset.to].name}`, 'warn'); closeSheet(); return commit(next); }
@@ -5335,6 +5847,7 @@ function wireEvents() {
   $('fleet-view').addEventListener('click', handler);
   $('production-view').addEventListener('click', handler);
   $('army-view').addEventListener('click', handler);
+  $('research-view').addEventListener('click', handler);
   // deslizar el sheet hacia abajo para cerrarlo
   const sheet = $('sheet'); let sy = null;
   sheet.addEventListener('touchstart', (e) => { sy = sheet.scrollTop <= 0 ? e.touches[0].clientY : null; }, { passive: true });
