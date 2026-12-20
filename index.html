@@ -101,6 +101,9 @@
   .bfx .bubble .meter { display: flex; height: 6px; margin-top: 3px; border-radius: 3px; overflow: hidden; border: 1px solid #0b0d0c; }
   .bfx .bubble .meter b { background: #3f7fd8; } .bfx .bubble .meter i { background: #c4433a; flex: 1; }
   .bfx.done .bubble .disc { border-color: var(--muted); opacity: .85; }
+  .bfx.land .bubble { top: -46px; transform: scale(.66); animation: none; }
+  .bfx.land:not(.mine) .bubble { opacity: .75; }
+  .bfx.land:not(.mine) .flash { display: none; }
   .bfx.done .side { opacity: .55; }
   @keyframes pop { from { transform: scale(0); } to { transform: scale(1); } }
   @keyframes throb { 50% { box-shadow: 0 0 0 5px rgba(201,162,74,.25), 0 2px 6px rgba(0,0,0,.6); } }
@@ -270,6 +273,11 @@
   .route.own { stroke: #7fb6ff; } .route.enemy { stroke: #ff7a6b; } .route.neutral { stroke: #b9b39f; }
   .fleet-mark circle { stroke: #0b0d0c; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
   .fleet-mark.own circle { fill: #3f7fd8; } .fleet-mark.enemy circle { fill: #c4433a; }
+  .army-mark rect:first-child { stroke: #0b0d0c; stroke-width: 1.2; vector-effect: non-scaling-stroke; }
+  .army-mark.own rect:first-child { stroke: var(--gold); stroke-width: 1.8; }
+  .army-mark text { fill: #fff; font-size: 9px; font-weight: 800; text-anchor: middle; }
+  .army-attack { stroke-width: 3; vector-effect: non-scaling-stroke; stroke-linecap: round; opacity: .9; }
+  .army-move { stroke-width: 2; vector-effect: non-scaling-stroke; stroke-dasharray: 4 3; opacity: .8; }
   .fleet-mark text { fill: #fff; font-size: 10px; font-weight: 800; text-anchor: middle; }
   .opt.check b { gap: 10px; }
   .opt .box { display: inline-flex; width: 24px; height: 24px; border: 2px solid var(--gold); border-radius: 6px; align-items: center; justify-content: center; color: var(--gold); flex: 0 0 24px; }
@@ -323,6 +331,7 @@
     <section class="view active" id="view-map">
       <svg id="map" xmlns="http://www.w3.org/2000/svg">
         <defs>
+          <marker id="arrowhead" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="context-stroke"></path></marker>
           <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
             <rect width="2.2" height="6" fill="rgba(0,0,0,0.28)"></rect>
           </pattern>
@@ -339,6 +348,7 @@
           <g id="labels-sea"></g>
           <g id="labels-countries"></g>
           <g id="labels-regions"></g>
+          <g id="layer-army" style="pointer-events:none"></g>
           <g id="layer-naval" style="pointer-events:none"></g>
         </g>
       </svg>
@@ -351,6 +361,7 @@
       <div class="supply-overlay"><div><b style="color:var(--text)">Suministro</b><br>Modo reservado para la Fase 6.</div></div>
       <button id="outliner-btn" aria-label="Resumen">RESUMEN <span class="count" id="alert-count">0</span></button>
     </section>
+    <section class="view" id="view-army"><div class="pad" id="army-view"></div></section>
     <section class="view" id="view-production"><div class="pad" id="production-view"></div></section>
     <section class="view" id="view-fleet"><div class="pad" id="fleet-view"></div></section>
     <section class="view" id="view-intel"><div class="pad" id="intel-view"></div></section>
@@ -374,7 +385,7 @@
 const CONFIG = {
   saveKey: 'frente1939_save',
   legacySaveKeys: ['mareas_de_ceniza_save'],  // guardado de la v1 (mapa ficticio)
-  schemaVersion: 14,
+  schemaVersion: 15,
   defaultSeed: 19390901,
   startDateUTC: Date.UTC(1939, 8, 1),          // escenario de prueba (y guardados anteriores a la v14)
   politicalPowerPerDay: 2,                     // [DISEÑO]
@@ -461,17 +472,17 @@ const START_DATES = {
   '1936': { label: '1 de enero de 1936', year: 1936, utc: Date.UTC(1936, 0, 1), wars: [],
     lead: 'Paz en Europa. Austria, Checoslovaquia y Albania son independientes.',
     owners: { DE_AUSTRIA: 'AUT', CZ_BOHMEN: 'CZE', SK: 'CZE', AL_NORTH: 'ALB', AL_SOUTH: 'ALB' },
-    factions: { POL: 'Neutral' } },   // [NO VERIFICADO] Polonia sin bando hasta la garantía británica (marzo de 1939)
+    factions: { POL: 'Neutral', ITA: 'Neutral' } },   // [NO VERIFICADO] Polonia sin bando hasta la garantía (marzo de 1939); Italia fuera de la guerra hasta junio de 1940
   '1939': { label: '1 de enero de 1939', year: 1939, utc: Date.UTC(1939, 0, 1), wars: [],
     lead: 'Alemania ya tiene Austria y los Sudetes. Checoslovaquia y Albania siguen independientes.',
     owners: { CZ_BOHMEN: 'CZE', SK: 'CZE', AL_NORTH: 'ALB', AL_SOUTH: 'ALB' },
-    factions: { POL: 'Neutral' } },
+    factions: { POL: 'Neutral', ITA: 'Neutral' } },
   test1939: { label: '1 de septiembre de 1939 · prueba', year: 1939, utc: Date.UTC(1939, 8, 1), wars: INITIAL_WARS, test: true,
     lead: 'Escenario de prueba: guerra ya declarada y 3 regiones ocupadas por país.', owners: {}, factions: {} }
 };
 const START_DATE_ORDER = ['1936', '1939', 'test1939'];
 function startDef(s) { return START_DATES[(s && s.startDate) || 'test1939'] || START_DATES.test1939; }
-function factionOf(s, c) { return startDef(s).factions[c] || COUNTRIES[c].faction; }
+function factionOf(s, c) { return (s && s.factionChanges && s.factionChanges[c]) || startDef(s).factions[c] || COUNTRIES[c].faction; }
 
 // [SUPUESTO] (pack v3, 1B) Lista y orden de la barra superior: no verificados. Que los 4 primeros estén siempre visibles es una indicación de la tarea.
 const NATIONAL_RESOURCES = [
@@ -533,7 +544,7 @@ const OCCUPATION = {    // costos de ocupar (Fase 3 v2, [DISEÑO]); se revisará
 };
 const RESISTANCE = {
   base: 35,                                   // [REAL]
-  capitulated: 10,                            // [REAL] país objetivo capituló (capitulación aún no modelada: 0)
+  capitulated: 10,                            // [REAL] país objetivo capituló
   exileBase: 2, exilePerLegitimacy: 0.18, exileCap: 20,   // [REAL] gobierno en el exilio (aún no modelado: 0)
   claim: -5,                                  // [REAL] el ocupante reclama el estado (reclamaciones aún no modeladas: 0)
   atPeace: -10,                               // [REAL] ocupante en paz
@@ -609,6 +620,53 @@ const START_EQUIPMENT = {
   FRA: { infantry: 60, support: 10, armored_car: 10 }, ITA: { infantry: 50, support: 5, armored_car: 5 },
   SOV: { infantry: 100, support: 10, armored_car: 10 }
 };
+
+/* ---------- Guerra terrestre (v15): divisiones, frentes, conquista, capitulación ---------- */
+// Modelo simplificado para móvil: cada región guarda una pila de divisiones por país { n, hp, org }.
+// n = divisiones, hp = fuerza en "divisiones completas" (≤ n), org = organización media 0..1.
+const LAND = {
+  divManpower: 10,          // [APROX.] miles de hombres por división de infantería (orden de magnitud de HOI4)
+  divEquipment: 10,         // [DISEÑO] lotes de equipo de infantería por división
+  trainDays: 30,            // [DISEÑO] días de entrenamiento
+  attack: 1.0, defense: 1.25,   // [DISEÑO] el defensor pega un 25% más fuerte
+  frontage: 6,              // [DISEÑO] divisiones por bando que combaten a la vez (ancho de combate)
+  dmg: 0.04,                // [DISEÑO] fuerza que quita cada división enfrentada por día
+  orgDmg: 0.10,             // [DISEÑO] organización que quita cada división enfrentada por día (repartida en la pila)
+  orgRecovery: 0.10,        // [DISEÑO] por día fuera de combate
+  reinforce: 0.05,          // [DISEÑO] fracción de la pila que se repone por día (si hay mano de obra y equipo)
+  moveDays: 2,              // [DISEÑO] días por salto terrestre
+  walkInDays: 3,            // [DISEÑO] días para tomar una región sin defensores (da tiempo a reforzarla)
+  advanceShare: 0.5,        // [DISEÑO] parte de la pila atacante que entra en la región ganada (el resto cubre el origen)
+  seaMoveDays: 5,           // [DISEÑO] traslado por mar entre costas propias o aliadas
+  retreatOrg: 0.05,         // [DISEÑO] una pila se retira al bajar de este nivel de organización
+  surrender: 0.80,          // [NO VERIFICADO] capitula al perder el 80% de los puntos de victoria de sus cores
+  surrenderBy: { SOV: 0.95 },   // [APROX.] la URSS aguanta casi hasta el final
+  justifyPP: 25, justifyDays: 30,   // [DISEÑO] justificar un objetivo de guerra
+  declareStability: -5,     // [DISEÑO] estabilidad al declarar la guerra
+  aiBuildPerMil: { peace: 0.002, war: 0.006 },   // [DISEÑO] divisiones nuevas por día y fábrica militar (IA)
+  aiAttackRatio: 1.3, aiMinOrg: 0.6, aiRegroupEvery: 5   // [DISEÑO]
+};
+// [APROX.] Divisiones iniciales en Europa por país y fecha (estimación propia, no tomada de HOI4).
+// Países no listados: población (miles) / 1500 + 1, entre 2 y 30 [DISEÑO].
+const START_DIVISIONS = {
+  '1936':     { DEU: 35, GBR: 20, FRA: 50, ITA: 40, SOV: 100, POL: 30, CZE: 25 },
+  '1939':     { DEU: 55, GBR: 24, FRA: 60, ITA: 45, SOV: 120, POL: 35, CZE: 30 },
+  test1939:   { DEU: 65, GBR: 25, FRA: 65, ITA: 45, SOV: 120, POL: 35, SLO: 4 }
+};
+// [APROX.] Sucesos históricos que hace la IA (si el país que actúa es el jugador, no pasan solos).
+// type: annex (regiones pasan a ser core del país), take (ocupación), faction (cambia de bando), war (declara la guerra).
+const TIMELINE = [
+  { key: 'anschluss', date: [1938, 2, 12], type: 'annex', actor: 'DEU', regions: ['DE_AUSTRIA'], from: 'AUT', text: 'Anschluss: Alemania se anexiona Austria.' },
+  { key: 'bohemia',   date: [1939, 2, 15], type: 'take',  actor: 'DEU', regions: ['CZ_BOHMEN'], from: 'CZE', also: { SK: 'SLO' }, text: 'Alemania ocupa Bohemia-Moravia; Eslovaquia se separa.' },
+  { key: 'guarantee', date: [1939, 2, 31], type: 'faction', actor: 'POL', country: 'POL', faction: 'Aliados', text: 'El Reino Unido y Francia garantizan la independencia de Polonia: Polonia entra en los Aliados.' },
+  { key: 'albania',   date: [1939, 3, 7],  type: 'take',  actor: 'ITA', regions: ['AL_NORTH', 'AL_SOUTH'], from: 'ALB', text: 'Italia invade Albania.' },
+  { key: 'fall_weiss', date: [1939, 8, 1], type: 'war',   actor: 'DEU', target: 'POL', text: 'Alemania invade Polonia.' },
+  { key: 'gbr_war',   date: [1939, 8, 3],  type: 'war',   actor: 'GBR', target: 'DEU', text: 'El Reino Unido declara la guerra a Alemania.', requiresWar: ['DEU', 'POL'] },
+  { key: 'fra_war',   date: [1939, 8, 3],  type: 'war',   actor: 'FRA', target: 'DEU', text: 'Francia declara la guerra a Alemania.', requiresWar: ['DEU', 'POL'] },
+  { key: 'sov_pol',   date: [1939, 8, 17], type: 'war',   actor: 'SOV', target: 'POL', text: 'La Unión Soviética invade Polonia por el este.', noAllies: true, requiresWar: ['DEU', 'POL'] },   // la garantía era solo contra Alemania
+  { key: 'ita_war',   date: [1940, 5, 10], type: 'war',   actor: 'ITA', target: 'FRA', text: 'Italia entra en el Eje y declara la guerra a Francia y al Reino Unido.', alsoTargets: ['GBR'], joinFaction: 'Eje' },
+  { key: 'barbarossa', date: [1941, 5, 22], type: 'war',  actor: 'DEU', target: 'SOV', text: 'Alemania invade la Unión Soviética.' }
+];
 
 /* ---------- Fase 3: agencia de inteligencia ---------- */
 const AGENCY = {
@@ -1384,7 +1442,7 @@ function setupNavies(s) {
   return s;
 }
 function createInitialState(playerCountry, seed, startDate = '1939') {
-  const s = setupNavies(setupNaval(createBaseState(playerCountry, seed, startDate)));
+  const s = setupLand(setupNavies(setupNaval(createBaseState(playerCountry, seed, startDate))));
   for (const id of occupiedRegionIds(s)) reinforceGarrison(s, id);
   return syncBuildings(s);
 }
@@ -1464,7 +1522,7 @@ function resistanceBreakdown(state, id, noContagion) {
   const agents = r.rootOut || 0;
   const terms = [
     ['Base', R.base],
-    ['País capituló (no modelado)', 0],
+    ['País capituló', state.capitulated && state.capitulated[r.coreOf] != null ? R.capitulated : 0],
     ['Gobierno en el exilio (no modelado)', 0],
     ['Reclamación del ocupante (no modelada)', 0],
     ['Ocupante en paz', countryAtPeace(state, occupier) ? R.atPeace : 0],
@@ -1683,6 +1741,7 @@ function occupyBlocker(state, id) {
   if (r.ownerCountry === state.playerCountry) return 'Ya es tuya.';
   if (!r.disputed && !isAtWar(state, state.playerCountry, r.ownerCountry)) return `No estás en guerra con ${countryName(r.ownerCountry)}.`;
   if (!adjacentToPlayer(state, id) && !navalInvasionReady(state, id)) return 'No es vecina de tu territorio (o prepara una invasión naval).';
+  if (state.armies && !r.disputed && defendersAt(state, id, state.playerCountry).length) return 'La defienden divisiones enemigas: atácala con tus divisiones desde un estado vecino.';
   if (state.nation.manpower < occupyCost(state, id)) return `Necesitas ${occupyCost(state, id)} de mano de obra.`;
   return '';
 }
@@ -2705,8 +2764,407 @@ function resolveEvent(state, eventId, optIdx) {
   return n;
 }
 
+/* ---------- Guerra terrestre ---------- */
+function armyAt(s, id, c) { return (s.armies[id] || {})[c] || null; }
+function addArmy(s, id, c, n, hp, org) {
+  if (n <= 0) return;
+  const a = ((s.armies[id] ||= {})[c] ||= { n: 0, hp: 0, org: 1 });
+  const tot = a.hp + hp;
+  a.org = tot > 0 ? (a.org * a.hp + org * hp) / tot : 1;
+  a.n += n; a.hp = Math.min(a.n, tot);
+}
+function removeArmy(s, id, c) { if (s.armies[id]) { delete s.armies[id][c]; if (!Object.keys(s.armies[id]).length) delete s.armies[id]; } }
+function countryDivisions(s, c) {
+  let n = 0;
+  for (const st of Object.values(s.armies)) if (st[c]) n += st[c].n;
+  for (const m of s.moves) if (m.owner === c) n += m.n;
+  return n;
+}
+function coreRegions(s, c) { return Object.keys(s.regions).filter(id => s.regions[id].coreOf === c); }
+function ownedRegions(s, c) { return Object.keys(s.regions).filter(id => s.regions[id].ownerCountry === c); }
+function capitalOf(s, c) {
+  const own = ownedRegions(s, c); if (!own.length) return null;
+  return own.sort((a, b) => (s.regions[b].coreOf === c) - (s.regions[a].coreOf === c) || REGION_BY_ID[b].vp - REGION_BY_ID[a].vp)[0];
+}
+// Aliados: mismo bando (no neutral) o compartir un enemigo
+function friendly(s, a, b) {
+  if (a === b) return true;
+  const fa = factionOf(s, a);
+  if (fa !== 'Neutral' && fa === factionOf(s, b)) return true;
+  const ea = enemiesOf(s, a);
+  return enemiesOf(s, b).some(x => ea.includes(x));
+}
+// Porcentaje de puntos de victoria de sus cores que controla el enemigo
+function surrenderProgress(s, c) {
+  let tot = 0, lost = 0;
+  for (const id of coreRegions(s, c)) {
+    const vp = REGION_BY_ID[id].vp; tot += vp;
+    const o = s.regions[id].ownerCountry;
+    if (o !== c && isAtWar(s, c, o)) lost += vp;
+  }
+  return tot ? lost / tot : 0;
+}
+// [DISEÑO] Puntuación para estimar una batalla: daño por día (limitado por el ancho de combate) × cuánto aguanta la pila (fuerza × organización).
+function stackScore(list, def) {
+  const hp = list.reduce((t, a) => t + a.hp, 0); if (hp <= 0) return 0;
+  const org = list.reduce((t, a) => t + a.hp * a.org, 0) / hp;
+  return Math.min(hp, LAND.frontage) * (def ? LAND.defense : LAND.attack) * hp * org;
+}
+function surrenderLimit(c) { return LAND.surrenderBy[c] ?? LAND.surrender; }
+function landPower(a, def) { return a ? stackScore([a], def) : 0; }
+function divsText(n) { return `${n} ${n === 1 ? 'división' : 'divisiones'}`; }
+function defendersAt(s, id, attacker) {
+  return Object.entries(s.armies[id] || {}).filter(([c, a]) => c !== attacker && a.n > 0 && isAtWar(s, attacker, c)).map(([c, a]) => ({ c, a }));
+}
+// Pilas iniciales: reparto por población entre los estados propios (al menos 1 por estado mientras alcancen)
+function startDivisions(s, c) {
+  const t = START_DIVISIONS[s.startDate] || {};
+  if (t[c] != null) return t[c];
+  const pop = ownedRegions(s, c).reduce((x, id) => x + REGION_BY_ID[id].population, 0);
+  return clamp(Math.round(pop / 1500) + 1, 2, 30);
+}
+function deployStart(s, c, total) {
+  const own = ownedRegions(s, c).filter(id => s.regions[id].coreOf === c);
+  const list = own.length ? own : ownedRegions(s, c);
+  if (!list.length || total <= 0) return;
+  const pops = list.map(id => REGION_BY_ID[id].population + 500);
+  const sum = pops.reduce((a, b) => a + b, 0);
+  const share = list.map((id, i) => Math.floor(total * pops[i] / sum));
+  let rest = total - share.reduce((a, b) => a + b, 0);
+  const order = list.map((id, i) => i).sort((a, b) => pops[b] - pops[a]);
+  for (let k = 0; rest > 0; k = (k + 1) % order.length, rest--) share[order[k]]++;
+  list.forEach((id, i) => addArmy(s, id, c, share[i], share[i], 1));
+}
+function dayOf(s, [y, m, d]) { return Math.round((Date.UTC(y, m, d) - startDef(s).utc) / 86400000); }
+function setupLand(s) {
+  Object.assign(s, { armies: {}, moves: [], landBattles: [], training: [], wargoals: {}, capitulated: {}, factionChanges: s.factionChanges || {}, timelineDone: [], aiBuild: {}, gameOver: null });
+  const owners = [...new Set(Object.values(s.regions).map(r => r.ownerCountry))];
+  for (const c of owners) if (COUNTRIES[c]) deployStart(s, c, startDivisions(s, c));
+  for (const ev of TIMELINE) if (dayOf(s, ev.date) < s.day || (dayOf(s, ev.date) <= 0 && startDef(s).test)) s.timelineDone.push(ev.key);
+  return s;
+}
+
+// Declarar la guerra: los aliados de bando del atacado se suman a su defensa
+function declareWar(s, a, b, ev, text, noAllies) {
+  if (a === b || isAtWar(s, a, b) || s.capitulated[a] || s.capitulated[b]) return false;
+  s.atWar.push([a, b]);
+  const fb = factionOf(s, b), joined = [];
+  if (fb !== 'Neutral' && !noAllies) for (const c of Object.keys(COUNTRIES)) {
+    if (c !== b && c !== a && factionOf(s, c) === fb && !s.capitulated[c] && ownedRegions(s, c).length && !isAtWar(s, a, c)) { s.atWar.push([a, c]); joined.push(c); }
+  }
+  const P = s.playerCountry, involved = [a, b, ...joined].includes(P);
+  ev.push({ type: involved ? 'warn' : 'info', important: true,
+    text: (text || `${countryName(a)} declara la guerra a ${countryName(b)}.`) + (joined.length ? ` Se suman a la defensa: ${joined.map(countryName).join(', ')}.` : '') });
+  return true;
+}
+function canJustify(s, c) {
+  const P = s.playerCountry;
+  if (!COUNTRIES[c] || c === P || isAtWar(s, P, c) || s.capitulated[c] || !ownedRegions(s, c).length) return false;
+  if (s.wargoals[c]) return false;
+  if (friendly(s, P, c) && factionOf(s, P) !== 'Neutral' && factionOf(s, P) === factionOf(s, c)) return false;
+  return s.nation.politicalPower >= LAND.justifyPP;
+}
+function justifyWar(s0, c) {
+  if (!canJustify(s0, c)) return s0;
+  const s = clone(s0);
+  s.nation.politicalPower -= LAND.justifyPP;
+  s.wargoals[c] = { daysLeft: LAND.justifyDays };
+  addLog(s, `empieza la justificación de un objetivo de guerra contra ${countryName(c)} (${LAND.justifyDays} días).`);
+  return s;
+}
+function playerDeclareWar(s0, c) {
+  const g = s0.wargoals[c];
+  if (!g || g.daysLeft > 0 || isAtWar(s0, s0.playerCountry, c)) return s0;
+  const s = clone(s0), ev = [];
+  delete s.wargoals[c];
+  declareWar(s, s.playerCountry, c, ev);
+  s.nation.stability = clamp(s.nation.stability + LAND.declareStability, 0, 100);
+  for (const e of ev) addLog(s, e.text);
+  return s;
+}
+
+// Entrenar divisiones (jugador): mano de obra y equipo al empezar
+function trainBlocker(s, n) {
+  if (n < 1) return 'Elige una cantidad.';
+  if (s.nation.manpower < n * LAND.divManpower) return `Necesitas ${fmt(n * LAND.divManpower)}k de mano de obra.`;
+  if (s.equipment.infantry < n * LAND.divEquipment) return `Necesitas ${n * LAND.divEquipment} lotes de equipo de infantería.`;
+  if (!capitalOf(s, s.playerCountry)) return 'No te quedan regiones.';
+  return '';
+}
+function trainDivisions(s0, n) {
+  if (trainBlocker(s0, n)) return s0;
+  const s = clone(s0);
+  s.nation.manpower -= n * LAND.divManpower; s.equipment.infantry -= n * LAND.divEquipment;
+  s.training.push({ id: s.nextId++, n, daysLeft: LAND.trainDays });
+  addLog(s, `empieza el entrenamiento de ${divsText(n)} de infantería (${LAND.trainDays} días).`);
+  return s;
+}
+// Destinos de movimiento: vecino terrestre o costa que comparte zona marítima, en territorio propio o aliado
+function moveTargets(s, from, c) {
+  const out = [];
+  for (const nb of REGION_BY_ID[from].neighbors) if (friendly(s, c, s.regions[nb].ownerCountry) && !isAtWar(s, c, s.regions[nb].ownerCountry)) out.push({ id: nb, days: LAND.moveDays, sea: false });
+  for (const z of REGION_BY_ID[from].seaZones) for (const id of SEA_BY_ID[z].coastalRegions) {
+    if (id === from || out.some(o => o.id === id)) continue;
+    if (friendly(s, c, s.regions[id].ownerCountry) && !isAtWar(s, c, s.regions[id].ownerCountry)) out.push({ id, days: LAND.seaMoveDays, sea: true });
+  }
+  return out;
+}
+function attackTargets(s, from, c) { return REGION_BY_ID[from].neighbors.filter(nb => isAtWar(s, c, s.regions[nb].ownerCountry)); }
+function inBattleFrom(s, id, c) { return s.landBattles.find(b => b.from === id && b.owner === c) || null; }
+function orderMove(s0, c, from, to, frac) {
+  const a = armyAt(s0, from, c), t = moveTargets(s0, from, c).find(x => x.id === to);
+  if (!a || !t || inBattleFrom(s0, from, c)) return s0;
+  const s = clone(s0), st = s.armies[from][c];
+  const n = frac >= 1 ? st.n : Math.max(1, Math.floor(st.n * frac));
+  const hp = st.hp * n / st.n;
+  st.n -= n; st.hp -= hp;
+  s.moves.push({ id: s.nextId++, owner: c, from, to, n, hp, org: st.org, daysLeft: t.days });
+  if (st.n <= 0) removeArmy(s, from, c);
+  if (c === s.playerCountry) addLog(s, `${divsText(n)} en marcha de ${REGION_BY_ID[from].name} a ${REGION_BY_ID[to].name}${t.sea ? ' por mar' : ''} (${t.days} días).`);
+  return s;
+}
+function orderAttack(s0, c, from, to) {
+  const a = armyAt(s0, from, c);
+  if (!a || a.n < 1 || inBattleFrom(s0, from, c) || !attackTargets(s0, from, c).includes(to)) return s0;
+  const s = clone(s0);
+  s.landBattles.push({ id: s.nextId++, owner: c, from, to, startDay: s.day, days: 0, dmgA: 0, dmgD: 0 });
+  if (c === s.playerCountry) addLog(s, `ataque desde ${REGION_BY_ID[from].name} contra ${REGION_BY_ID[to].name}.`);
+  return s;
+}
+function cancelAttack(s0, battleId) {
+  const s = clone(s0);
+  s.landBattles = s.landBattles.filter(b => !(b.id === battleId && b.owner === s.playerCountry));
+  return s;
+}
+
+// Una región cambia de manos
+function captureRegion(s, id, c, ev) {
+  const r = s.regions[id], old = r.ownerCountry, P = s.playerCountry;
+  if (old === c) return;
+  const core = r.coreOf === c;
+  const comp = core ? 0 : (r.collaboration > 0 && c === P ? r.collaboration : r.compliance * COMPLIANCE.transferFactor);
+  Object.assign(r, { ownerCountry: c, resistance: core ? 0 : RESISTANCE.startOnOccupy, compliance: comp, disputed: false, law: DEFAULT_LAW,
+    garrison: { tpl: 'inf', manpower: 0, equipment: 0 }, rebelDivisions: 0, contact: false, boost: 0, collaboration: 0, rootOut: 0, escortRequired: false, garrisonPending: false });
+  if (c === P && !core) reinforceGarrison(s, id);
+  if (old === P) cancelOpsAt(s, id, ev);
+  // las pilas del antiguo dueño que no sean aliadas del nuevo dejan la región (se retiran en la batalla)
+  ev.push({ region: id, type: c === P ? 'good' : old === P ? 'bad' : 'info', important: c === P || old === P,
+    text: `${countryName(c)} toma ${REGION_BY_ID[id].name}${old ? ` (antes de ${countryName(old)})` : ''}.` });
+  if (c === P || old === P) syncBuildings(s);
+}
+// Retirada de una pila derrotada: al vecino propio o aliado; sin salida, queda destruida (cerco)
+function retreatStack(s, id, c, ev) {
+  const a = armyAt(s, id, c); if (!a) return;
+  removeArmy(s, id, c);
+  const opts = REGION_BY_ID[id].neighbors.filter(nb => { const o = s.regions[nb].ownerCountry; return (o === c || friendly(s, c, o)) && !isAtWar(s, c, o); });
+  if (!opts.length) {
+    ev.push({ region: id, type: c === s.playerCountry ? 'bad' : 'good', important: true, text: `${divsText(a.n)} de ${countryName(c)} ${a.n > 1 ? 'rodeadas y destruidas' : 'rodeada y destruida'} en ${REGION_BY_ID[id].name}.` });
+    return;
+  }
+  const best = opts.sort((x, y) => (s.regions[y].ownerCountry === c) - (s.regions[x].ownerCountry === c) || (armyAt(s, y, c)?.n || 0) - (armyAt(s, x, c)?.n || 0))[0];
+  addArmy(s, best, c, a.n, a.hp, 0);
+}
+function landBattleDay(s, b, ev) {
+  const att = armyAt(s, b.from, b.owner);
+  if (!att || att.n < 1 || !isAtWar(s, b.owner, s.regions[b.to].ownerCountry) || s.regions[b.from].ownerCountry !== b.owner && !friendly(s, b.owner, s.regions[b.from].ownerCountry)) return 'end';
+  const defs = defendersAt(s, b.to, b.owner);
+  const P = s.playerCountry;
+  if (!defs.length) {   // región sin defensa: se entra en unos días
+    if (++b.days < LAND.walkInDays) return 'go';
+    const mv = Math.max(1, Math.ceil(att.n * LAND.advanceShare)), hp = att.hp * mv / att.n;
+    att.n -= mv; att.hp -= hp; if (att.n <= 0) removeArmy(s, b.from, b.owner);
+    addArmy(s, b.to, b.owner, mv, hp, att.org);
+    captureRegion(s, b.to, b.owner, ev);
+    return 'won';
+  }
+  b.days++;
+  const defHp = defs.reduce((t, d) => t + d.a.hp, 0), defN = defs.reduce((t, d) => t + d.a.n, 0);
+  const engA = Math.min(att.hp, LAND.frontage), engD = Math.min(defHp, LAND.frontage);
+  const A = engA * LAND.attack * (0.85 + 0.3 * rnd(s)), D = engD * LAND.defense * (0.85 + 0.3 * rnd(s));
+  for (const d of defs) {
+    const w = d.a.hp / defHp;
+    d.a.hp = Math.max(0, d.a.hp - A * LAND.dmg * w);
+    d.a.org = Math.max(0, d.a.org - A * LAND.orgDmg / Math.max(1, defN));
+  }
+  att.hp = Math.max(0, att.hp - D * LAND.dmg); att.org = Math.max(0, att.org - D * LAND.orgDmg / Math.max(1, att.n));
+  b.dmgA += D * LAND.dmg; b.dmgD += A * LAND.dmg;
+  // divisiones sin fuerza desaparecen
+  // [DISEÑO] una pila por debajo de la mitad de su fuerza pierde divisiones enteras
+  for (const d of defs) { if (d.a.hp < 0.5 * d.a.n) d.a.n = Math.ceil(d.a.hp - 1e-9); if (d.a.n <= 0 || d.a.hp <= 0.01) removeArmy(s, b.to, d.c); }
+  if (att.hp < 0.5 * att.n) att.n = Math.ceil(att.hp - 1e-9);
+  if (att.n <= 0 || att.hp <= 0.01) { removeArmy(s, b.from, b.owner); return 'lost'; }
+  if (att.org <= LAND.retreatOrg) {
+    if (b.owner === P || defs.some(d => d.c === P)) ev.push({ region: b.to, type: b.owner === P ? 'bad' : 'good', important: true, text: `El ataque de ${countryName(b.owner)} contra ${REGION_BY_ID[b.to].name} fracasa (${b.days} días).` });
+    return 'lost';
+  }
+  const still = defendersAt(s, b.to, b.owner);
+  const broken = still.length === 0 || still.every(d => d.a.org <= LAND.retreatOrg);
+  if (broken) {
+    for (const d of still) retreatStack(s, b.to, d.c, ev);
+    const mv = Math.max(1, Math.ceil(att.n * LAND.advanceShare)), hp = att.hp * mv / att.n, org = att.org;
+    att.n -= mv; att.hp -= hp; if (att.n <= 0) removeArmy(s, b.from, b.owner);
+    addArmy(s, b.to, b.owner, mv, hp, org);
+    captureRegion(s, b.to, b.owner, ev);
+    return 'won';
+  }
+  return 'go';
+}
+// Capitulación: sus regiones pasan al enemigo que más puntos de victoria suyos controla
+function checkCapitulations(s, ev) {
+  const P = s.playerCountry;
+  for (const c of [...new Set(s.atWar.flat())]) {
+    if (s.capitulated[c] || surrenderProgress(s, c) < surrenderLimit(c)) continue;
+    const held = {};
+    for (const id of coreRegions(s, c)) { const o = s.regions[id].ownerCountry; if (o !== c && isAtWar(s, c, o)) held[o] = (held[o] || 0) + REGION_BY_ID[id].vp; }
+    const winner = Object.keys(held).sort((a, b) => held[b] - held[a])[0];
+    if (!winner) continue;
+    s.capitulated[c] = s.day;
+    for (const id of ownedRegions(s, c)) captureRegion(s, id, winner, []);
+    for (const [id, st] of Object.entries(s.armies)) if (st[c]) removeArmy(s, id, c);
+    s.moves = s.moves.filter(m => m.owner !== c);
+    s.landBattles = s.landBattles.filter(b => b.owner !== c);
+    s.atWar = s.atWar.filter(w => !w.includes(c));
+    delete s.wargoals[c];
+    if (c === P) { s.gameOver = { day: s.day, text: `${countryName(P)} capituló ante ${countryName(winner)}.` }; ev.push({ type: 'bad', important: true, text: s.gameOver.text }); }
+    else ev.push({ type: isAtWar(s, P, winner) ? 'warn' : winner === P ? 'good' : 'info', important: true, text: `${countryName(c)} capitula. Sus territorios pasan a ${countryName(winner)}.` });
+    syncBuildings(s);
+  }
+}
+function timelineDay(s, ev) {
+  const P = s.playerCountry;
+  for (const t of TIMELINE) {
+    if (s.timelineDone.includes(t.key) || s.day < dayOf(s, t.date)) continue;
+    s.timelineDone.push(t.key);
+    if (t.actor === P || s.capitulated[t.actor] || !ownedRegions(s, t.actor).length) continue;
+    if (t.type === 'annex' || t.type === 'take') {
+      if (!t.regions.every(id => s.regions[id].ownerCountry === t.from) || isAtWar(s, t.from, t.actor) || t.from === P) continue;
+      for (const id of t.regions) {
+        const r = s.regions[id];
+        Object.assign(r, { ownerCountry: t.actor, coreOf: t.type === 'annex' ? t.actor : r.coreOf,
+          compliance: t.type === 'take' ? COMPLIANCE.startNonCoreAtGameStart : 0, resistance: t.type === 'take' ? RESISTANCE.startOnOccupy : 0 });
+        const st = s.armies[id]; if (st) { const a = st[t.from]; delete s.armies[id]; if (a) addArmy(s, id, t.actor, a.n, a.hp, a.org); }
+      }
+      for (const [id, c] of Object.entries(t.also || {})) {
+        const r = s.regions[id]; if (r.ownerCountry !== t.from) continue;
+        r.ownerCountry = c; r.coreOf = c;
+        const st = s.armies[id]; if (st && st[t.from]) { const a = st[t.from]; delete s.armies[id]; addArmy(s, id, c, Math.max(2, Math.round(a.n / 3)), Math.max(2, Math.round(a.n / 3)), 1); }
+      }
+      if (!ownedRegions(s, t.from).length) s.capitulated[t.from] = s.day;
+      ev.push({ type: 'info', important: true, text: t.text });
+      if (t.regions.some(id => REGION_BY_ID[id])) syncBuildings(s);
+    } else if (t.type === 'faction') {
+      if (t.country === P) continue;
+      s.factionChanges[t.country] = t.faction;
+      ev.push({ type: 'info', important: true, text: t.text });
+    } else if (t.type === 'war') {
+      if (t.requiresWar && !isAtWar(s, ...t.requiresWar)) continue;   // solo si ya empezó la guerra que la provoca
+      const targets = [t.target, ...(t.alsoTargets || [])].filter(x => ownedRegions(s, x).length && !s.capitulated[x]);
+      if (!targets.length) continue;
+      if (t.joinFaction) s.factionChanges[t.actor] = t.joinFaction;
+      targets.forEach((x, i) => declareWar(s, t.actor, x, ev, i === 0 ? t.text : undefined, t.noAllies));
+    }
+  }
+}
+// IA terrestre: produce divisiones, reagrupa hacia el frente y ataca donde tiene ventaja
+function aiLandDay(s, ev) {
+  const P = s.playerCountry;
+  const countries = [...new Set(Object.values(s.regions).map(r => r.ownerCountry))].filter(c => c !== P && COUNTRIES[c] && !s.capitulated[c]);
+  for (const c of countries) {
+    const own = ownedRegions(s, c), enemies = enemiesOf(s, c), war = enemies.length > 0;
+    const mil = own.reduce((t, id) => t + (s.regions[id].coreOf === c ? REGION_BY_ID[id].buildings.milFactories : 0), 0);
+    const cap = Math.round(coreRegions(s, c).reduce((t, id) => t + recruitablePop(REGION_BY_ID[id]), 0) / LAND.divManpower);
+    s.aiBuild[c] = (s.aiBuild[c] || 0) + Math.max(0.02, mil) * LAND.aiBuildPerMil[war ? 'war' : 'peace'];
+    const front = own.filter(id => REGION_BY_ID[id].neighbors.some(nb => enemies.includes(s.regions[nb].ownerCountry)));
+    while (s.aiBuild[c] >= 1) {
+      s.aiBuild[c] -= 1;
+      if (countryDivisions(s, c) >= cap) continue;
+      const where = front.length ? front.sort((a, b) => (armyAt(s, a, c)?.n || 0) - (armyAt(s, b, c)?.n || 0))[0] : capitalOf(s, c);
+      if (where) addArmy(s, where, c, 1, 1, 1);
+    }
+    if (!war) continue;
+    // defensa de emergencia: si atacan una región propia vacía, un vecino manda la mitad de su pila (1 día)
+    for (const b of s.landBattles) {
+      if (s.regions[b.to].ownerCountry !== c || armyAt(s, b.to, c) || s.moves.some(m => m.owner === c && m.to === b.to)) continue;
+      const src = REGION_BY_ID[b.to].neighbors.filter(nb => s.regions[nb].ownerCountry === c && (armyAt(s, nb, c)?.n || 0) >= 2 && !inBattleFrom(s, nb, c))
+        .sort((x, y) => armyAt(s, y, c).n - armyAt(s, x, c).n)[0];
+      if (!src) continue;
+      const a = armyAt(s, src, c), n = Math.floor(a.n / 2), hp = a.hp * n / a.n;
+      a.n -= n; a.hp -= hp;
+      s.moves.push({ id: s.nextId++, owner: c, from: src, to: b.to, n, hp, org: a.org, daysLeft: 1 });
+    }
+    // reagrupar: cada pocos días, pilas de retaguardia avanzan un salto hacia el frente
+    if (s.day % LAND.aiRegroupEvery === 0 && front.length) {
+      const dist = {}, q = [...front]; for (const id of front) dist[id] = 0;
+      while (q.length) { const id = q.shift(); for (const nb of REGION_BY_ID[id].neighbors) if (dist[nb] == null && s.regions[nb].ownerCountry === c) { dist[nb] = dist[id] + 1; q.push(nb); } }
+      for (const id of own) {
+        const a = armyAt(s, id, c);
+        if (!a || !dist[id] || inBattleFrom(s, id, c)) continue;
+        const keep = REGION_BY_ID[id].vp >= 20 ? 1 : 0;
+        if (a.n - keep < 1) continue;
+        const next = REGION_BY_ID[id].neighbors.filter(nb => dist[nb] === dist[id] - 1)[0];
+        if (!next) continue;
+        const n = a.n - keep, hp = a.hp * n / a.n;
+        a.n -= n; a.hp -= hp; if (a.n <= 0) removeArmy(s, id, c);
+        s.moves.push({ id: s.nextId++, owner: c, from: id, to: next, n, hp, org: a.org, daysLeft: LAND.moveDays });
+      }
+    }
+    // atacar
+    for (const id of front) {
+      const a = armyAt(s, id, c);
+      if (!a || a.n < 2 || a.org < LAND.aiMinOrg || inBattleFrom(s, id, c)) continue;
+      const targets = attackTargets(s, id, c).map(t => ({ t, d: stackScore(defendersAt(s, t, c).map(d => d.a), true) })).sort((x, y) => x.d - y.d);
+      const best = targets[0];
+      if (best && landPower(a, false) >= LAND.aiAttackRatio * best.d) s.landBattles.push({ id: s.nextId++, owner: c, from: id, to: best.t, startDay: s.day, days: 0, dmgA: 0, dmgD: 0 });
+    }
+  }
+}
+function landDay(s, ev) {
+  if (!s.armies) return;
+  const P = s.playerCountry;
+  timelineDay(s, ev);
+  // objetivos de guerra
+  for (const [c, g] of Object.entries(s.wargoals)) if (g.daysLeft > 0 && --g.daysLeft === 0) ev.push({ type: 'good', important: true, text: `Objetivo de guerra contra ${countryName(c)} justificado: ya puedes declararle la guerra.` });
+  // entrenamiento
+  for (const t of s.training) t.daysLeft--;
+  for (const t of s.training.filter(t => t.daysLeft <= 0)) {
+    const cap = capitalOf(s, P);
+    if (cap) { addArmy(s, cap, P, t.n, t.n, 1); ev.push({ type: 'good', region: cap, text: `${divsText(t.n)} ${t.n > 1 ? 'listas' : 'lista'} en ${REGION_BY_ID[cap].name}.` }); }
+  }
+  s.training = s.training.filter(t => t.daysLeft > 0);
+  // movimientos
+  for (const m of s.moves) m.daysLeft--;
+  for (const m of s.moves.filter(m => m.daysLeft <= 0)) {
+    const o = s.regions[m.to].ownerCountry;
+    const dest = (o === m.owner || (friendly(s, m.owner, o) && !isAtWar(s, m.owner, o))) ? m.to : (s.regions[m.from].ownerCountry === m.owner ? m.from : capitalOf(s, m.owner));
+    if (dest) addArmy(s, dest, m.owner, m.n, m.hp, m.org);
+  }
+  s.moves = s.moves.filter(m => m.daysLeft > 0);
+  aiLandDay(s, ev);
+  // batallas
+  const done = new Set();
+  for (const b of s.landBattles) {
+    const r = landBattleDay(s, b, ev);
+    if (r !== 'go') done.add(b.id);
+  }
+  s.landBattles = s.landBattles.filter(b => !done.has(b.id));
+  // organización y refuerzos fuera de combate
+  const fighting = new Set(s.landBattles.flatMap(b => [b.from + '|' + b.owner, ...defendersAt(s, b.to, b.owner).map(d => b.to + '|' + d.c)]));
+  for (const [id, st] of Object.entries(s.armies)) for (const [c, a] of Object.entries(st)) {
+    if (fighting.has(id + '|' + c)) continue;
+    a.org = Math.min(1, a.org + LAND.orgRecovery);
+    const miss = a.n - a.hp; if (miss <= 1e-6) continue;
+    let add = Math.min(miss, a.n * LAND.reinforce);
+    if (c === P) add = Math.min(add, s.nation.manpower / LAND.divManpower, s.equipment.infantry / LAND.divEquipment);
+    if (add <= 0) continue;
+    a.hp += add;
+    if (c === P) { s.nation.manpower -= add * LAND.divManpower; s.equipment.infantry -= add * LAND.divEquipment; }
+  }
+  checkCapitulations(s, ev);
+}
+
 /* ---------- Avance de un día ---------- */
 function advanceDay(s0) {
+  if (s0.gameOver) return { state: s0, events: [] };
   const s = clone(s0), ev = [];
   syncBuildings(s);
   applyDailyIncome(s.nation, computeDailyIncome(s0));
@@ -2716,6 +3174,7 @@ function advanceDay(s0) {
   productionDay(s, ev);
   shipyardDay(s, ev);
   navalDay(s0, s, ev);
+  landDay(s, ev);
   for (const e of ev) addLog(s, e.text);
   s.day = s0.day + 1;
   eventsDay(s, ev);
@@ -2727,7 +3186,7 @@ function advanceDays(state, n) {
   let s = state, events = [];
   for (let i = 0; i < n; i++) {
     const r = advanceDay(s); s = r.state; events = events.concat(r.events);
-    if (r.events.some(e => e.gameEvent)) break;   // un evento con decisiones detiene el avance
+    if (r.events.some(e => e.gameEvent) || s.gameOver) break;   // un evento con decisiones (o el fin de la partida) detiene el avance
   }
   return { state: s, events };
 }
@@ -2921,6 +3380,11 @@ function migrate(saved) {
     s.startDate = 'test1939';
     s.version = 14;
   }
+  if (s.version === 14) {
+    // v15: guerra terrestre (divisiones, frentes, capitulación, diplomacia y sucesos históricos)
+    setupLand(s);
+    s.version = 15;
+  }
   return s.version === CONFIG.schemaVersion ? { state: s, migratedFrom: v < CONFIG.schemaVersion ? v : null } : { state: null };
 }
 
@@ -2968,6 +3432,7 @@ const ICONS = {
 const NAV_ICONS = {
   production: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 20V10l5 3V10l5 3V10l5 3V4h3v16z"/></svg>',
   map:    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z M9 4v14 M15 6v14"/></svg>',
+  army:   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="6" width="18" height="12" rx="1.5"/><path d="M3 6l18 12 M21 6L3 18"/></svg>',
   fleet:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 15h18l-3 4H6z M7 15V10h10v5 M11 10V6h2v4"/></svg>',
   intel:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="6"/><path d="M16 16l5 5"/></svg>',
   empire: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 20h18 M5 20V10 M9 20V10 M15 20V10 M19 20V10 M2 10l10-6 10 6z"/></svg>'
@@ -3082,6 +3547,7 @@ function renderMapColors() {
     renderCountryLabels();
   }
   renderNavalLayer();
+  renderArmyLayer();
   renderModeUi();
   renderSelection();
 }
@@ -3403,6 +3869,7 @@ function regionSheet(id) {
       ${r.coast ? '<span class="tag">Costera</span>' : '<span class="tag">Interior</span>'}
       ${r.disputed ? '<span class="tag bad">En disputa</span>' : ''}
     </div>
+    ${armyBlock(id)}
     <div class="grid3">
       <div class="stat"><div class="lbl">Puntos de victoria</div><div class="val">${r.vp}</div><div class="mut">resistencia ${signed(vpResistanceBonus(r.vp))}</div></div>
       <div class="stat"><div class="lbl">Población</div><div class="val">${fmt(r.population)}k</div><div class="mut">reclutable ${fmt(recruitablePop(r))}k</div></div>
@@ -4043,6 +4510,7 @@ function empireHtml() {
     <div class="kv"><span>Equipo en reserva (lotes)</span><span>${Object.entries(EQUIPMENT).map(([k, e]) => `${e.name.replace('Equipo de ', '')} ${fmt1(state.equipment[k])}`).join(' · ')}</span></div>
     <div class="section">En guerra con</div>
     <div class="btn-list">${enemies.length ? enemies.map(e => `<span class="tag">${countryDot(e)}${countryName(e)}</span>`).join('') : '<span class="empty">Ningún país. Solo puedes ocupar regiones de países con los que estés en guerra.</span>'}</div>
+    ${state.armies ? diplomacyHtml() : ''}
     <div class="section">Regiones ocupadas (${occ.length})</div>
     ${occ.map(id => { const r = getRegion(state, id), eff = garrisonEfficiency(state, id); return `<div class="card tap" data-go="${id}"><div class="row"><b>${r.name}</b>${eff >= 1 - 1e-9 ? '<span class="tag ok">Guarnición 100%</span>' : `<span class="tag bad">Guarnición ${Math.round(eff * 100)}%</span>`}</div>
       ${bar(`Resistencia (objetivo ${fmt1(resistanceTarget(state, id))})`, r.resistance, resColor(r.resistance), RES_MARKS)}${bar('Cumplimiento', r.compliance, 'var(--good)', COMP_MARKS)}<div class="mut">${LAWS[r.law].name}</div></div>`; }).join('') || '<div class="empty">Ninguna</div>'}
@@ -4126,6 +4594,7 @@ function sheetHtml() {
     case 'newFleet': return newFleetSheetHtml();
     case 'mission': return missionSheetHtml();
     case 'battle': return battleSheetHtml();
+    case 'gameover': return gameOverHtml();
     case 'event': return eventSheetHtml();
     default: return null;
   }
@@ -4144,6 +4613,109 @@ function toast(msg, type) {
   $('toasts').appendChild(d);
   while ($('toasts').children.length > 3) $('toasts').firstChild.remove();
   setTimeout(() => d.remove(), 3600);
+}
+
+/* ---------- Ejército: mapa, hoja de región, pestaña y diplomacia ---------- */
+function armyColor(c) { return c === state.playerCountry ? '#3f7fd8' : isAtWar(state, state.playerCountry, c) ? '#c4433a' : (COUNTRIES[c]?.color || '#777'); }
+function renderArmyLayer() {
+  const g = $('layer-army'); if (!g) return; g.innerHTML = '';
+  if (!state.armies || ui.mode === 'naval' || ui.mode === 'supply') return;
+  const P = state.playerCountry, warring = new Set(state.atWar.flat());
+  // flechas de ataque y movimientos
+  const arrow = (a, b, cls, color) => {
+    const p = REGION_BY_ID[a].labelAt, q = REGION_BY_ID[b].labelAt, dx = q.x - p.x, dy = q.y - p.y, L = Math.hypot(dx, dy) || 1;
+    svgEl('line', { x1: p.x + dx / L * 8, y1: p.y + dy / L * 8, x2: q.x - dx / L * 10, y2: q.y - dy / L * 10, class: cls, stroke: color, 'marker-end': 'url(#arrowhead)' }, g);
+  };
+  for (const m of state.moves) if (m.owner === P || warring.has(m.owner)) arrow(m.from, m.to, 'army-move', armyColor(m.owner));
+  for (const b of state.landBattles) arrow(b.from, b.to, 'army-attack', armyColor(b.owner));
+  for (const [id, st] of Object.entries(state.armies)) {
+    const shown = Object.entries(st).filter(([c, a]) => a.n > 0 && (c === P || warring.has(c))).sort((x, y) => (y[0] === P) - (x[0] === P)).slice(0, 2);
+    const p = REGION_BY_ID[id].labelAt;
+    shown.forEach(([c, a], i) => {
+      const dx = shown.length === 2 ? (i ? 12 : -12) : 0;
+      const t = svgEl('g', { transform: `translate(${p.x + dx},${p.y + 9})`, class: 'army-mark' + (c === P ? ' own' : '') }, g);
+      svgEl('rect', { x: -11, y: -6, width: 22, height: 12, rx: 2.5, fill: armyColor(c) }, t);
+      svgEl('rect', { x: -11, y: 4.2, width: 22 * Math.max(0, Math.min(1, a.org)), height: 1.8, fill: '#7fd36b' }, t);
+      svgEl('text', { y: 2.2 }, t).textContent = a.n;
+    });
+  }
+}
+function oddsLabel(att, defPower) {
+  const r = landPower(att, false) / Math.max(0.01, defPower);
+  return defPower <= 0 ? ['sin defensa', 'ok'] : r >= 1.6 ? ['muy favorable', 'ok'] : r >= 1.15 ? ['favorable', 'ok'] : r >= 0.85 ? ['igualado', 'warn'] : ['desfavorable', 'bad'];
+}
+function armyBlock(id) {
+  if (!state.armies) return '';
+  const P = state.playerCountry, st = state.armies[id] || {}, mine = st[P];
+  let h = '<div class="section">Ejército</div>';
+  const others = Object.entries(st).filter(([c, a]) => c !== P && a.n > 0);
+  h += others.map(([c, a]) => `<div class="kv"><span>${countryDot(c)} ${countryName(c)}</span><span>${a.n} div. · fuerza ${Math.round(a.hp / a.n * 100)}% · org. ${Math.round(a.org * 100)}%</span></div>`).join('');
+  const incoming = state.landBattles.filter(b => b.to === id);
+  h += incoming.map(b => `<div class="tag bad" style="margin:4px 0">${countryName(b.owner)} ataca desde ${REGION_BY_ID[b.from].name} · día ${b.days}</div>`).join('');
+  if (mine) {
+    const fight = inBattleFrom(state, id, P);
+    h += `<div class="card"><div class="row"><b>Tus divisiones: ${mine.n}</b><span class="mut">fuerza ${Math.round(mine.hp / mine.n * 100)}% · org. ${Math.round(mine.org * 100)}%</span></div>
+      ${fight ? `<div class="mut">Atacando ${REGION_BY_ID[fight.to].name} · día ${fight.days}</div><button class="danger" data-act="landstop" data-id="${fight.id}">Detener el ataque</button>` : ''}</div>`;
+    if (!fight) {
+      const at = attackTargets(state, id, P);
+      if (at.length) h += `<div class="section">Atacar</div><div class="btn-list" style="flex-direction:column">${at.map(t => {
+        const dp = stackScore(defendersAt(state, t, P).map(d => d.a), true), dn = defendersAt(state, t, P).reduce((x, d) => x + d.a.n, 0), [lbl, cls] = oddsLabel(mine, dp);
+        return `<button class="block" data-act="landattack" data-from="${id}" data-to="${t}">${countryDot(state.regions[t].ownerCountry)}${REGION_BY_ID[t].name} · ${dn} div. enemigas · <span class="tag ${cls}">${lbl}</span></button>`; }).join('')}</div>`;
+      const mt = moveTargets(state, id, P);
+      if (mt.length) h += `<div class="section">Mover</div>
+        <div class="seg" style="margin-bottom:6px">${[[1, 'Todas'], [0.5, 'La mitad']].map(([v, l]) => `<button data-act="movefrac" data-v="${v}" class="${(ui.moveFrac ?? 1) === v ? 'on' : ''}">${l}</button>`).join('')}</div>
+        <div class="btn-list">${mt.map(t => `<button data-act="landmove" data-from="${id}" data-to="${t.id}">${countryDot(state.regions[t.id].ownerCountry)}${REGION_BY_ID[t.id].name}${t.sea ? ' (por mar)' : ''} · ${t.days} d</button>`).join('')}</div>`;
+    }
+  } else if (isAtWar(state, P, state.regions[id].ownerCountry)) {
+    const from = REGION_BY_ID[id].neighbors.filter(nb => armyAt(state, nb, P) && !inBattleFrom(state, nb, P));
+    const dp = stackScore(defendersAt(state, id, P).map(d => d.a), true);
+    h += from.length ? `<div class="section">Atacar desde</div><div class="btn-list" style="flex-direction:column">${from.map(f => { const a = armyAt(state, f, P), [lbl, cls] = oddsLabel(a, dp);
+      return `<button class="block" data-act="landattack" data-from="${f}" data-to="${id}">${REGION_BY_ID[f].name} · ${a.n} div. · <span class="tag ${cls}">${lbl}</span></button>`; }).join('')}</div>`
+      : '<div class="note">No tienes divisiones en estados vecinos. Muévelas al frente para atacar.</div>';
+  } else if (!others.length) h += '<div class="empty">Sin divisiones.</div>';
+  return h;
+}
+function armyHtml() {
+  const P = state.playerCountry, n = state.nation;
+  const total = countryDivisions(state, P), q = ui.trainQty || 1, why = trainBlocker(state, q);
+  const stacks = Object.entries(state.armies).filter(([id, st]) => st[P]).map(([id, st]) => ({ id, a: st[P] })).sort((x, y) => y.a.n - x.a.n);
+  const enemies = enemiesOf(state, P);
+  let h = `<div class="card"><div class="row"><b>Divisiones: ${total}</b><span class="mut">${fmt(n.manpower)}k mano de obra · ${fmt1(state.equipment.infantry)} lotes de infantería</span></div>
+    <div class="mut">Cada división: ${LAND.divManpower}k de mano de obra y ${LAND.divEquipment} lotes de equipo de infantería, ${LAND.trainDays} días. Aparecen en ${REGION_BY_ID[capitalOf(state, P)]?.name || '—'}.</div>
+    <div class="row" style="margin-top:6px"><span class="mut">cantidad</span><div class="step mini"><button data-act="trainqty" data-d="-1"${q <= 1 ? ' disabled' : ''}>−</button><b>${q}</b><button data-act="trainqty" data-d="1">+</button></div></div>
+    <button class="big" data-act="train"${why ? ' disabled' : ''}>${why || `Entrenar ${divsText(q)}`}</button></div>`;
+  if (state.training.length) h += `<div class="section">En entrenamiento</div>${state.training.map(t => prog(divsText(t.n), (1 - t.daysLeft / LAND.trainDays) * 100, t.daysLeft + ' días')).join('')}`;
+  if (enemies.length) {
+    h += `<div class="section">Guerra: progreso de capitulación</div>`;
+    h += [P, ...enemies].map(c => bar(`${countryName(c)}${c === P ? ' (tú)' : ''}`, surrenderProgress(state, c) * 100 / surrenderLimit(c), c === P ? 'var(--bad)' : 'var(--good)')
+      .replace(/<strong>[^<]*<\/strong>/, `<strong>${Math.round(surrenderProgress(state, c) * 100)}% de ${Math.round(surrenderLimit(c) * 100)}%</strong>`)).join('');
+  }
+  const battles = state.landBattles.filter(b => b.owner === P || defendersAt(state, b.to, b.owner).some(d => d.c === P));
+  if (battles.length) h += `<div class="section">Batallas terrestres</div>${battles.map(b => `<div class="alert"><div class="txt">${countryDot(b.owner)} ${REGION_BY_ID[b.from].name} → ${REGION_BY_ID[b.to].name}<small>día ${b.days} · bajas atacante ${fmt1(b.dmgA)} div. · defensor ${fmt1(b.dmgD)} div.</small></div><button data-go="${b.to}">Ver</button></div>`).join('')}`;
+  const moving = state.moves.filter(m => m.owner === P);
+  if (moving.length) h += `<div class="section">En marcha</div>${moving.map(m => `<div class="kv"><span>${m.n} div. ${REGION_BY_ID[m.from].name} → ${REGION_BY_ID[m.to].name}</span><span>${m.daysLeft} d</span></div>`).join('')}`;
+  h += `<div class="section">Dónde están</div>${stacks.map(({ id, a }) => `<div class="alert"><div class="txt">${REGION_BY_ID[id].name}<small>${a.n} div. · fuerza ${Math.round(a.hp / a.n * 100)}% · org. ${Math.round(a.org * 100)}%${inBattleFrom(state, id, P) ? ' · atacando' : ''}</small></div><button data-go="${id}">Ver</button></div>`).join('') || '<div class="empty">No tienes divisiones.</div>'}`;
+  return h;
+}
+function diplomacyHtml() {
+  const P = state.playerCountry;
+  const list = Object.keys(COUNTRIES).filter(c => c !== P && ownedRegions(state, c).length && !state.capitulated[c])
+    .sort((a, b) => isAtWar(state, P, b) - isAtWar(state, P, a) || ownedRegions(state, b).length - ownedRegions(state, a).length);
+  return `<div class="section">Diplomacia</div>
+    <div class="note">Justificar un objetivo de guerra cuesta ${LAND.justifyPP} de poder político y tarda ${LAND.justifyDays} días. Declarar la guerra: estabilidad ${LAND.declareStability}. Los aliados de bando del atacado entran en su defensa.</div>
+    ${list.map(c => {
+      const g = state.wargoals[c], war = isAtWar(state, P, c);
+      const act = war ? '<span class="tag bad">En guerra</span>'
+        : g && g.daysLeft > 0 ? `<span class="tag">Justificando: ${g.daysLeft} d</span>`
+        : g ? `<button data-act="declarewar" data-v="${c}">Declarar la guerra</button>`
+        : canJustify(state, c) ? `<button data-act="justify" data-v="${c}">Justificar (${LAND.justifyPP} PP)</button>`
+        : `<span class="mut">${factionOf(state, c) === factionOf(state, P) && factionOf(state, P) !== 'Neutral' ? 'Aliado' : `faltan PP`}</span>`;
+      return `<div class="alert"><div class="txt">${countryDot(c)} ${countryName(c)}<small>${FACTIONS[factionOf(state, c)].name} · ${countryDivisions(state, c)} div. · ${ownedRegions(state, c).length} estados</small></div>${act}</div>`;
+    }).join('')}`;
+}
+function gameOverHtml() {
+  return `<h2>Fin de la partida</h2><div class="sub">${formatDate(state.gameOver.day)}</div><div class="card">${state.gameOver.text}</div>
+    <button class="big" data-action="new">Nueva partida</button>`;
 }
 
 /* ---------- Sonido (todo sintetizado con Web Audio: música original, sin archivos ni licencias) ---------- */
@@ -4262,6 +4834,7 @@ const audio = {
 /* ---------- Escena de batalla en el mapa (los barcos se acercan, disparan y aparece la burbuja) ---------- */
 const FX_SHIP = (fill) => `<svg viewBox="0 0 26 9"><path d="M1 4.5 L5 1.5 H21 L25 4.5 L21 7.5 H5 Z" fill="${fill}" stroke="#0b0d0c" stroke-width=".8"/><rect x="9" y="3" width="6" height="3" rx=".6" fill="rgba(0,0,0,.35)"/><circle cx="18.5" cy="4.5" r="1.1" fill="rgba(0,0,0,.45)"/><circle cx="6.5" cy="4.5" r="1.1" fill="rgba(0,0,0,.45)"/></svg>`;
 const FX_GUNS = '<svg viewBox="0 0 24 24"><g stroke="#e6d6a8" stroke-width="2.6" stroke-linecap="round"><path d="M4 20 L18 6"/><path d="M20 20 L6 6"/></g><g fill="#c9a24a"><circle cx="18.5" cy="5.5" r="2.2"/><circle cx="5.5" cy="5.5" r="2.2"/></g><path d="M8 21h8" stroke="#e6d6a8" stroke-width="2" stroke-linecap="round"/></svg>';
+const FX_RIFLES = '<svg viewBox="0 0 24 24"><g stroke="#e6d6a8" stroke-width="2.2" stroke-linecap="round"><path d="M4 20 L17 7"/><path d="M20 20 L7 7"/></g><g stroke="#c9a24a" stroke-width="3" stroke-linecap="round"><path d="M4 20 L7 17"/><path d="M20 20 L17 17"/></g><path d="M17 7l2-3M7 7L5 4" stroke="#e6d6a8" stroke-width="1.4"/></svg>';
 const FX_SHOW_DAYS = 3;   // [DISEÑO] la burbuja sigue visible 3 días después de terminar la batalla
 const fxSeen = {};        // id de batalla → hundidos ya anunciados (solo interfaz)
 function battleSideHp(b, sd) {
@@ -4272,7 +4845,8 @@ function battleSideHp(b, sd) {
 function renderBattleFx() {
   const box = $('battle-fx'); if (!box || !state) return;
   const list = (state.battleLog || []).filter(b => b.ongoing || state.day - (b.lastDay ?? b.day) <= FX_SHOW_DAYS);
-  const live = new Set(list.map(b => String(b.id)));
+  const land = state.landBattles || [];
+  const live = new Set([...list.map(b => String(b.id)), ...land.map(b => 'L' + b.id)]);
   for (const el of [...box.children]) if (!live.has(el.dataset.id)) el.remove();
   let newBattle = false, sunkNow = 0, anyFiring = false;
   for (const b of list) {
@@ -4300,7 +4874,31 @@ function renderBattleFx() {
     el.querySelector('.meter b').style.flex = String(Math.max(0.05, hp)); el.querySelector('.meter i').style.flex = String(Math.max(0.05, he));
     if (sunk > (fxSeen[b.id] ?? 0)) { sunkNow += sunk - fxSeen[b.id]; fxSeen[b.id] = sunk; }
   }
+  // batallas terrestres: burbuja con fusiles cruzados entre las dos regiones
+  let landNew = false, landPlayer = false;
+  for (const b of land) {
+    const key = 'L' + b.id, mineB = b.owner === state.playerCountry || defendersAt(state, b.to, b.owner).some(d => d.c === state.playerCountry);
+    let el = box.querySelector(`.bfx[data-id="${key}"]`);
+    if (!el) {
+      el = document.createElement('div'); el.className = 'bfx land firing'; el.dataset.id = key; el.dataset.ready = '1';
+      el.innerHTML = `${[[-10, -4, 0], [8, 3, .6], [-4, 6, 1.1], [12, -6, .3]].map(([x, y, d]) => `<i class="flash" style="left:${x}px;top:${y}px;animation-delay:${d}s"></i>`).join('')}
+        <div class="bubble" data-region="${b.to}" role="button" aria-label="Batalla en ${REGION_BY_ID[b.to].name}" style="animation-delay:0s"><div class="disc">${FX_RIFLES}</div><div class="meter"><b></b><i></i></div></div>`;
+      box.appendChild(el);
+      if (mineB && !(key in fxSeen)) landNew = true;
+      fxSeen[key] = 1;
+    }
+    if (mineB) landPlayer = true;
+    const p = REGION_BY_ID[b.from].labelAt, q = REGION_BY_ID[b.to].labelAt;
+    el.dataset.x = (p.x + q.x) / 2; el.dataset.y = (p.y + q.y) / 2;
+    el.classList.toggle('mine', mineB);
+    const a = armyAt(state, b.from, b.owner), dh = defendersAt(state, b.to, b.owner).reduce((t, d) => t + d.a.hp * d.a.org, 0);
+    const own = b.owner === state.playerCountry || !mineB;
+    const ah = a ? a.hp * a.org : 0;
+    el.querySelector('.meter b').style.flex = String(Math.max(0.05, own ? ah : dh)); el.querySelector('.meter i').style.flex = String(Math.max(0.05, own ? dh : ah));
+  }
   positionBattleFx();
+  if (ui.tab === 'map' && landNew) audio.salvo(3, 0.45);
+  else if (ui.tab === 'map' && landPlayer && performance.now() - audio.lastBoom > 900) { audio.salvo(1, 0.75); audio.lastBoom = performance.now(); }
   // sonido: salva al empezar, explosión por hundimiento, cañonazos lejanos mientras haya combate
   if (ui.tab === 'map') {
     const now = performance.now();
@@ -4320,7 +4918,9 @@ function refresh() {
   renderHud(); renderMapColors(); refreshSheet(); renderBattleFx();
   if (ui.tab === 'empire') $('empire-view').innerHTML = empireHtml();
   if (ui.tab === 'intel') $('intel-view').innerHTML = intelHtml();
+  if (ui.tab === 'army') $('army-view').innerHTML = armyHtml();
   renderFleet(); renderProduction();
+  if (state.gameOver && sheetKind !== 'gameover') { setPlaying(false); openSheet('gameover', gameOverHtml()); }
 }
 function commit(next) { if (next !== state) { state = next; saveGame(state); } refresh(); }
 
@@ -4356,7 +4956,7 @@ function setPlaying(on) {
 }
 
 /* ---------- Pestañas ---------- */
-const TABS = [['map', 'Mapa'], ['production', 'Producción'], ['fleet', 'Flota'], ['intel', 'Intel.'], ['empire', 'Imperio']];
+const TABS = [['map', 'Mapa'], ['army', 'Ejército'], ['production', 'Prod.'], ['fleet', 'Flota'], ['intel', 'Intel.'], ['empire', 'Imperio']];
 function renderNav() {
   $('nav').innerHTML = TABS.map(([id, l]) => `<button data-tab="${id}" class="${ui.tab === id ? 'active' : ''}">${NAV_ICONS[id]}${l}</button>`).join('');
 }
@@ -4365,6 +4965,7 @@ function switchTab(tab) {
   document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + tab));
   if (tab === 'empire') $('empire-view').innerHTML = empireHtml();
   if (tab === 'intel') $('intel-view').innerHTML = intelHtml();
+  if (tab === 'army') $('army-view').innerHTML = armyHtml();
   renderFleet(); renderProduction();
   if (tab === 'map') setView(ui.view);
 }
@@ -4386,10 +4987,10 @@ function openPicker(canCancel, dateKey) {
     <div class="lead">${sd.lead} Elige tu país.</div>
     ${PLAYABLE_ORDER.map(id => {
       const c = COUNTRIES[id], p = PLAYABLE[id], probe = { startDate: dateKey };
-      const ships = navyShips(id, dateKey).length;
+      const ships = navyShips(id, dateKey).length, divs = (START_DIVISIONS[dateKey] || {})[id];
       return `<button class="pick" data-pick="${id}">
         <span class="badge" style="background:${c.color}">${c.short}</span>
-        <span class="info"><b>${c.name}</b><span>${FACTIONS[factionOf(probe, id)].name} · Estabilidad ${p.stability}% · ${ships} buques</span>
+        <span class="info"><b>${c.name}</b><span>${FACTIONS[factionOf(probe, id)].name} · Estabilidad ${p.stability}% · ${divs ?? '?'} div. · ${ships} buques</span>
         ${sd.test ? `<span>Ocupa: ${p.testOccupations.map(o => REGION_BY_ID[o.region].name).join(', ')}</span>` : ''}</span>
       </button>`;
     }).join('')}
@@ -4417,6 +5018,14 @@ function onAct(el) {
   const reg = ui.selected;
   switch (a) {
     case 'tab': closeSheet(); switchTab(v); return;
+    case 'trainqty': ui.trainQty = clamp((ui.trainQty || 1) + parseInt(el.dataset.d, 10), 1, 50); return refresh();
+    case 'train': { const n = ui.trainQty || 1, next = trainDivisions(state, n); if (next !== state) toast(`Entrenando ${divsText(n)}`, 'good'); return commit(next); }
+    case 'movefrac': ui.moveFrac = parseFloat(v); return refreshSheet();
+    case 'landmove': { const next = orderMove(state, state.playerCountry, el.dataset.from, el.dataset.to, ui.moveFrac ?? 1); closeSheet(); return commit(next); }
+    case 'landattack': { const next = orderAttack(state, state.playerCountry, el.dataset.from, el.dataset.to); if (next !== state) toast(`Ataque contra ${REGION_BY_ID[el.dataset.to].name}`, 'warn'); closeSheet(); return commit(next); }
+    case 'landstop': return commit(cancelAttack(state, parseInt(id, 10)));
+    case 'justify': return commit(justifyWar(state, v));
+    case 'declarewar': { const next = playerDeclareWar(state, v); if (next !== state) { toast(`Declaras la guerra a ${countryName(v)}`, 'bad'); audio.salvo(3, 0.3); } return commit(next); }
     case 'law': return commit(setLaw(state, reg, v));
     case 'tpl': return commit(setGarrisonTemplate(state, reg, v));
     case 'occupy': { const next = occupy(state, reg); if (next !== state) toast(`Ocupas ${REGION_BY_ID[reg].name}`, 'good'); return commit(next); }
@@ -4548,7 +5157,7 @@ function onAct(el) {
 function wireEvents() {
   audio.load();
   document.addEventListener('pointerdown', () => audio.unlock(), { capture: true });
-  $('battle-fx').addEventListener('click', (e) => { const b = e.target.closest('[data-act="openbattle"]'); if (b) { ui.battleId = parseInt(b.dataset.id, 10); openSheet('battle', battleSheetHtml()); } });
+  $('battle-fx').addEventListener('click', (e) => { const rg = e.target.closest('[data-region]'); if (rg) { centerOnRegion(rg.dataset.region); openRegion(rg.dataset.region); return; } const b = e.target.closest('[data-act="openbattle"]'); if (b) { ui.battleId = parseInt(b.dataset.id, 10); openSheet('battle', battleSheetHtml()); } });
   $('btn-day1').addEventListener('click', () => manualAdvance(1));
   $('btn-day7').addEventListener('click', () => manualAdvance(7));
   $('btn-day30').addEventListener('click', () => manualAdvance(30));
@@ -4599,6 +5208,7 @@ function wireEvents() {
   $('intel-view').addEventListener('click', handler);
   $('fleet-view').addEventListener('click', handler);
   $('production-view').addEventListener('click', handler);
+  $('army-view').addEventListener('click', handler);
   // deslizar el sheet hacia abajo para cerrarlo
   const sheet = $('sheet'); let sy = null;
   sheet.addEventListener('touchstart', (e) => { sy = sheet.scrollTop <= 0 ? e.touches[0].clientY : null; }, { passive: true });
