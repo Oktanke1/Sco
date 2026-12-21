@@ -297,6 +297,9 @@
   .pline-main { flex: 1; min-width: 0; }
   .pline-head { display: flex; gap: 8px; align-items: center; }
   .pline-art { background: radial-gradient(circle at 50% 40%, rgba(255,255,255,.08), rgba(0,0,0,.15)); border-radius: 8px; padding: 2px; flex: none; }
+  .effrow { display: flex; align-items: center; gap: 6px; font-size: 14px; }
+  .effrow .bar { flex: 1; margin: 0; }
+  .bar.eff i { background: #6fb4d6; }
   .pline-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
   .pline-ctl .danger { min-width: 44px; margin-left: auto; }
   .rchips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
@@ -308,6 +311,24 @@
   .stock-i small { font-size: 12px; opacity: .75; line-height: 1.15; }
   .opt.opt-art { display: flex; align-items: center; gap: 8px; text-align: left; }
   .opt.opt-art span { display: flex; flex-direction: column; }
+  .focus-banner { display: flex; gap: 10px; align-items: center; background: linear-gradient(90deg, rgba(201,162,74,.18), rgba(201,162,74,.04)); border: 1px solid rgba(201,162,74,.45); border-radius: 10px; padding: 8px; margin: 8px 0; }
+  .ftree-wrap { overflow-x: auto; margin: 0 -4px; padding: 4px; }
+  .ftree { position: relative; margin: 0 auto; }
+  .ftree > svg { position: absolute; left: 0; top: 0; pointer-events: none; }
+  .fline { fill: none; stroke: #4a5768; stroke-width: 2.5; }
+  .fline.ok { stroke: #6cbf6a; }
+  .fexcl { fill: #d26a5f; font-size: 18px; text-anchor: middle; font-weight: 700; }
+  .fnode { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 4px; padding: 8px 4px; font-size: 14px; line-height: 1.15; text-align: center; overflow: hidden;
+    background: linear-gradient(180deg, #2b3542, #1e2630); border: 2px solid #4a5768; border-radius: 10px; }
+  .fnode span { display: block; }
+  .fnode.done { border-color: #6cbf6a; background: linear-gradient(180deg, #2a3d2c, #1e2a20); }
+  .fnode.going { border-color: var(--gold); box-shadow: 0 0 10px rgba(201,162,74,.5); }
+  .fnode.open { border-color: #5fa0e0; }
+  .fnode.locked, .fnode.blocked { opacity: .55; }
+  .fnode i { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--gold); }
+  .fnode em { position: absolute; top: 3px; right: 6px; font-style: normal; font-weight: 700; }
+  .fnode.done em { color: #7fcf7a; } .fnode.blocked em { color: #d26a5f; }
+  .focus-head { display: flex; gap: 12px; align-items: center; }
   .tnode-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   nav.bottom button { min-width: 0; }
   .slot-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -443,7 +464,7 @@
 const CONFIG = {
   saveKey: 'frente1939_save',
   legacySaveKeys: ['mareas_de_ceniza_save'],  // guardado de la v1 (mapa ficticio)
-  schemaVersion: 20,
+  schemaVersion: 21,
   defaultSeed: 19390901,
   startDateUTC: Date.UTC(1939, 8, 1),          // escenario de prueba (y guardados anteriores a la v14)
   politicalPowerPerDay: 2,                     // [DISEÑO]
@@ -564,7 +585,10 @@ const ECONOMY = {
   fuelPerOil: 1,              // [DISEÑO] combustible por unidad de petróleo producida al día
   missingResourceFactor: 0.5, // [DISEÑO] una línea sin alguno de sus recursos produce al 50%
   maxLineQuantity: 99,
-  maxPlaneQuantity: 990, planeStep: 10   // [DISEÑO] las líneas de aviones cuentan aviones (de 10 en 10)
+  maxPlaneQuantity: 990, planeStep: 10,  // [DISEÑO] las líneas de aviones cuentan aviones (de 10 en 10)
+  // v21: eficiencia de producción [DISEÑO] (idea de HOI4; cifras propias): cada línea nueva empieza al 30% y se acerca a su tope
+  // ganando 1.2% × (tope − eficiencia) al día (≈ 80% a los 100 días). Cambiar al modelo nuevo conserva el 70%.
+  effStart: 0.3, effCap: 1, effGain: 0.012, effRetain: 0.7
 };
 // [SUPUESTO] Lista de los seis recursos (no verificada). [DISEÑO] Sin comercio ni sectores civiles: el saldo mensual se acumula en reservas.
 const RESOURCES = {
@@ -979,6 +1003,139 @@ const START_ARMOR = { '1936': { DEU: 3, SOV: 4, FRA: 2, GBR: 1 }, '1939': { DEU:
 // [DISEÑO] proporción de divisiones blindadas que construye la IA
 const AI_ARMOR_SHARE = { DEU: 0.2, SOV: 0.12, GBR: 0.1, FRA: 0.1, ITA: 0.06, default: 0 };
 
+/* ---------- Focos nacionales (v21) ----------
+   Árboles propios, basados en políticas históricas de cada país (no son los árboles de HOI4).
+   col = columna (0–2), row = fila; req = requisitos (todos); excl = excluyentes. Efectos [DISEÑO]. */
+const FOCUS = { days: 35 };   // [DISEÑO] días por foco (en HOI4 suelen ser 70; aquí se acortan para partidas de 3–5 min)
+const FOCUS_FX_TEXT = {
+  pp: (v) => `+${v} poder político`, stability: (v) => `estabilidad +${v}%`, warSupport: (v) => `apoyo a la guerra +${v}%`,
+  mil: (v) => `+${v} fábricas militares`, civ: (v) => `+${v} fábricas civiles`, dock: (v) => `+${v} astilleros`,
+  manpower: (v) => `+${v} mil de mano de obra`, armyXp: (v) => `+${v} exp. del ejército`, navalXp: (v) => `+${v} exp. naval`,
+  steel: (v) => `+${v} de acero`, aluminium: (v) => `+${v} de aluminio`, chromium: (v) => `+${v} de cromo`, tungsten: (v) => `+${v} de tungsteno`, rubber: (v) => `+${v} de caucho`, fuel: (v) => `+${v} de combustible`,
+  effCap: (v) => `eficiencia máxima de producción +${Math.round(v * 100)}%`, effGain: (v) => `la eficiencia sube un ${Math.round(v * 100)}% más rápido`,
+  research: (v) => Object.entries(v).map(([c, x]) => `investigación de ${TECH_CATS[c].toLowerCase()} +${Math.round(x * 100)}% más rápida`).join(', '),
+  equip: (v) => Object.entries(v).map(([k, x]) => `+${x} ${EQUIPMENT[k].name.toLowerCase()}`).join(', ')
+};
+const F = (id, name, col, row, req, fx, art, extra = {}) => ({ id, name, col, row, req, fx, art, ...extra });
+const FOCUS_TREES = {
+  DEU: [
+    F('deu_rearm', 'Rearme abierto', 1, 0, [], { mil: 2, warSupport: 5 }, 'factory'),
+    F('deu_4yp', 'Plan Cuatrienal', 0, 1, ['deu_rearm'], { civ: 2, steel: 150 }, 'factory'),
+    F('deu_army', 'Expansión del ejército', 1, 1, ['deu_rearm'], { manpower: 150, armyXp: 20 }, 'rifle'),
+    F('deu_air', 'Arma aérea independiente', 2, 1, ['deu_rearm'], { research: { air: 0.1 }, equip: { fighter: 100 } }, 'fighter'),
+    F('deu_synth', 'Combustible sintético', 0, 2, ['deu_4yp'], { fuel: 300, rubber: 60 }, 'factory'),
+    F('deu_panzer', 'Divisiones acorazadas', 1, 2, ['deu_army'], { research: { arm: 0.15 } }, 'medium_tank'),
+    F('deu_cas', 'Bombardeo en picado', 2, 2, ['deu_air'], { research: { air: 0.1 }, equip: { cas: 80 } }, 'cas'),
+    F('deu_planz', 'Gran flota de superficie', 0, 3, ['deu_synth'], { dock: 3, research: { nav: 0.15 } }, 'battleship', { excl: ['deu_uboat'] }),
+    F('deu_uboat', 'Guerra submarina', 1, 3, ['deu_synth'], { dock: 1, navalXp: 40 }, 'submarine', { excl: ['deu_planz'] }),
+    F('deu_maneuver', 'Guerra de maniobra', 2, 3, ['deu_panzer', 'deu_cas'], { research: { doc: 0.2 }, armyXp: 30 }, 'doctrine'),
+    F('deu_wareco', 'Economía de guerra', 1, 4, ['deu_maneuver'], { mil: 4, effCap: 0.1 }, 'factory')
+  ],
+  GBR: [
+    F('gbr_rearm', 'Programa de rearme', 1, 0, [], { mil: 2 }, 'factory'),
+    F('gbr_navy', 'Supremacía naval', 0, 1, ['gbr_rearm'], { dock: 2, research: { nav: 0.15 } }, 'battleship'),
+    F('gbr_radar', 'Red de radares costeros', 1, 1, ['gbr_rearm'], { research: { air: 0.15 }, stability: 3 }, 'radar'),
+    F('gbr_army', 'Fuerza expedicionaria', 2, 1, ['gbr_rearm'], { armyXp: 25, research: { inf: 0.1 } }, 'rifle'),
+    F('gbr_carriers', 'Aviación embarcada', 0, 2, ['gbr_navy'], { dock: 1, equip: { nav_bomber: 60 } }, 'carrier'),
+    F('gbr_fighter', 'Defensa aérea nacional', 1, 2, ['gbr_radar'], { equip: { fighter: 150 } }, 'fighter'),
+    F('gbr_conscr', 'Servicio militar obligatorio', 2, 2, ['gbr_army'], { manpower: 250, warSupport: 10 }, 'doctrine'),
+    F('gbr_shadow', 'Fábricas en la sombra', 1, 3, ['gbr_fighter'], { mil: 3, effGain: 0.25 }, 'factory'),
+    F('gbr_empire', 'Recursos del Imperio', 0, 3, ['gbr_carriers'], { steel: 150, rubber: 80, chromium: 40 }, 'convoy'),
+    F('gbr_total', 'Movilización total', 2, 3, ['gbr_conscr', 'gbr_shadow'], { mil: 3, civ: 1, warSupport: 10 }, 'factory')
+  ],
+  FRA: [
+    F('fra_plan36', 'Plan de rearme de 1936', 1, 0, [], { mil: 2 }, 'factory'),
+    F('fra_nation', 'Nacionalizar la industria de armas', 0, 1, ['fra_plan36'], { mil: 2, stability: -5 }, 'factory', { excl: ['fra_social'] }),
+    F('fra_social', 'Acuerdos sociales', 2, 1, ['fra_plan36'], { civ: 2, stability: 10 }, 'doctrine', { excl: ['fra_nation'] }),
+    F('fra_fort', 'Completar las fortificaciones', 1, 1, ['fra_plan36'], { research: { art: 0.15 }, steel: 80 }, 'howitzer'),
+    F('fra_armee', 'Divisiones mecanizadas', 1, 2, ['fra_fort'], { research: { arm: 0.15 }, armyXp: 20 }, 'medium_tank'),
+    F('fra_air', 'Reorganizar la aviación', 0, 2, ['fra_nation'], { research: { air: 0.15 }, equip: { fighter: 80 } }, 'fighter'),
+    F('fra_navy', 'Flota del Mediterráneo', 2, 2, ['fra_social'], { dock: 2, navalXp: 25 }, 'cruiser'),
+    F('fra_colon', 'Ejército colonial', 2, 3, ['fra_navy'], { manpower: 200 }, 'rifle'),
+    F('fra_mob', 'Movilización general', 1, 3, ['fra_armee'], { mil: 3, warSupport: 15 }, 'doctrine')
+  ],
+  ITA: [
+    F('ita_autarky', 'Autarquía', 1, 0, [], { steel: 100, aluminium: 60 }, 'factory'),
+    F('ita_north', 'Industria del norte', 0, 1, ['ita_autarky'], { civ: 2, mil: 1 }, 'factory'),
+    F('ita_navy', 'Dominio del Mediterráneo', 1, 1, ['ita_autarky'], { dock: 2, research: { nav: 0.15 } }, 'battleship'),
+    F('ita_air', 'Aviación de récords', 2, 1, ['ita_autarky'], { research: { air: 0.15 }, equip: { fighter: 60 } }, 'fighter'),
+    F('ita_army', 'Reforma de las divisiones', 0, 2, ['ita_north'], { research: { inf: 0.15 }, armyXp: 20 }, 'rifle'),
+    F('ita_subs', 'Flotilla submarina', 1, 2, ['ita_navy'], { navalXp: 30, dock: 1 }, 'submarine'),
+    F('ita_bomb', 'Bombarderos torpederos', 2, 2, ['ita_air'], { equip: { nav_bomber: 60 } }, 'nav_bomber'),
+    F('ita_arm', 'Tanques modernos', 0, 3, ['ita_army'], { research: { arm: 0.15 }, chromium: 40 }, 'light_tank'),
+    F('ita_war', 'Preparación para la guerra', 1, 3, ['ita_subs', 'ita_arm'], { mil: 3, warSupport: 10 }, 'doctrine')
+  ],
+  SOV: [
+    F('sov_5yp2', 'Segundo plan quinquenal', 1, 0, [], { civ: 2, mil: 1 }, 'factory'),
+    F('sov_stakh', 'Movimiento estajanovista', 0, 1, ['sov_5yp2'], { effGain: 0.3, stability: 3 }, 'factory'),
+    F('sov_urals', 'Industria tras los Urales', 1, 1, ['sov_5yp2'], { mil: 2, steel: 120 }, 'factory'),
+    F('sov_redair', 'Fuerza aérea roja', 2, 1, ['sov_5yp2'], { research: { air: 0.1 }, equip: { fighter: 120 } }, 'fighter'),
+    F('sov_5yp3', 'Tercer plan quinquenal', 0, 2, ['sov_stakh', 'sov_urals'], { mil: 3, effCap: 0.1 }, 'factory'),
+    F('sov_tanks', 'Tanques en masa', 1, 2, ['sov_urals'], { research: { arm: 0.15 }, chromium: 50 }, 'medium_tank'),
+    F('sov_cas', 'Aviones de asalto', 2, 2, ['sov_redair'], { equip: { cas: 120 } }, 'cas'),
+    F('sov_reform', 'Reforma del Ejército Rojo', 1, 3, ['sov_tanks'], { research: { doc: 0.2 }, armyXp: 30, stability: 5 }, 'doctrine'),
+    F('sov_fleet', 'Flota de alta mar', 2, 3, ['sov_cas'], { dock: 2, navalXp: 25 }, 'battleship'),
+    F('sov_mob', 'Defensa de la patria', 0, 3, ['sov_5yp3'], { manpower: 400, warSupport: 15 }, 'rifle')
+  ],
+  generic: [
+    F('gen_ind', 'Desarrollo industrial', 1, 0, [], { civ: 1, mil: 1 }, 'factory'),
+    F('gen_army', 'Modernizar el ejército', 0, 1, ['gen_ind'], { research: { inf: 0.15 }, armyXp: 15 }, 'rifle'),
+    F('gen_mil', 'Fábricas de armamento', 1, 1, ['gen_ind'], { mil: 2 }, 'factory'),
+    F('gen_air', 'Aviación nacional', 2, 1, ['gen_ind'], { research: { air: 0.15 }, equip: { fighter: 40 } }, 'fighter'),
+    F('gen_art', 'Artillería moderna', 0, 2, ['gen_army'], { research: { art: 0.15 } }, 'howitzer'),
+    F('gen_eff', 'Métodos de producción', 1, 2, ['gen_mil'], { effGain: 0.25, effCap: 0.05 }, 'factory'),
+    F('gen_mob', 'Movilización', 2, 2, ['gen_air'], { manpower: 100, warSupport: 10 }, 'doctrine')
+  ]
+};
+const FOCUS_BY_ID = {}; for (const tree of Object.values(FOCUS_TREES)) for (const f of tree) FOCUS_BY_ID[f.id] = f;
+function focusTree(s) { return FOCUS_TREES[s.playerCountry] || FOCUS_TREES.generic; }
+function focusState(s) { return s.focus ||= { current: null, progress: 0, done: [], fx: {} }; }
+// bonificaciones permanentes acumuladas (fábricas, investigación por categoría, eficiencia)
+function focusFx(s, k) { return s.focus?.fx?.[k] || 0; }
+function focusResearch(s, cat) { return s.focus?.fx?.research?.[cat] || 0; }
+function focusStatus(s, id) {
+  const fs = focusState(s), f = FOCUS_BY_ID[id];
+  if (fs.done.includes(id)) return 'done';
+  if (fs.current === id) return 'going';
+  if ((f.excl || []).some(x => fs.done.includes(x) || fs.current === x)) return 'blocked';
+  return f.req.every(q => fs.done.includes(q)) ? 'open' : 'locked';
+}
+function focusFxText(fx) { return Object.entries(fx).map(([k, v]) => FOCUS_FX_TEXT[k] ? FOCUS_FX_TEXT[k](v) : '').filter(Boolean).join(' · '); }
+function startFocus(s0, id) {
+  if (!FOCUS_BY_ID[id] || !focusTree(s0).some(f => f.id === id) || focusStatus(s0, id) !== 'open' || focusState(s0).current) return s0;
+  const s = clone(s0), fs = focusState(s);
+  fs.current = id; fs.progress = 0;
+  addLog(s, `foco nacional: «${FOCUS_BY_ID[id].name}» (${FOCUS.days} días).`);
+  return s;
+}
+function cancelFocus(s0) {
+  if (!focusState(s0).current) return s0;
+  const s = clone(s0), fs = focusState(s); fs.current = null; fs.progress = 0; return s;
+}
+function applyFocus(s, f) {
+  const n = s.nation, fs = focusState(s), fx = f.fx;
+  for (const [k, v] of Object.entries(fx)) {
+    if (k === 'pp') n.politicalPower += v;
+    else if (k === 'stability' || k === 'warSupport') n[k] = clamp(n[k] + v, 0, 100);
+    else if (k === 'mil' || k === 'civ' || k === 'dock') fs.fx[k] = (fs.fx[k] || 0) + v;
+    else if (k === 'effCap' || k === 'effGain') fs.fx[k] = (fs.fx[k] || 0) + v;
+    else if (k === 'research') { fs.fx.research ||= {}; for (const [c, x] of Object.entries(v)) fs.fx.research[c] = (fs.fx.research[c] || 0) + x; }
+    else if (k === 'equip') for (const [e, x] of Object.entries(v)) addEquip(s, e, x, researchedModel(s, s.playerCountry, e));
+    else if (k === 'manpower' || k === 'armyXp' || k === 'navalXp' || k === 'fuel' || STOCK_RESOURCES.includes(k)) n[k] = (n[k] || 0) + v;
+  }
+}
+function focusDay(s, ev) {
+  const fs = focusState(s);
+  if (!fs.current) return;
+  fs.progress += 1 / FOCUS.days;
+  if (fs.progress >= 1 - 1e-9) {
+    const f = FOCUS_BY_ID[fs.current];
+    fs.done.push(f.id); fs.current = null; fs.progress = 0;
+    applyFocus(s, f);
+    syncBuildings(s);
+    ev.push({ type: 'good', important: true, text: `Foco nacional completado: «${f.name}». ${focusFxText(f.fx)}.` });
+  }
+}
 function researchOf(s, c) { return (s.research ||= {})[c] ||= { done: [], slots: [] }; }
 function hasTech(s, c, t) { return !!s.research?.[c]?.done.includes(t); }
 function researchSlots(c) { return RESEARCH.slots[c] ?? RESEARCH.slots.default; }
@@ -991,7 +1148,7 @@ function setupResearch(s) {
   }
 }
 function techYearsAhead(s, t) { return Math.max(0, (Date.UTC(TECHS[t].year, 0, 1) - (startDef(s).utc + s.day * 86400000)) / (365 * 86400000)); }
-function techDays(s, t) { return TECHS[t].cost * RESEARCH.daysPerCost * (1 + RESEARCH.aheadPerYear * techYearsAhead(s, t)); }
+function techDays(s, t, c = s.playerCountry) { return TECHS[t].cost * RESEARCH.daysPerCost * (1 + RESEARCH.aheadPerYear * techYearsAhead(s, t)) / (1 + (c === s.playerCountry ? focusResearch(s, TECHS[t].cat) : 0)); }
 function techAvailable(s, c, t) {
   const r = researchOf(s, c);
   return !r.done.includes(t) && !r.slots.some(x => x && x.tech === t) && TECHS[t].req.every(q => r.done.includes(q));
@@ -1023,7 +1180,7 @@ function researchDay(s, ev) {
         if (t) r.slots[i] = sl = { tech: t, progress: 0 };
       }
       if (!sl) return;
-      sl.progress += 1 / techDays(s, sl.tech);
+      sl.progress += 1 / techDays(s, sl.tech, c);
       if (sl.progress >= 1 - 1e-9) {
         r.done.push(sl.tech); r.slots[i] = null; changed = true;
         if (c === P) ev.push({ type: 'good', important: true, text: `Investigación terminada: ${TECHS[sl.tech].name}.${TECHS[sl.tech].fx.model ? ' Pon el modelo nuevo en producción para equipar a tus tropas.' : TECHS[sl.tech].fx.modules ? ' Úsalo en diseños nuevos o reformas.' : ''}` });
@@ -1906,7 +2063,7 @@ function createBaseState(playerCountry, seed, startDate = '1939') {
     operatives: [], operations: [], nextId: 1,
     enemyStability: {}, enemyWarSupport: {},
     intel: { infiltrated: {}, reports: [] },
-    templates: [], productionLines: [], ships: [],
+    templates: [], productionLines: [], ships: [], focus: { current: null, progress: 0, done: [], fx: {} },
     equipment: normalizeEquipment({ ...START_EQUIPMENT[playerCountry] }),
     unlockedHulls: [...HULL_ORDER],  // la investigación (fase futura) los irá desbloqueando con unlockHull()
     fleets: [], routes: [], battleLog: [], battles: {},
@@ -2116,6 +2273,7 @@ function syncBuildings(s) {
     for (const k of Object.keys(b)) tgt[k] += (k === 'dockyards' ? activeDockyards(s, id) : rb[k]) * f;
   }
   for (const k of Object.keys(b)) b[k] += Math.floor(occ[k] + 1e-9);   // fábricas de estados ocupados según cumplimiento
+  b.milFactories += focusFx(s, 'mil'); b.civFactories += focusFx(s, 'civ'); b.dockyards += focusFx(s, 'dock');   // v21: focos nacionales
   Object.assign(s.nation, b);
   // si se pierden edificios, se recortan las asignaciones de las líneas
   for (const kind of ['mil', 'dock']) {
@@ -2188,16 +2346,17 @@ function moveLine(s, lineId, dir) {
   return n;
 }
 function lineGroup(l) { return l.kind !== 'equipment' ? 'naval' : EQUIPMENT[l.item].plane ? 'air' : 'land'; }
-function lineOutput(s, l) {
-  return l.assigned * ECONOMY.productionPerBuilding * (1 + techBonus(s, s.playerCountry, 'production')) * (lineShortage(s, l).length ? ECONOMY.missingResourceFactor : 1);
-}
+function effCap(s) { return ECONOMY.effCap + focusFx(s, 'effCap'); }
+function lineEff(l) { return l.eff ?? ECONOMY.effStart; }
+function lineRate(s, l, short) { return l.assigned * ECONOMY.productionPerBuilding * (1 + techBonus(s, s.playerCountry, 'production')) * lineEff(l) * (short ? ECONOMY.missingResourceFactor : 1); }
+function lineOutput(s, l) { return lineRate(s, l, lineShortage(s, l).length > 0); }
 function addLine(s, kind, item, quantity, assigned) {
   const n = clone(s);
   const free = lineBuilding({ kind }) === 'mil' ? freeMil(n) : freeDock(n);
   const q = clamp(Math.floor(quantity), 1, lineMaxQty(kind, item)), a = clamp(Math.floor(assigned), 0, Math.min(free, ECONOMY.maxAssignedPerLine));
   if (kind === 'equipment' && !EQUIPMENT[item]) return s;
   if (kind === 'ship' && !getTemplate(n, item)) return s;
-  n.productionLines.push({ id: n.nextId++, kind, item, quantity: q, assigned: a, progress: 0, ...(kind === 'equipment' && EQUIP_MODELS[item] ? { tier: researchedModel(n, n.playerCountry, item) } : {}) });
+  n.productionLines.push({ id: n.nextId++, kind, item, quantity: q, assigned: a, progress: 0, eff: ECONOMY.effStart, ...(kind === 'equipment' && EQUIP_MODELS[item] ? { tier: researchedModel(n, n.playerCountry, item) } : {}) });
   addLog(n, `nueva línea de producción: ${q} × ${lineItem(n, n.productionLines[n.productionLines.length - 1]).name}.`);
   return n;
 }
@@ -2219,6 +2378,7 @@ function upgradeLine(s, lineId) {
   if (!l || l.kind !== 'equipment' || !EQUIP_MODELS[l.item] || researchedModel(s, s.playerCountry, l.item) <= (l.tier || 0)) return s;
   const n = clone(s), nl = n.productionLines.find(x => x.id === lineId);
   nl.tier = researchedModel(n, n.playerCountry, nl.item);
+  nl.eff = Math.max(ECONOMY.effStart, lineEff(nl) * ECONOMY.effRetain);
   addLog(n, `la línea pasa a producir ${modelName(nl.item, nl.tier)}.`);
   return n;
 }
@@ -2240,7 +2400,9 @@ function productionDay(s, ev) {
       // las líneas se procesan en orden: cada una ve lo que dejaron las anteriores (prioridad)
       const short = Object.entries(it.needs).filter(([k, v]) => s.nation[k] < v * l.assigned).map(([k]) => k);
       for (const [k, v] of Object.entries(it.needs)) if (!short.includes(k)) s.nation[k] -= v * l.assigned;
-      l.progress += l.assigned * ECONOMY.productionPerBuilding * (1 + techBonus(s, s.playerCountry, 'production')) * (short.length ? ECONOMY.missingResourceFactor : 1);
+      l.progress += lineRate(s, l, short.length > 0);
+      // la eficiencia sube mientras la línea trabaja
+      const cap = effCap(s); l.eff = Math.min(cap, lineEff(l) + ECONOMY.effGain * (1 + focusFx(s, 'effGain')) * Math.max(0, cap - lineEff(l)));
       while (l.progress >= it.cost - 1e-9 && l.quantity > 0) {
         // un barco no se bota sin su tripulación: la línea espera con el progreso lleno
         if (l.kind === 'ship' && s.nation.manpower < HULLS[it.tpl.hull].crew / 1000) {
@@ -4384,6 +4546,7 @@ function advanceDay(s0) {
   airDay(s, ev);
   navalDay(s0, s, ev);
   researchDay(s, ev);
+  focusDay(s, ev);
   landDay(s, ev);
   for (const e of ev) addLog(s, e.text);
   s.day = s0.day + 1;
@@ -4630,6 +4793,12 @@ function migrate(saved) {
     // v20: IA naval — cada flota de la IA recuerda su puerto base (la zona donde está ahora)
     for (const f of s.fleets || []) if (f.ai) { f.home ??= f.zone; f.repairing ??= false; }
     s.version = 20;
+  }
+  if (s.version === 20) {
+    // v21: eficiencia de producción (las líneas que ya existían siguen al 70%) y focos nacionales
+    for (const l of s.productionLines || []) l.eff ??= 0.7;
+    s.focus ??= { current: null, progress: 0, done: [], fx: {} };
+    s.version = 21;
   }
   return s.version === CONFIG.schemaVersion ? { state: s, migratedFrom: v < CONFIG.schemaVersion ? v : null } : { state: null };
 }
@@ -5665,7 +5834,7 @@ function saveSheetHtml() {
 function lineArt(l) { return l.kind === 'equipment' ? art(EQUIP_ART[l.item], ICON_COLOR[EQUIP_GROUP[l.item]], 64, 43) : l.kind === 'convoy' ? art('convoy', ICON_COLOR.nav, 64, 43) : art(shipArt(lineItem(state, l).tpl?.hull), ICON_COLOR.nav, 64, 43); }
 function lineCard(l, idx, total, shorts) {
   const it = lineItem(state, l), short = shorts.get(l.id) || [];
-  const out = l.assigned * ECONOMY.productionPerBuilding * (1 + techBonus(state, state.playerCountry, 'production')) * (short.length ? ECONOMY.missingResourceFactor : 1);
+  const out = lineRate(state, l, short.length > 0);
   const eta = out > 0 ? Math.ceil((it.cost - l.progress) / out) : null, perMonth = isFinite(it.cost) && out > 0 ? out * 30 / it.cost : 0;
   const free = (lineBuilding(l) === 'mil' ? freeMil(state) : freeDock(state));
   const bName = lineBuilding(l) === 'mil' ? 'Fábricas' : 'Astilleros';
@@ -5679,6 +5848,7 @@ function lineCard(l, idx, total, shorts) {
       <div class="pline-head"><div class="pline-art">${lineArt(l)}</div><div style="flex:1;min-width:0"><b>${it.name}</b><div class="mut">${kind}${kind ? ' · ' : ''}${l.quantity} ${unit} pendientes</div></div></div>
       ${newer ? `<button class="gold" style="width:100%;margin:4px 0" data-act="lineupgrade" data-id="${l.id}">Producir el modelo nuevo: ${modelName(l.item, researchedModel(state, state.playerCountry, l.item))} (+${Math.round(MODEL_COST_STEP * 100 * (researchedModel(state, state.playerCountry, l.item) - (l.tier || 0)))}% costo)</button>` : ''}
       <div class="bar"><i style="width:${Math.min(100, l.progress / it.cost * 100)}%"></i></div>
+      <div class="effrow"><span class="mut">Eficiencia</span><div class="bar eff"><i style="width:${lineEff(l) / effCap(state) * 100}%"></i></div><b>${Math.round(lineEff(l) * 100)}%</b><span class="mut">/ ${Math.round(effCap(state) * 100)}%</span></div>
       <div class="mut">${perMonth ? `${perMonth >= 10 ? Math.round(perMonth) : fmt1(perMonth)} ${unit}/mes · siguiente en ${eta} d` : 'sin fábricas asignadas'} · ${fmt1(out)} pts/día${short.length ? ' · <span style="color:var(--warn)">falta recurso: producción al 50%</span>' : ''}</div>
       <div class="rchips">${chips}</div>
       <div class="pline-ctl">
@@ -5698,11 +5868,12 @@ function newLineSheetHtml() {
   const valid = nl.kind === 'convoy' || nl.item != null;
   const free = nl.kind === 'equipment' ? freeMil(state) : freeDock(state);
   if (valid) {
-    const it = lineItem(state, draft), out = nl.assigned * ECONOMY.productionPerBuilding;
+    const it = lineItem(state, draft), out = lineRate(state, { ...draft, eff: ECONOMY.effStart }, false);
     h += `<div class="row" style="margin-top:8px"><span>Cantidad</span><div class="step mini"><button data-act="nlqty" data-d="-1"${nl.qty <= 1 ? ' disabled' : ''}>−</button><b>${nl.qty}</b><button data-act="nlqty" data-d="1">+</button></div></div>
       <div class="row"><span>${nl.kind === 'equipment' ? 'Fábricas militares' : 'Astilleros'} (libres ${free})</span><div class="step mini"><button data-act="nlassign" data-d="-1"${nl.assigned <= 0 ? ' disabled' : ''}>−</button><b>${nl.assigned}</b><button data-act="nlassign" data-d="1"${nl.assigned >= Math.min(free, ECONOMY.maxAssignedPerLine) ? ' disabled' : ''}>+</button></div></div>
       <div class="card"><div class="kv"><span>Costo por unidad</span><span>${fmt1(it.cost)} puntos</span></div>
-        <div class="kv"><span>Producción</span><span>${fmt1(out)} puntos/día</span></div>
+        <div class="kv"><span>Producción al empezar</span><span>${fmt1(out)} puntos/día (eficiencia ${Math.round(ECONOMY.effStart * 100)}%)</span></div>
+        <div class="kv"><span>Con eficiencia máxima</span><span>${fmt1(out / ECONOMY.effStart * effCap(state))} puntos/día</span></div>
         <div class="kv"><span>Primera unidad</span><span>${out ? Math.ceil(it.cost / out) + ' días' : '—'}</span></div></div>
       <button class="big" data-act="createline">Crear línea</button>`;
   }
@@ -5773,14 +5944,55 @@ function refitSheetHtml() {
 function renderFleet() { if (ui.tab === 'fleet') $('fleet-view').innerHTML = fleetHtml(); }
 
 /* ---------- Imperio, resumen y menú ---------- */
+/* ---------- Focos nacionales: interfaz (v21) ---------- */
+const FOCUS_UI = { colW: 118, rowH: 128, cardW: 108, cardH: 112 };
+function focusBannerHtml() {
+  const fs = focusState(state), f = fs.current && FOCUS_BY_ID[fs.current];
+  return `<div class="focus-banner">${f ? art(f.art, '#d8c36a', 52, 35) : art('doctrine', '#5d6b7c', 52, 35)}
+    <div style="flex:1;min-width:0"><b>${f ? f.name : 'Sin foco nacional'}</b>
+      ${f ? `<div class="bar"><i style="width:${fs.progress * 100}%"></i></div><div class="mut">${Math.ceil((1 - fs.progress) * FOCUS.days)} días · ${focusFxText(f.fx)}</div>` : '<div class="mut" style="color:var(--warn)">Elige un foco: cada uno da bonificaciones permanentes.</div>'}</div></div>`;
+}
+function focusTreeHtml() {
+  const tree = focusTree(state), U = FOCUS_UI, fs = focusState(state);
+  const rows = Math.max(...tree.map(f => f.row)) + 1, W = U.colW * 3, H = U.rowH * rows;
+  const cx = (f) => f.col * U.colW + U.colW / 2, top = (f) => f.row * U.rowH, bot = (f) => f.row * U.rowH + U.cardH;
+  const lines = tree.flatMap(f => f.req.map(q => { const p = FOCUS_BY_ID[q], ok = fs.done.includes(q);
+    return `<path d="M${cx(p)} ${bot(p)} V${(bot(p) + top(f)) / 2} H${cx(f)} V${top(f)}" class="fline${ok ? ' ok' : ''}"/>`; })).join('');
+  const excl = tree.filter(f => (f.excl || []).length).flatMap(f => f.excl.filter(x => FOCUS_BY_ID[x].col > f.col).map(x => { const o = FOCUS_BY_ID[x];
+    return `<text x="${(cx(f) + cx(o)) / 2}" y="${top(f) + U.cardH / 2 + 5}" class="fexcl">⇄</text>`; })).join('');
+  const cards = tree.map(f => { const st = focusStatus(state, f.id);
+    return `<button class="fnode ${st}" style="left:${f.col * U.colW + (U.colW - U.cardW) / 2}px;top:${top(f)}px;width:${U.cardW}px;height:${U.cardH}px" data-act="focusopen" data-v="${f.id}">
+      ${art(f.art, st === 'done' ? '#7fcf7a' : st === 'going' ? '#e2c05e' : st === 'open' ? '#8fbbe8' : '#6b7684', 56, 37)}
+      <span>${f.name}</span>${st === 'going' ? `<i style="width:${fs.progress * 100}%"></i>` : ''}${st === 'done' ? '<em>✓</em>' : st === 'blocked' ? '<em>✕</em>' : ''}</button>`; }).join('');
+  return `<div class="ftree-wrap"><div class="ftree" style="width:${W}px;height:${H}px"><svg width="${W}" height="${H}">${lines}${excl}</svg>${cards}</div></div>
+    <div class="mut" style="margin-top:6px">Verde: completado · dorado: en curso · azul: disponible · gris: bloqueado. ⇄ = excluyentes (solo puedes elegir uno). ${FOCUS.days} días por foco.</div>`;
+}
+function focusSheetHtml() {
+  const f = FOCUS_BY_ID[ui.focusSel]; if (!f) return '';
+  const st = focusStatus(state, f.id), fs = focusState(state);
+  const btn = st === 'done' ? '<div class="tag ok">✓ Completado</div>'
+    : st === 'going' ? `<button class="danger big" data-act="focuscancel">Cancelar (se pierde el progreso)</button>`
+    : st === 'blocked' ? `<div class="tag bad">Excluyente con «${f.excl.map(x => FOCUS_BY_ID[x].name).join('», «')}»</div>`
+    : st === 'locked' ? `<div class="tag">Requiere ${f.req.filter(q => !fs.done.includes(q)).map(q => FOCUS_BY_ID[q].name).join(', ')}</div>`
+    : fs.current ? `<div class="tag warn">Ya hay un foco en curso: «${FOCUS_BY_ID[fs.current].name}»</div>`
+    : `<button class="big" data-act="focusstart" data-v="${f.id}">Empezar (${FOCUS.days} días)</button>`;
+  return `<div class="focus-head">${art(f.art, '#d8c36a', 96, 64)}<div><h2>${f.name}</h2><div class="sub">Foco nacional · ${FOCUS.days} días</div></div></div>
+    <div class="card"><b>Efectos</b><div>${focusFxText(f.fx).split(' · ').map(x => `<div class="kv"><span>• ${x}</span></div>`).join('')}</div></div>
+    ${f.excl ? `<div class="note">Excluyente con: ${f.excl.map(x => FOCUS_BY_ID[x].name).join(', ')}.</div>` : ''}
+    ${btn}`;
+}
 function empireHtml() {
   const c = COUNTRIES[state.playerCountry], n = state.nation;
   const enemies = enemiesOf(state, state.playerCountry);
   const occ = occupiedRegionIds(state);
   const disp = Object.keys(state.regions).filter(id => state.regions[id].disputed);
   const stabMod = stabilityResistanceModifier(n.stability);
+  const seg = `<div class="seg">${[['nation', 'Nación'], ['focus', 'Focos nacionales']].map(([k, l]) => `<button class="${(ui.empSec || 'nation') === k ? 'on' : ''}" data-act="empsec" data-v="${k}">${l}</button>`).join('')}</div>`;
+  if (ui.empSec === 'focus' && sheetKind !== 'empire') return `<h2>${countryDot(state.playerCountry)} ${c.name}</h2>${seg}${focusBannerHtml()}${focusTreeHtml()}`;
   return `
     <h2>${countryDot(state.playerCountry)} ${c.name}</h2>
+    ${sheetKind !== 'empire' ? seg : ''}
+    ${focusBannerHtml()}
     <div class="sub">Bando: ${FACTIONS[factionOf(state, state.playerCountry)].name}</div>
     ${bar('Estabilidad', n.stability, 'var(--good)')}
     ${bar('Apoyo a la guerra', n.warSupport, 'var(--bad)')}
@@ -5869,6 +6081,7 @@ function sheetHtml() {
     case 'region': return regionSheet(ui.selected);
     case 'sea': return seaSheet(ui.selected);
     case 'empire': return empireHtml();
+    case 'focus': return focusSheetHtml();
     case 'outliner': return outlinerHtml();
     case 'assign': return assignHtml();
     case 'module': return moduleSheetHtml();
@@ -6626,6 +6839,10 @@ function onAct(el) {
     case 'ddsave': { ui.dd.name = $('dd-name')?.value ?? ui.dd.name; const next = saveDivTemplate(state, ui.dd); if (next !== state) { toast(`Plantilla «${ui.dd.name}» guardada`, 'good'); closeSheet(); } return commit(next); }
     case 'dddelete': { const next = deleteDivTemplate(state, ui.dd.id); if (next !== state) closeSheet(); return commit(next); }
     case 'research': { const r = researchOf(state, state.playerCountry), slot = r.slots.findIndex(x => !x); return commit(startResearch(state, slot, v)); }
+    case 'empsec': ui.empSec = v; return refresh();
+    case 'focusopen': ui.focusSel = v; return openSheet('focus', focusSheetHtml());
+    case 'focusstart': { const next = startFocus(state, v); closeSheet(); if (next !== state) toast(`Foco nacional: ${FOCUS_BY_ID[v].name}`, 'good'); return commit(next); }
+    case 'focuscancel': closeSheet(); return commit(cancelFocus(state));
     case 'rescat': ui.resCat = v; return refresh();
     case 'rescancel': return commit(cancelResearch(state, parseInt(el.dataset.i, 10)));
     case 'movefrac': ui.moveFrac = parseFloat(v); return refreshSheet();
