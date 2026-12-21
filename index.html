@@ -151,7 +151,6 @@
     position: absolute; inset: 0; display: none; align-items: center; justify-content: center; pointer-events: none;
   }
   .supply-overlay div { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 20px; text-align: center; color: var(--muted); max-width: 80%; }
-  .mode-supply .supply-overlay { display: flex; }
 
   /* ---------- Vistas secundarias ---------- */
   .placeholder { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--muted); text-align: center; padding: 24px; gap: 6px; }
@@ -371,7 +370,6 @@
         <div class="chips" id="sub-chips"></div>
         <div class="legend-bar" id="legend" style="display:none"></div>
       </div>
-      <div class="supply-overlay"><div><b style="color:var(--text)">Suministro</b><br>Modo reservado para la Fase 6.</div></div>
       <button id="outliner-btn" aria-label="Resumen">RESUMEN <span class="count" id="alert-count">0</span></button>
     </section>
     <section class="view" id="view-army"><div class="pad" id="army-view"></div></section>
@@ -399,7 +397,7 @@
 const CONFIG = {
   saveKey: 'frente1939_save',
   legacySaveKeys: ['mareas_de_ceniza_save'],  // guardado de la v1 (mapa ficticio)
-  schemaVersion: 18,
+  schemaVersion: 19,
   defaultSeed: 19390901,
   startDateUTC: Date.UTC(1939, 8, 1),          // escenario de prueba (y guardados anteriores a la v14)
   politicalPowerPerDay: 2,                     // [DISEÑO]
@@ -739,7 +737,7 @@ const LAND = {
   aiBuildPerMil: { peace: 0.002, war: 0.006 },
   mobilization: { SOV: 1.6 },  // [DISEÑO] multiplica el tope y el ritmo de divisiones de la IA en guerra (movilización masiva soviética)   // [DISEÑO] divisiones nuevas por día y fábrica militar (IA)
   aiAttackRatio: 1.5, aiMinOrg: 0.75, aiRegroupEvery: 5,  // [DISEÑO]
-  supplyFreeHops: 2, supplyPerHop: 0.12, supplyMin: 0.5,   // [DISEÑO] el ataque pierde 12% por salto más allá de 2 desde tu territorio; sin conexión, 50%
+  aiRearShare: 0,           // [DISEÑO] parte del ejército de la IA que queda en la retaguardia (probado 0.15: debilita demasiado el frente; 0 = 1 división por región)
   aiPeaceDeployEvery: 15    // [DISEÑO] en paz, la IA acerca tropas a fronteras con vecinos que no son aliados
 };
 // [APROX.] Terreno y fortificaciones: multiplicador de defensa del que defiende la región (reconstruido de memoria, no de HOI4).
@@ -815,20 +813,20 @@ function regionTerrain(id) { return TERRAIN[REGION_TERRAIN[id]] ? REGION_TERRAIN
 // group = columna del diseñador ([REAL] en HOI4 cada columna lleva un solo tipo de grupo).
 // [NO VERIFICADO] artillería: la tabla muestra un 5 en la columna de blindaje; aquí se toma como perforación 5.
 const BATTALIONS = {
-  inf: { mainEq: 'infantry', name: 'Infantería',   group: 'inf', hp: 25,  org: 60, width: 2, mp: 1000, train: 90,  speed: 4,    eq: { infantry: 1 },                soft: 3,  hard: 0.5, def: 20, brk: 2,  armor: 0,  pierce: 1,  hardness: 0,   infEq: true },
-  cav: { mainEq: 'infantry', name: 'Caballería',   group: 'inf', hp: 25,  org: 70, width: 2, mp: 1000, train: 120, speed: 6.4,  eq: { infantry: 1.2 },              soft: 3,  hard: 0.5, def: 20, brk: 2,  armor: 0,  pierce: 1,  hardness: 0,   infEq: true },
-  mot: { mainEq: 'infantry', name: 'Motorizada',   group: 'inf', hp: 25,  org: 60, width: 2, mp: 1200, train: 90,  speed: 12,   eq: { infantry: 1, motorized: 1 },  soft: 3,  hard: 0.5, def: 20, brk: 2,  armor: 0,  pierce: 1,  hardness: 0.1, infEq: true, tech: 'motorized' },
-  art: { mainEq: 'artillery', name: 'Artillería',   group: 'art', hp: 0.6, org: 0,  width: 3, mp: 500,  train: 120, speed: 4,    eq: { artillery: 1 },               soft: 25, hard: 2,   def: 10, brk: 6,  armor: 0,  pierce: 5,  hardness: 0,   tech: 'art0' },
-  at:  { mainEq: 'anti_tank', name: 'Antitanque',   group: 'art', hp: 0.6, org: 0,  width: 1, mp: 500,  train: 120, speed: 4,    eq: { anti_tank: 1 },               soft: 4,  hard: 15,  def: 4,  brk: 0,  armor: 0,  pierce: 75, hardness: 0,   tech: 'at1' },
-  aa:  { mainEq: 'anti_air', name: 'Antiaéreo',    group: 'art', hp: 0.6, org: 0,  width: 1, mp: 500,  train: 120, speed: 4,    eq: { anti_air: 1 },                soft: 3,  hard: 7,   def: 4,  brk: 1,  armor: 0,  pierce: 25, hardness: 0,   tech: 'aa1', air: 19 },
-  lt:  { mainEq: 'light_tank', name: 'Tanque ligero', group: 'arm', hp: 2,  org: 10, width: 2, mp: 500,  train: 180, speed: 10,   eq: { light_tank: 1 },              soft: 13, hard: 4,   def: 4,  brk: 26, armor: 10, pierce: 10, hardness: 0.8, tech: 'lt0' },
-  mt:  { mainEq: 'medium_tank', name: 'Tanque medio', group: 'arm', hp: 2,   org: 10, width: 2, mp: 500,  train: 180, speed: 8,    eq: { medium_tank: 1 },             soft: 19, hard: 14,  def: 5,  brk: 36, armor: 60, pierce: 61, hardness: 0.9, tech: 'mt0' }
+  inf: { mainEq: 'infantry', name: 'Infantería',   group: 'inf', hp: 25,  org: 60, width: 2, mp: 1000, train: 90,  speed: 4,    eq: { infantry: 1 },                soft: 3,  hard: 0.5, def: 20, brk: 2,  armor: 0,  pierce: 1,  hardness: 0,   infEq: true, sup: 0.06 },
+  cav: { mainEq: 'infantry', name: 'Caballería',   group: 'inf', hp: 25,  org: 70, width: 2, mp: 1000, train: 120, speed: 6.4,  eq: { infantry: 1.2 },              soft: 3,  hard: 0.5, def: 20, brk: 2,  armor: 0,  pierce: 1,  hardness: 0,   infEq: true, sup: 0.05 },
+  mot: { mainEq: 'infantry', name: 'Motorizada',   group: 'inf', hp: 25,  org: 60, width: 2, mp: 1200, train: 90,  speed: 12,   eq: { infantry: 1, motorized: 1 },  soft: 3,  hard: 0.5, def: 20, brk: 2,  armor: 0,  pierce: 1,  hardness: 0.1, infEq: true, tech: 'motorized', sup: 0.09 },
+  art: { mainEq: 'artillery', name: 'Artillería',   group: 'art', hp: 0.6, org: 0,  width: 3, mp: 500,  train: 120, speed: 4,    eq: { artillery: 1 },               soft: 25, hard: 2,   def: 10, brk: 6,  armor: 0,  pierce: 5,  hardness: 0,   tech: 'art0', sup: 0.2 },
+  at:  { mainEq: 'anti_tank', name: 'Antitanque',   group: 'art', hp: 0.6, org: 0,  width: 1, mp: 500,  train: 120, speed: 4,    eq: { anti_tank: 1 },               soft: 4,  hard: 15,  def: 4,  brk: 0,  armor: 0,  pierce: 75, hardness: 0,   tech: 'at1', sup: 0.15 },
+  aa:  { mainEq: 'anti_air', name: 'Antiaéreo',    group: 'art', hp: 0.6, org: 0,  width: 1, mp: 500,  train: 120, speed: 4,    eq: { anti_air: 1 },                soft: 3,  hard: 7,   def: 4,  brk: 1,  armor: 0,  pierce: 25, hardness: 0,   tech: 'aa1', air: 19, sup: 0.15 },
+  lt:  { mainEq: 'light_tank', name: 'Tanque ligero', group: 'arm', hp: 2,  org: 10, width: 2, mp: 500,  train: 180, speed: 10,   eq: { light_tank: 1 },              soft: 13, hard: 4,   def: 4,  brk: 26, armor: 10, pierce: 10, hardness: 0.8, tech: 'lt0', sup: 0.4 },
+  mt:  { mainEq: 'medium_tank', name: 'Tanque medio', group: 'arm', hp: 2,   org: 10, width: 2, mp: 500,  train: 180, speed: 8,    eq: { medium_tank: 1 },             soft: 19, hard: 14,  def: 5,  brk: 36, armor: 60, pierce: 61, hardness: 0.9, tech: 'mt0', sup: 0.5 }
 };
 const BAT_GROUPS = { inf: 'Infantería', art: 'Apoyo de línea', arm: 'Blindados' };
 // Compañías de apoyo: hp, org, mano de obra y equipo [NO VERIFICADO] (resumen de la wiki, no leído literal); efectos [DISEÑO]
 const SUPPORT_COMPANIES = {
-  eng: { name: 'Ingenieros',     hp: 2, org: 20, mp: 300, train: 120, eq: { infantry: 0.1, support: 0.3 }, defPct: 0.10, tech: 'support_weapons', fx: '+10% defensa' },
-  rec: { name: 'Reconocimiento', hp: 2, org: 20, mp: 500, train: 120, eq: { infantry: 0.4, support: 0.1 }, atkPct: 0.05, tech: 'support_weapons', fx: '+5% ataque' }
+  eng: { name: 'Ingenieros',     hp: 2, org: 20, mp: 300, train: 120, sup: 0.05, eq: { infantry: 0.1, support: 0.3 }, defPct: 0.10, tech: 'support_weapons', fx: '+10% defensa' },
+  rec: { name: 'Reconocimiento', hp: 2, org: 20, mp: 500, train: 120, sup: 0.05, eq: { infantry: 0.4, support: 0.1 }, atkPct: 0.05, tech: 'support_weapons', fx: '+5% ataque' }
 };
 // [REAL] 5 columnas × 5 batallones y 5 compañías de apoyo (diseñador de divisiones de HOI4)
 const DIV = { cols: 5, rows: 5, support: 5, maxWidth: 50 /* [DISEÑO] tope de ancho de una división */ };
@@ -1033,6 +1031,7 @@ function divStats(s, c, tpl) {
     armor: 0.3 * maxOf('armor') + 0.7 * sum(bats, 'armor') / nb,     // [NO VERIFICADO] 30% del máximo + 70% de la media
     pierce: 0.4 * maxOf('pierce') + 0.6 * sum(bats, 'pierce') / nb,  // [NO VERIFICADO] 40% del máximo + 60% de la media
     air: sum(bats, 'air'),   // v18: ataque antiaéreo de la división (suma de batallones)
+    sup: sum(all, 'sup'),    // v19: consumo de suministro (suma de batallones y compañías; valores [APROX.])
     mp: sum(all, 'mp') / 1000, eq, train: all.reduce((t, x) => Math.max(t, x.train), 0),
     speed: bats.length ? Math.min(...bats.map(x => x.speed)) : 4
   };
@@ -1086,16 +1085,16 @@ function tplOf(s, id, c) { return s.divTemplates?.[id] || s.divTemplates?.[lineT
 // Medias por división de una pila según su composición { plantilla: divisiones }
 function stackStats(s, c, a) {
   const t = a.t && Object.keys(a.t).length ? a.t : { [lineTplId(c)]: a.n || 1 };
-  let tot = 0; const out = { width: 0, hp: 0, org: 0, soft: 0, hard: 0, def: 0, brk: 0, hardness: 0, armor: 0, pierce: 0, air: 0, mp: 0, speed: 99, eq: {} };
+  let tot = 0; const out = { width: 0, hp: 0, org: 0, soft: 0, hard: 0, def: 0, brk: 0, hardness: 0, armor: 0, pierce: 0, air: 0, sup: 0, mp: 0, speed: 99, eq: {} };
   for (const [id, n] of Object.entries(t)) {
     if (n <= 0) continue;
     const d = divStats(s, c, tplOf(s, id, c)); tot += n;
-    for (const k of ['width', 'hp', 'org', 'soft', 'hard', 'def', 'brk', 'hardness', 'armor', 'pierce', 'air', 'mp']) out[k] += (d[k] || 0) * n;
+    for (const k of ['width', 'hp', 'org', 'soft', 'hard', 'def', 'brk', 'hardness', 'armor', 'pierce', 'air', 'sup', 'mp']) out[k] += (d[k] || 0) * n;
     for (const [k, v] of Object.entries(d.eq)) out.eq[k] = (out.eq[k] || 0) + v * n;
     out.speed = Math.min(out.speed, d.speed);
   }
   if (!tot) return divStats(s, c, tplOf(s, lineTplId(c), c));
-  for (const k of ['width', 'hp', 'org', 'soft', 'hard', 'def', 'brk', 'hardness', 'armor', 'pierce', 'air', 'mp']) out[k] /= tot;
+  for (const k of ['width', 'hp', 'org', 'soft', 'hard', 'def', 'brk', 'hardness', 'armor', 'pierce', 'air', 'sup', 'mp']) out[k] /= tot;
   for (const k of Object.keys(out.eq)) out.eq[k] /= tot;
   return out;
 }
@@ -3345,7 +3344,7 @@ function landExchange(s, owner, from, to, att, defs, W, rA = 1, rD = 1) {
   for (const d of defs) {
     const st = stackStats(s, d.c, d.a), w = d.a.hp / Math.max(1e-9, defHp);
     for (const k of Object.keys(SD)) SD[k] += st[k] * w;
-    defQ += armyQuality(d.c, s) * w;
+    defQ += armyQuality(d.c, s) * supplyEff(supplyRatio(s, d.c, to)) * w;
   }
   const engA = Math.min(att.hp, W.total / W.k / Math.max(1, SA.width));
   const engD = Math.min(defHp, W.total / Math.max(1, SD.width)) / W.k;
@@ -3372,20 +3371,7 @@ function battleOdds(s, owner, from, to, att) {
 }
 function landPower(a) { return a ? a.hp * a.org : 0; }
 function surrenderLimit(c) { return LAND.surrenderBy[c] ?? LAND.surrender; }
-// Saltos desde el territorio propio conectado (BFS por regiones propias o aliadas)
-function supplyHops(s, from, c) {
-  const ok = (id) => { const o = s.regions[id].ownerCountry; return o === c || (friendly(s, c, o) && !isAtWar(s, c, o)); };
-  const src = Object.keys(s.regions).filter(id => s.regions[id].ownerCountry === c && s.regions[id].coreOf === c);
-  if (!src.length) return Infinity;
-  const dist = {}, q = [...src]; for (const id of src) dist[id] = 0;
-  while (q.length) { const id = q.shift(); if (id === from) return dist[id]; for (const nb of REGION_BY_ID[id].neighbors) if (dist[nb] == null && ok(nb)) { dist[nb] = dist[id] + 1; q.push(nb); } }
-  return Infinity;
-}
-function supplyFactor(s, from, c) {
-  const h = supplyHops(s, from, c);
-  if (h === Infinity) return LAND.supplyMin;
-  return clamp(1 - LAND.supplyPerHop * Math.max(0, h - LAND.supplyFreeHops), LAND.supplyMin, 1);
-}
+function supplyFactor(s, from, c) { return supplyEff(supplyRatio(s, c, from)); }   // v19: suministro de la región desde la que se pelea
 function aiHeld(s, c, target) { return AI_HOLDS.some(h => h.actor === c && h.targets.includes(target) && s.day < dayOf(s, h.until)); }
 function divsText(n) { return `${n} ${n === 1 ? 'división' : 'divisiones'}`; }
 function defendersAt(s, id, attacker) {
@@ -3534,6 +3520,7 @@ function captureRegion(s, id, c, ev) {
   if (old === c) return;
   const core = r.coreOf === c;
   const comp = core ? 0 : (r.collaboration > 0 && c === P ? r.collaboration : r.compliance * COMPLIANCE.transferFactor);
+  r.rail = Math.min(r.rail ?? 1, SUPPLY.gaugeRegions.test(id) !== (c === 'SOV' || c === 'FIN') ? 0 : SUPPLY.railOnCapture);   // v19: ferrocarril dañado (otro ancho de vía: hay que convertirlo entero)
   Object.assign(r, { ownerCountry: c, resistance: core ? 0 : RESISTANCE.startOnOccupy, compliance: comp, disputed: false, law: DEFAULT_LAW,
     garrison: { tpl: 'inf', manpower: 0, equipment: 0 }, rebelDivisions: 0, contact: false, boost: 0, collaboration: 0, rootOut: 0, escortRequired: false, garrisonPending: false });
   if (c === P && !core) reinforceGarrison(s, id);
@@ -3670,7 +3657,7 @@ function aiDeploy(s, c, own, weights) {
   for (const m of s.moves) if (m.owner === c && have[m.to] != null) have[m.to] += m.n;
   const total = Object.values(have).reduce((a, b) => a + b, 0);
   const rear = own.filter(id => weights[id] == null);
-  const rearKeep = total > rear.length * 3 ? 1 : 0;
+  const rearKeep = total > rear.length * 3 ? Math.max(1, Math.floor(total * LAND.aiRearShare / Math.max(1, rear.length))) : 0;   // v19: defensa en profundidad
   const pool = Math.max(0, total - rearKeep * rear.length);
   const wsum = front.reduce((t, id) => t + weights[id], 0);
   const want = {}; for (const id of own) want[id] = weights[id] != null ? pool * weights[id] / wsum : rearKeep;
@@ -3768,6 +3755,7 @@ function landDay(s, ev) {
     if (dest) addArmy(s, dest, m.owner, m.n, m.hp, m.org, m.t);
   }
   s.moves = s.moves.filter(m => m.daysLeft > 0);
+  supplyDay(s, ev);
   aiLandDay(s, ev);
   // batallas
   const done = new Set();
@@ -3779,10 +3767,14 @@ function landDay(s, ev) {
   // organización y refuerzos fuera de combate
   const fighting = new Set(s.landBattles.flatMap(b => [b.from + '|' + b.owner, ...defendersAt(s, b.to, b.owner).map(d => b.to + '|' + d.c)]));
   for (const [id, st] of Object.entries(s.armies)) for (const [c, a] of Object.entries(st)) {
+    const sr = supplyRatio(s, c, id);
+    // v19: desgaste sin suministro (y en invierno ruso), también en combate
+    const att = (1 - sr) * SUPPLY.attrition + winterAttritionAt(s, id, c);
+    if (att > 0) { a.hp = Math.max(0.05 * a.n, a.hp * (1 - att)); if (a.hp < 0.5 * a.n) { a.n = Math.max(1, Math.ceil(a.hp - 1e-9)); trimComp(a); } }
     if (fighting.has(id + '|' + c)) continue;
-    a.org = Math.min(1, a.org + LAND.orgRecovery);
+    a.org = Math.min(1, a.org + LAND.orgRecovery * Math.max(SUPPLY.orgMin, sr));
     const miss = a.n - a.hp; if (miss <= 1e-6) continue;
-    let add = Math.min(miss, a.n * (c === P ? LAND.reinforce : LAND.aiReinforce));
+    let add = Math.min(miss, a.n * (c === P ? LAND.reinforce : LAND.aiReinforce) * sr);
     const st = c === P ? stackStats(s, c, a) : null;
     if (c === P) { add = Math.min(add, s.nation.manpower / Math.max(1e-9, st.mp)); for (const [k, v] of Object.entries(st.eq)) add = Math.min(add, (s.equipment[k] || 0) / Math.max(1e-9, v)); }
     if (add <= 1e-9) continue;
@@ -3791,6 +3783,110 @@ function landDay(s, ev) {
   }
   modernizeDay(s, ev);
   checkCapitulations(s, ev);
+}
+
+/* ---------- Suministro terrestre (v19) ---------- */
+// Modelo para móvil: cada región tiene una capacidad de suministro para cada país = (base + infraestructura) × caída por distancia.
+// La distancia se mide en saltos por ferrocarril desde las regiones núcleo propias o aliadas (los depósitos de la retaguardia)
+// o desde un puerto propio no bloqueado. Al conquistar, el ferrocarril queda dañado y hay que repararlo (ancho de vía soviético: más lento).
+// Las divisiones consumen según sus batallones; si consumen más de lo que llega, pelean peor, no recuperan organización y sufren desgaste.
+const SUPPLY = {
+  base: 30, perInfra: 10,       // [DISEÑO] capacidad (≈ divisiones de infantería abastecidas) = 30 + 10 × infraestructura
+  freeHops: 1, perHop: 0.2, minDecay: 0.1,     // [DISEÑO] −20% por salto más allá de 1; mínimo 10%
+  hubVp: 20, hubHops: 1,        // [DISEÑO] depósito: ciudad conquistada de 20+ puntos de victoria con el ferrocarril ya reparado (abastece como a 1 salto)
+  noRailExtra: 1.5,             // [DISEÑO] un salto sin ferrocarril cuesta 1 + 1.5 (camiones)
+  railOnCapture: 0.5, railDays: 20, gaugeDays: 45,   // [DISEÑO] ferrocarril al conquistar y días de reparación; ancho ruso: empieza en 0 (HOI4 también obliga a convertirlo [REAL] el mecanismo, días [DISEÑO])
+  gaugeRegions: /^(SU_|LIT|LAT|EST|FI_)/,   // [APROX.] regiones con ancho de vía ruso
+  portHops: 2, portFactor: 0.6, // [DISEÑO] un puerto propio abastece como si estuviera a 2 saltos, al 60%
+  minEff: 0.5,                  // [DISEÑO] sin suministro, ataque y defensa al 50%
+  attrition: 0.01,              // [DISEÑO] fuerza perdida por día sin suministro (proporcional a lo que falta)
+  winterAttrition: 0.003,       // [DISEÑO] desgaste extra en invierno en la URSS y Finlandia (salvo soviéticos y finlandeses)
+  orgMin: 0.25                  // [DISEÑO] sin suministro se recupera solo el 25% de la organización normal
+};
+function railCost(s, id) { return 1 + SUPPLY.noRailExtra * (1 - (s.regions[id].rail ?? 1)); }
+// Puerto bloqueado: todas sus zonas con flotas enemigas (solo entre el jugador y la IA, que son los que tienen flotas en el mapa)
+function portBlocked(s, id, c) {
+  const P = s.playerCountry, zs = REGION_BY_ID[id].seaZones;
+  if (!zs.length) return true;
+  if (c === P) return zs.every(z => enemyFleetsIn(s, z).some(f => f.ships.length));
+  if (!isAtWar(s, c, P)) return false;
+  return zs.every(z => playerFleets(s).some(f => f.zone === z && fleetShips(s, f).length));
+}
+// Capacidad de suministro de cada región para el país c: { id: capacidad }
+function supplyNet(s, c) {
+  const ok = (id) => { const o = s.regions[id].ownerCountry; return o === c || (friendly(s, c, o) && !isAtWar(s, c, o)); };
+  const ids = Object.keys(s.regions).filter(ok);
+  const run = (seeds) => {   // Dijkstra simple (90 regiones)
+    const d = {}; for (const [id, v] of seeds) d[id] = Math.min(d[id] ?? Infinity, v);
+    const left = new Set(Object.keys(d));
+    while (left.size) {
+      let u = null; for (const id of left) if (u === null || d[id] < d[u]) u = id;
+      left.delete(u);
+      for (const nb of REGION_BY_ID[u].neighbors) {
+        if (!ok(nb)) continue;
+        const nd = d[u] + railCost(s, nb);
+        if (nd < (d[nb] ?? Infinity) - 1e-9) { d[nb] = nd; left.add(nb); }
+      }
+    }
+    return d;
+  };
+  const decay = (d) => d == null ? 0 : clamp(1 - SUPPLY.perHop * Math.max(0, d - SUPPLY.freeHops), SUPPLY.minDecay, 1);
+  const cores = ids.filter(id => s.regions[id].coreOf === s.regions[id].ownerCountry).map(id => [id, 0]);
+  const land0 = run(cores);
+  const hubs = ids.filter(id => land0[id] != null && land0[id] > SUPPLY.hubHops && REGION_BY_ID[id].vp >= SUPPLY.hubVp && (s.regions[id].rail ?? 1) >= 0.999).map(id => [id, SUPPLY.hubHops]);
+  const land = hubs.length ? run([...cores, ...hubs]) : land0;
+  const homePort = ids.some(id => s.regions[id].coreOf === c && REGION_BY_ID[id].coast && REGION_BY_ID[id].buildings.dockyards > 0);
+  const sea = homePort ? run(ids.filter(id => REGION_BY_ID[id].coast && !portBlocked(s, id, c)).map(id => [id, SUPPLY.portHops])) : {};
+  const out = {};
+  for (const id of ids) {
+    const f = Math.max(decay(land[id]), decay(sea[id]) * SUPPLY.portFactor);
+    out[id] = (SUPPLY.base + SUPPLY.perInfra * REGION_BY_ID[id].buildings.infrastructure) * f;
+  }
+  return out;
+}
+function supplyMax(id) { return SUPPLY.base + SUPPLY.perInfra * REGION_BY_ID[id].buildings.infrastructure; }
+// Consumo de todas las pilas de un bando en una región
+function supplyDemand(s, id, c) {
+  let d = 0;
+  for (const [o, a] of Object.entries(s.armies[id] || {})) if (o === c || (friendly(s, c, o) && !isAtWar(s, c, o))) d += a.n * stackStats(s, o, a).sup;
+  return d;
+}
+// Recalcula el suministro del día: s.supplyR[c][región] = proporción abastecida (0..1); s.supplyCap = capacidades del jugador (mapa)
+function supplyDay(s, ev) {
+  const P = s.playerCountry;
+  // reparación del ferrocarril
+  for (const [id, r] of Object.entries(s.regions)) {
+    if ((r.rail ?? 1) >= 1) continue;
+    const gauge = SUPPLY.gaugeRegions.test(id) && !['SOV', 'FIN'].includes(r.ownerCountry) || !SUPPLY.gaugeRegions.test(id) && r.ownerCountry === 'SOV';
+    r.rail = Math.min(1, (r.rail ?? 1) + 1 / (gauge ? SUPPLY.gaugeDays : SUPPLY.railDays));
+  }
+  const owners = new Set(); for (const st of Object.values(s.armies)) for (const c of Object.keys(st)) owners.add(c);
+  owners.add(P);
+  s.supplyR = {};
+  for (const c of owners) {
+    if (!COUNTRIES[c]) continue;
+    const net = supplyNet(s, c);
+    if (c === P) s.supplyCap = Object.fromEntries(Object.entries(net).map(([k, v]) => [k, Math.round(v * 10) / 10]));
+    const R = s.supplyR[c] = {};
+    for (const [id, st] of Object.entries(s.armies)) {
+      if (!st[c]) continue;
+      const dem = supplyDemand(s, id, c);
+      R[id] = dem <= 1e-9 ? 1 : clamp((net[id] || 0) / dem, 0, 1);
+    }
+  }
+  // aviso al jugador cuando una pila se queda sin suministro
+  s.supplyWarned ||= {};
+  for (const [id, r] of Object.entries(s.supplyR[P] || {})) {
+    if (r < 0.5 && !s.supplyWarned[id]) { s.supplyWarned[id] = true; ev.push({ type: 'warn', region: id, important: true, text: `Tus divisiones en ${REGION_BY_ID[id].name} tienen poco suministro (${Math.round(r * 100)}%): pelean peor y sufren desgaste.` }); }
+    else if (r >= 0.8) delete s.supplyWarned[id];
+  }
+  for (const id of Object.keys(s.supplyWarned)) if (!s.supplyR[P]?.[id]) delete s.supplyWarned[id];
+}
+function supplyRatio(s, c, id) { return s.supplyR?.[c]?.[id] ?? 1; }
+function supplyEff(r) { return SUPPLY.minEff + (1 - SUPPLY.minEff) * r; }
+function winterAttritionAt(s, id, c) {
+  const m = new Date(startDef(s).utc + s.day * 86400000).getUTCMonth();
+  return (m === 11 || m <= 1) && /^(SU_|FI_)/.test(id) && c !== 'SOV' && c !== 'FIN' ? SUPPLY.winterAttrition : 0;
 }
 
 /* ---------- Guerra aérea (v18) ---------- */
@@ -4307,6 +4403,12 @@ function migrate(saved) {
     setupAir(s);
     s.version = 18;
   }
+  if (s.version === 18) {
+    // v19: suministro terrestre. Todo el ferrocarril empieza reparado.
+    for (const r of Object.values(s.regions)) r.rail ??= 1;
+    s.supplyR = {}; s.supplyWarned = {};
+    s.version = 19;
+  }
   return s.version === CONFIG.schemaVersion ? { state: s, migratedFrom: v < CONFIG.schemaVersion ? v : null } : { state: null };
 }
 
@@ -4433,13 +4535,25 @@ function regionFill(id) {
       return r.ownerCountry === state.playerCountry ? '#4a5048' : '#33352f';
     case 'naval':
       return REGION_BY_ID[id].coast ? (r.ownerCountry === state.playerCountry ? '#6b7458' : '#4b4d45') : '#3a3c36';
-    case 'supply':
-      return '#3a3c36';
+    case 'supply': {   // v19: capacidad de tu red de suministro (rojo = poca, verde = llena)
+      const cap = playerSupplyNet()[id];
+      return cap == null ? '#33352f' : heatColor(100 - 100 * cap / supplyMax(id), 'resistance');
+    }
     default:
       return owner ? owner.color : '#555';
   }
 }
 
+let SUPPLY_UI = { s: null, net: null };
+function playerSupplyNet() { if (SUPPLY_UI.s !== state) SUPPLY_UI = { s: state, net: state.supplyCap || supplyNet(state, state.playerCountry) }; return SUPPLY_UI.net; }
+function supplyLine(id) {
+  if (!state.armies) return '';
+  const P = state.playerCountry, cap = playerSupplyNet()[id], rail = state.regions[id].rail ?? 1;
+  const railTxt = rail < 1 ? ` · ferrocarril ${Math.round(rail * 100)}% reparado${SUPPLY.gaugeRegions.test(id) !== ['SOV', 'FIN'].includes(state.regions[id].ownerCountry) ? ' (conversión de ancho de vía)' : ''}` : '';
+  if (cap == null) return railTxt ? `<div class="mut">Ferrocarril${railTxt.slice(13)}</div>` : '';
+  const dem = supplyDemand(state, id, P), r = dem > 0 ? Math.min(1, cap / dem) : 1;
+  return `<div class="mut" style="margin-bottom:4px">Suministro: capacidad ${fmt1(cap)} de ${supplyMax(id)}${dem > 0 ? ` · consumo ${fmt1(dem)} → <b style="color:${r < 0.5 ? 'var(--bad)' : r < 1 ? 'var(--warn)' : 'var(--good)'}">${Math.round(r * 100)}%</b>` : ''}${railTxt}</div>`;
+}
 function ownershipSignature() { return Object.values(state.regions).map(r => r.ownerCountry).join(','); }
 
 function renderMapColors() {
@@ -4453,6 +4567,9 @@ function renderMapColors() {
     for (const [id, r] of Object.entries(state.regions)) {
       if (r.ownerCountry !== r.coreOf) svgEl('path', { d: REGION_BY_ID[id].polygon, fill: 'url(#hatch)' }, occ);
     }
+  } else if (ui.mode === 'supply') {   // rayado: ferrocarril dañado en tu red
+    const net = playerSupplyNet();
+    for (const [id, r] of Object.entries(state.regions)) if ((r.rail ?? 1) < 1 && net[id] != null) svgEl('path', { d: REGION_BY_ID[id].polygon, fill: 'url(#hatch)' }, occ);
   }
   // Marcas: red clandestina (azul punteado) y regiones en disputa (naranja punteado)
   const marks = $('layer-marks'); marks.innerHTML = '';
@@ -4553,6 +4670,10 @@ function renderModeUi() {
     sub.innerHTML = '';
     legend.style.display = 'block';
     legend.innerHTML = 'Toca una zona marítima para ver sus costas';
+  } else if (ui.mode === 'supply') {
+    sub.innerHTML = '';
+    legend.style.display = 'block';
+    legend.innerHTML = `Capacidad de suministro de tu red<div class="grad" style="background:linear-gradient(90deg,${[100, 75, 50, 25, 0].map(v => heatColor(v, 'resistance')).join(',')})"></div><div class="ends"><span>poca</span><span>llena</span></div>Rayado: ferrocarril dañado`;
   } else { sub.innerHTML = ''; legend.style.display = 'none'; }
 }
 
@@ -5697,7 +5818,7 @@ function researchHtml() {
 function armyColor(c) { return c === state.playerCountry ? '#3f7fd8' : isAtWar(state, state.playerCountry, c) ? '#c4433a' : (COUNTRIES[c]?.color || '#777'); }
 function renderArmyLayer() {
   const g = $('layer-army'); if (!g) return; g.innerHTML = '';
-  if (!state.armies || ui.mode === 'naval' || ui.mode === 'supply') return;
+  if (!state.armies || ui.mode === 'naval') return;
   const P = state.playerCountry, warring = new Set(state.atWar.flat());
   // flechas de ataque y movimientos
   const arrow = (a, b, cls, color) => {
@@ -5733,6 +5854,7 @@ function armyBlock(id) {
   const incoming = state.landBattles.filter(b => b.to === id);
   h += incoming.map(b => `<div class="tag bad" style="margin:4px 0">${countryName(b.owner)} ataca desde ${REGION_BY_ID[b.from].name} · día ${b.days}</div>`).join('');
   h += airLine(id);
+  h += supplyLine(id);
   if (mine) {
     const fight = inBattleFrom(state, id, P);
     h += `<div class="card"><div class="row"><b>Tus divisiones: ${mine.n}</b><span class="mut">fuerza ${Math.round(mine.hp / mine.n * 100)}% · org. ${Math.round(mine.org * 100)}%</span></div>
@@ -5847,7 +5969,7 @@ function landArmyHtml() {
   if (battles.length) h += `<div class="section">Batallas terrestres</div>${battles.map(b => `<div class="alert"><div class="txt">${countryDot(b.owner)} ${REGION_BY_ID[b.from].name} → ${REGION_BY_ID[b.to].name}<small>día ${b.days} · bajas atacante ${fmt1(b.dmgA)} div. · defensor ${fmt1(b.dmgD)} div.</small></div><button data-go="${b.to}">Ver</button></div>`).join('')}`;
   const moving = state.moves.filter(m => m.owner === P);
   if (moving.length) h += `<div class="section">En marcha</div>${moving.map(m => `<div class="kv"><span>${m.n} div. ${REGION_BY_ID[m.from].name} → ${REGION_BY_ID[m.to].name}</span><span>${m.daysLeft} d</span></div>`).join('')}`;
-  h += `<div class="section">Dónde están</div>${stacks.map(({ id, a }) => `<div class="alert"><div class="txt">${REGION_BY_ID[id].name}<small>${compText(state, P, a)}</small><small>fuerza ${Math.round(a.hp / a.n * 100)}% · org. ${Math.round(a.org * 100)}%${inBattleFrom(state, id, P) ? ' · atacando' : ''}</small></div><button data-go="${id}">Ver</button></div>`).join('') || '<div class="empty">No tienes divisiones.</div>'}`;
+  h += `<div class="section">Dónde están</div>${stacks.map(({ id, a }) => `<div class="alert"><div class="txt">${REGION_BY_ID[id].name}<small>${compText(state, P, a)}</small><small>fuerza ${Math.round(a.hp / a.n * 100)}% · org. ${Math.round(a.org * 100)}%${supplyRatio(state, P, id) < 0.995 ? ` · <span style="color:${supplyRatio(state, P, id) < 0.5 ? 'var(--bad)' : 'var(--warn)'}">suministro ${Math.round(supplyRatio(state, P, id) * 100)}%</span>` : ''}${inBattleFrom(state, id, P) ? ' · atacando' : ''}</small></div><button data-go="${id}">Ver</button></div>`).join('') || '<div class="empty">No tienes divisiones.</div>'}`;
   return h;
 }
 function diplomacyHtml() {
