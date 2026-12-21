@@ -329,6 +329,48 @@
   .fnode em { position: absolute; top: 3px; right: 6px; font-style: normal; font-weight: 700; }
   .fnode.done em { color: #7fcf7a; } .fnode.blocked em { color: #d26a5f; }
   .focus-head { display: flex; gap: 12px; align-items: center; }
+  .prov { fill: none; stroke: rgba(0,0,0,.28); stroke-width: .35; stroke-linejoin: round; }
+  .rail-base { fill: none; stroke: rgba(30,24,18,.45); stroke-width: .6; }
+  .rail-ties { fill: none; stroke: rgba(30,24,18,.35); stroke-width: 1.6; stroke-dasharray: .35 1.8; }
+  .rail-base.dmg, .rail-ties.dmg { stroke: rgba(190,50,40,.75); }
+  .rail-base.dmg { stroke-dasharray: 2 1.5; }
+  .rail-hub { fill: #2a2018; stroke: #e8dcc0; stroke-width: .5; }
+  .soldier .sold-shadow { fill: rgba(0,0,0,.35); }
+  .soldier .sold-n { font-size: 6px; font-weight: 700; fill: #fff; text-anchor: middle; paint-order: stroke; stroke: rgba(0,0,0,.6); stroke-width: .8px; }
+  .soldier .leg { transform-box: fill-box; transform-origin: 50% 0; }
+  .soldier.walk .leg.l { animation: legswing .42s ease-in-out infinite alternate; }
+  .soldier.walk .leg.r { animation: legswing .42s ease-in-out infinite alternate-reverse; }
+  .soldier.walk .sold-fig { animation: bob .21s ease-in-out infinite alternate; }
+  .soldier.walk .sold-tracks { animation: bob .15s linear infinite alternate; }
+  .soldier.attack .sold-fig { animation: lunge .7s ease-in-out infinite; }
+  .soldier.sel .sold-shadow { fill: rgba(255,214,90,.8); }
+  @keyframes legswing { from { transform: rotate(-28deg); } to { transform: rotate(28deg); } }
+  @keyframes bob { from { transform: translateY(0); } to { transform: translateY(-.8px); } }
+  @keyframes lunge { 0%, 100% { transform: translateX(0) rotate(0); } 40% { transform: translateX(1.6px) rotate(6deg); } }
+  @media (prefers-reduced-motion: reduce) { .soldier .leg, .soldier .sold-fig, .soldier .sold-tracks { animation: none !important; } }
+  .plan-bar { position: absolute; z-index: 6; left: 8px; right: 8px; bottom: 8px; background: rgba(20,26,33,.94); border: 1px solid #3a4656; border-radius: 12px; padding: 6px; pointer-events: auto; }
+  .plan-tools { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+  .plan-tools button { min-height: 44px; font-size: 14px; padding: 2px; }
+  .plan-tools button.on { background: var(--gold); color: #20180a; border-color: var(--gold); }
+  .plan-hint { font-size: 14px; color: var(--muted); margin: 6px 2px; }
+  .plan-actions { display: flex; gap: 6px; }
+  .plan-actions button { flex: 1; min-height: 44px; }
+  .plan-front-under, .plan-off-under { fill: none; stroke: rgba(0,0,0,.5); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+  .plan-front { fill: none; stroke: #8fb3d9; stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 5 2; }
+  .plan-front.active { stroke: #4fa3ff; stroke-dasharray: none; }
+  .plan-front.idle { stroke: #777; }
+  .plan-off { fill: none; stroke: #e6a33c; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 6 3; }
+  .plan-off.active { stroke: #ff8a3c; stroke-dasharray: none; animation: dashmove 1s linear infinite; }
+  .plan-inv { fill: none; stroke: #59c3d9; stroke-width: 2.6; stroke-dasharray: 4 3; }
+  .plan-inv.active { stroke: #3fe0ff; animation: dashmove 1s linear infinite; }
+  @keyframes dashmove { to { stroke-dashoffset: -9; } }
+  .plan-anchor { font-size: 9px; text-anchor: middle; dominant-baseline: middle; }
+  .plan-target { fill: none; stroke: #ff5a3c; stroke-width: 1.4; stroke-dasharray: 2 1.5; }
+  .plan-sel { fill: rgba(255,214,90,.15); stroke: #ffd65a; stroke-width: 1.5; }
+  .plan-opt { stroke-width: 1.6; fill-opacity: .25; }
+  .plan-opt.go { stroke: #6fe06f; fill: #6fe06f; }
+  .plan-opt.hit { stroke: #ff5a4a; fill: #ff5a4a; }
+  .seg.mini button { min-height: 44px; font-size: 14px; padding: 2px 8px; }
   .tnode-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   nav.bottom button { min-width: 0; }
   .slot-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -410,6 +452,7 @@
     <section class="view active" id="view-map">
       <svg id="map" xmlns="http://www.w3.org/2000/svg">
         <defs>
+          <marker id="planhead" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="3" markerHeight="3" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="context-stroke"></path></marker>
           <marker id="arrowhead" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="context-stroke"></path></marker>
           <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
             <rect width="2.2" height="6" fill="rgba(0,0,0,0.28)"></rect>
@@ -419,7 +462,9 @@
           <g id="layer-sea"></g>
           <path id="other-land"></path>
           <g id="layer-regions"></g>
+          <g id="layer-prov" style="pointer-events:none"></g>
           <g id="layer-occupied" style="pointer-events:none"></g>
+          <g id="layer-rail" style="pointer-events:none"></g>
           <path id="country-borders"></path>
           <g id="layer-marks" style="pointer-events:none"></g>
           <path id="sel-outline"></path>
@@ -427,6 +472,7 @@
           <g id="labels-sea"></g>
           <g id="labels-countries"></g>
           <g id="labels-regions"></g>
+          <g id="layer-plans" style="pointer-events:none"></g>
           <g id="layer-army" style="pointer-events:none"></g>
           <g id="layer-naval" style="pointer-events:none"></g>
         </g>
@@ -437,6 +483,7 @@
         <div class="chips" id="sub-chips"></div>
         <div class="legend-bar" id="legend" style="display:none"></div>
       </div>
+      <div class="plan-bar" id="plan-bar" style="display:none"></div>
       <button id="outliner-btn" aria-label="Resumen">RESUMEN <span class="count" id="alert-count">0</span></button>
     </section>
     <section class="view" id="view-army"><div class="pad" id="army-view"></div></section>
@@ -464,7 +511,7 @@
 const CONFIG = {
   saveKey: 'frente1939_save',
   legacySaveKeys: ['mareas_de_ceniza_save'],  // guardado de la v1 (mapa ficticio)
-  schemaVersion: 21,
+  schemaVersion: 22,
   defaultSeed: 19390901,
   startDateUTC: Date.UTC(1939, 8, 1),          // escenario de prueba (y guardados anteriores a la v14)
   politicalPowerPerDay: 2,                     // [DISEÑO]
@@ -686,7 +733,8 @@ const MAP_MODES = [
   { id:'political',  label:'Político' },
   { id:'occupation', label:'Ocupación' },
   { id:'naval',      label:'Naval' },
-  { id:'supply',     label:'Suministro' }
+  { id:'supply',     label:'Suministro' },
+  { id:'plans',      label:'Planes de batalla' }
 ];
 
 /* ---------- Fase 2 v3: ocupación, resistencia y cumplimiento (La Résistance) ---------- */
@@ -2063,7 +2111,7 @@ function createBaseState(playerCountry, seed, startDate = '1939') {
     operatives: [], operations: [], nextId: 1,
     enemyStability: {}, enemyWarSupport: {},
     intel: { infiltrated: {}, reports: [] },
-    templates: [], productionLines: [], ships: [], focus: { current: null, progress: 0, done: [], fx: {} },
+    templates: [], productionLines: [], ships: [], focus: { current: null, progress: 0, done: [], fx: {} }, plans: [],
     equipment: normalizeEquipment({ ...START_EQUIPMENT[playerCountry] }),
     unlockedHulls: [...HULL_ORDER],  // la investigación (fase futura) los irá desbloqueando con unlockHull()
     fleets: [], routes: [], battleLog: [], battles: {},
@@ -4113,6 +4161,102 @@ function aiEmergency(s, c) {
     }
   }
 }
+/* ---------- v22: planes de batalla del jugador (frentes, ofensivas e invasiones navales) ----------
+   Mecánica de juego de estrategia: el jugador dibuja planes y, al ejecutarlos, sus divisiones se reparten y atacan solas.
+   frente:   se reparten tus divisiones por la frontera con un país (prioridad baja / normal / alta)
+   ofensiva: flecha de un estado propio a uno enemigo; tus tropas atacan estado por estado por el camino más corto
+   invasión: flecha por mar de un puerto propio a una costa enemiga; se asigna una flota libre y se desembarca al despejar la zona */
+const PLANS = {
+  deployEvery: 2,                                       // [DISEÑO] días entre redespliegues del frente
+  prio: { low: 0.5, normal: 1, high: 2 },               // [DISEÑO] peso de cada frente
+  need: { careful: 1.4, normal: 1.0, bold: 0.7 },       // [DISEÑO] ventaja mínima para atacar (prudente / normal / agresivo)
+  minOrg: 0.5,                                          // [DISEÑO] organización mínima de una pila para atacar
+  spearhead: 3                                          // [DISEÑO] peso extra de los estados desde los que avanza una ofensiva
+};
+function plansOf(s) { return s.plans ||= []; }
+function frontRegions(s, enemy) {
+  const P = s.playerCountry;
+  return ownedRegions(s, P).filter(id => REGION_BY_ID[id].neighbors.some(nb => s.regions[nb].ownerCountry === enemy));
+}
+// Camino más corto por tierra (estados) entre dos estados
+function landPath(from, to) {
+  const prev = { [from]: null }, q = [from];
+  while (q.length) { const id = q.shift(); if (id === to) break; for (const nb of REGION_BY_ID[id].neighbors) if (!(nb in prev)) { prev[nb] = id; q.push(nb); } }
+  if (!(to in prev)) return null;
+  const path = []; for (let c = to; c; c = prev[c]) path.unshift(c);
+  return path;
+}
+function offenseNext(s, pl) {
+  const P = s.playerCountry, path = landPath(pl.from, pl.to) || [];
+  // el primer estado del camino que no es tuyo ni aliado y que toca un estado tuyo
+  return path.find(id => isAtWar(s, P, s.regions[id].ownerCountry) && REGION_BY_ID[id].neighbors.some(nb => s.regions[nb].ownerCountry === P)) || null;
+}
+function invasionSources(s) { const P = s.playerCountry; return ownedRegions(s, P).filter(id => REGION_BY_ID[id].coast && REGION_BY_ID[id].seaZones.length); }
+function invasionTargetsFrom(s, from) {
+  const P = s.playerCountry, zs = new Set(REGION_BY_ID[from].seaZones);
+  return Object.keys(s.regions).filter(id => REGION_BY_ID[id].coast && isAtWar(s, P, s.regions[id].ownerCountry) && REGION_BY_ID[id].seaZones.some(z => zs.has(z) || SEA_BY_ID[z].neighbors.some(n => zs.has(n))));
+}
+function addPlan(s0, plan) {
+  const s = clone(s0);
+  plansOf(s).push({ id: s.nextId++, active: false, prio: 'normal', need: 'normal', ...plan });
+  addLog(s, `nuevo plan de batalla: ${planName(s, plansOf(s).at(-1))}.`);
+  return s;
+}
+function updatePlan(s0, id, patch) { const s = clone(s0), pl = plansOf(s).find(x => x.id === id); if (!pl) return s0; Object.assign(pl, patch); return s; }
+function removePlan(s0, id) { const s = clone(s0); s.plans = plansOf(s).filter(x => x.id !== id); return s; }
+function planName(s, pl) {
+  if (pl.type === 'front') return `Frente contra ${countryName(pl.enemy)}`;
+  if (pl.type === 'offense') return `Ofensiva: ${REGION_BY_ID[pl.from].name} → ${REGION_BY_ID[pl.to].name}`;
+  return `Invasión naval: ${REGION_BY_ID[pl.from].name} → ${REGION_BY_ID[pl.to].name}`;
+}
+function planDay(s, ev) {
+  const P = s.playerCountry, plans = plansOf(s);
+  if (!plans.length) return;
+  // 1) planes terminados o imposibles
+  for (const pl of plans) {
+    if ((pl.type === 'offense' || pl.type === 'invasion') && s.regions[pl.to].ownerCountry === P) { pl.done = true; ev.push({ type: 'good', important: true, region: pl.to, text: `Plan cumplido: ${planName(s, pl)}.` }); }
+    else if ((pl.type === 'offense' || pl.type === 'invasion') && !isAtWar(s, P, s.regions[pl.to].ownerCountry)) { pl.done = true; ev.push({ type: '', region: pl.to, text: `Plan terminado (ya no hay guerra con ${countryName(s.regions[pl.to].ownerCountry)}): ${planName(s, pl)}.` }); }
+    if (pl.type === 'front' && !isAtWar(s, P, pl.enemy) && !frontRegions(s, pl.enemy).length) pl.idle = true; else pl.idle = false;
+  }
+  s.plans = plans.filter(x => !x.done);
+  const act = s.plans.filter(x => x.active);
+  if (!act.length) return;
+  const own = ownedRegions(s, P);
+  // 2) despliegue en los frentes activos (y refuerzo de las puntas de lanza de las ofensivas)
+  const offTargets = act.filter(x => x.type === 'offense').map(x => ({ pl: x, t: offenseNext(s, x) })).filter(x => x.t);
+  if (s.day % PLANS.deployEvery === 0) {
+    const w = {};
+    for (const pl of act.filter(x => x.type === 'front')) for (const id of frontRegions(s, pl.enemy)) w[id] = (w[id] || 0) + PLANS.prio[pl.prio] * (1 + REGION_BY_ID[id].neighbors.reduce((t, nb) => t + (s.regions[nb].ownerCountry === pl.enemy ? (armyAt(s, nb, pl.enemy)?.n || 0) : 0), 0) / 5);
+    for (const { t: tg } of offTargets) for (const nb of REGION_BY_ID[tg].neighbors) if (s.regions[nb].ownerCountry === P) w[nb] = (w[nb] || 1) * PLANS.spearhead;
+    for (const pl of act.filter(x => x.type === 'invasion')) w[pl.from] = (w[pl.from] || 1) + (pl.n || 4) / 2;
+    if (Object.keys(w).length) aiDeploy(s, P, own, w);
+  }
+  // 3) ofensivas: atacar el siguiente estado del camino desde todas las pilas listas vecinas
+  for (const { pl, t: tg } of offTargets) {
+    const froms = REGION_BY_ID[tg].neighbors.filter(id => { const a = armyAt(s, id, P); return s.regions[id].ownerCountry === P && a && a.n >= 1 && a.org >= PLANS.minOrg && !inBattleFrom(s, id, P); });
+    if (!froms.length) continue;
+    if (battleOddsMulti(s, P, froms, tg) < PLANS.need[pl.need]) continue;
+    for (const f of froms) s.landBattles.push({ id: s.nextId++, owner: P, from: f, to: tg, startDay: s.day, days: 0, dmgA: 0, dmgD: 0 });
+    ev.push({ type: '', quiet: true, region: tg, text: `${planName(s, pl)}: ${froms.length > 1 ? `${froms.length} pilas atacan` : 'ataque contra'} ${REGION_BY_ID[tg].name}.` });
+  }
+  // 4) invasiones: asignar una flota libre y desembarcar cuando la zona esté despejada
+  for (const pl of act.filter(x => x.type === 'invasion')) {
+    if (!isAtWar(s, P, s.regions[pl.to].ownerCountry) || s.regions[pl.from].ownerCountry !== P) continue;
+    let f = playerFleets(s).find(x => x.mission === 'invasion' && x.target === pl.to);
+    if (!f) {
+      const free = playerFleets(s).filter(x => !x.mission && fleetShips(s, x).length).sort((a, b) => (seaPath(a.zone, REGION_BY_ID[pl.to].seaZones[0])?.length ?? 99) - (seaPath(b.zone, REGION_BY_ID[pl.to].seaZones[0])?.length ?? 99))[0];
+      if (free) {
+        const tz = nearestZone(free.zone, REGION_BY_ID[pl.to].seaZones), path = tz ? seaPath(free.zone, tz) : null;
+        if (path) { Object.assign(free, { mission: 'invasion', target: pl.to, targetZone: tz, path, hopDaysLeft: path.length ? fleetSummary(s, fleetShips(s, free)).hopDays : 0, clearDays: 0 }); ev.push({ type: '', text: `${planName(s, pl)}: «${free.name}» va a cubrir el desembarco.` }); }
+      } else if (!pl.warned) { pl.warned = true; ev.push({ type: 'warn', important: true, text: `${planName(s, pl)}: no tienes ninguna flota libre para cubrir el desembarco.` }); }
+      continue;
+    }
+    const a = armyAt(s, pl.from, P);
+    if (!navalInvasionReady(s, pl.to) || !a || a.n < 1 || inBattleFrom(s, pl.from, P) || a.org < PLANS.minOrg) continue;
+    s.landBattles.push({ id: s.nextId++, owner: P, from: pl.from, to: pl.to, startDay: s.day, days: 0, dmgA: 0, dmgD: 0, sea: true });
+    ev.push({ type: 'good', important: true, region: pl.to, text: `${planName(s, pl)}: ¡desembarco en ${REGION_BY_ID[pl.to].name}!` });
+  }
+}
 function landDay(s, ev) {
   if (!s.armies) return;
   const P = s.playerCountry;
@@ -4135,6 +4279,7 @@ function landDay(s, ev) {
   }
   s.moves = s.moves.filter(m => m.daysLeft > 0);
   supplyDay(s, ev);
+  planDay(s, ev);
   aiLandDay(s, ev);
   // batallas
   const done = new Set();
@@ -4800,6 +4945,11 @@ function migrate(saved) {
     s.focus ??= { current: null, progress: 0, done: [], fx: {} };
     s.version = 21;
   }
+  if (s.version === 21) {
+    // v22: planes de batalla
+    s.plans ??= [];
+    s.version = 22;
+  }
   return s.version === CONFIG.schemaVersion ? { state: s, migratedFrom: v < CONFIG.schemaVersion ? v : null } : { state: null };
 }
 
@@ -4894,6 +5044,93 @@ function svgEl(tag, attrs, parent) {
 }
 
 const regionPaths = {}, seaPaths = {};
+/* ---------- v22: provincias (visuales) y ferrocarril en el mapa ---------- */
+// Cada estado se divide en provincias para que el mapa se parezca a HOI4. [DISEÑO] Por ahora son solo visuales:
+// el movimiento, el combate y el suministro siguen siendo por estado.
+const MAPX = { provArea: 1300, provMin: 1, provMax: 14 };   // [DISEÑO] una provincia por cada 1300 unidades² de área
+function parseRings(d) {
+  const rings = []; let cur = null;
+  for (const m of d.matchAll(/([MLZ])\s*([-\d.]*)\s*([-\d.]*)/g)) {
+    if (m[1] === 'M') { cur = [[+m[2], +m[3]]]; rings.push(cur); }
+    else if (m[1] === 'L') cur.push([+m[2], +m[3]]);
+  }
+  return rings;
+}
+function inRings(x, y, rings) {
+  let inside = false;
+  for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const [xi, yi] = r[i], [xj, yj] = r[j];
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+function hashStr(str) { let h = 2166136261; for (const ch of str) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return h >>> 0; }
+function prng(seed) { let a = seed; return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const GEO = {};   // id → { rings, bbox }
+function regionGeo(id) {
+  if (GEO[id]) return GEO[id];
+  const rings = parseRings(REGION_BY_ID[id].polygon), xs = rings.flat().map(p => p[0]), ys = rings.flat().map(p => p[1]);
+  return GEO[id] = { rings, bbox: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
+}
+function onLand(x, y) { for (const r of REGIONS_DATA) { const g = regionGeo(r.id), b = g.bbox; if (x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3] && inRings(x, y, g.rings)) return r.id; } return null; }
+// Celda de Voronoi: el rectángulo recortado por la mediatriz con cada otra semilla (polígono convexo)
+function clipHalf(poly, a, b) {   // se queda con los puntos más cerca de a que de b
+  const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, nx = b[0] - a[0], ny = b[1] - a[1];
+  const side = (p) => (p[0] - mx) * nx + (p[1] - my) * ny;
+  const out = [];
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i], q = poly[(i + 1) % poly.length], sp = side(p), sq = side(q);
+    if (sp <= 0) out.push(p);
+    if ((sp < 0) !== (sq < 0) && sp !== sq) { const k = sp / (sp - sq); out.push([p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k]); }
+  }
+  return out;
+}
+const PROVINCES = {};   // id → { n, d (bordes internos), seeds }
+function buildProvinces(id) {
+  const r = REGION_BY_ID[id], g = regionGeo(id), [x0, y0, x1, y1] = g.bbox, rand = prng(hashStr(id));
+  const n = clamp(Math.round(r.area / MAPX.provArea), MAPX.provMin, MAPX.provMax);
+  if (n <= 1) return PROVINCES[id] = { n: 1, d: '', seeds: [[r.labelAt.x, r.labelAt.y]] };
+  const pts = [];
+  for (let k = 0; pts.length < n * 30 && k < n * 600; k++) { const x = x0 + rand() * (x1 - x0), y = y0 + rand() * (y1 - y0); if (inRings(x, y, g.rings)) pts.push([x, y]); }
+  if (pts.length < n) return PROVINCES[id] = { n: 1, d: '', seeds: [[r.labelAt.x, r.labelAt.y]] };
+  // k-medias (Lloyd) para que las provincias tengan tamaños parecidos
+  let seeds = pts.slice(0, n).map(p => [...p]);
+  for (let it = 0; it < 6; it++) {
+    const acc = seeds.map(() => [0, 0, 0]);
+    for (const p of pts) { let bi = 0, bd = Infinity; seeds.forEach((s, i) => { const d = (s[0] - p[0]) ** 2 + (s[1] - p[1]) ** 2; if (d < bd) { bd = d; bi = i; } }); acc[bi][0] += p[0]; acc[bi][1] += p[1]; acc[bi][2]++; }
+    seeds = seeds.map((s, i) => acc[i][2] ? [acc[i][0] / acc[i][2], acc[i][1] / acc[i][2]] : s);
+  }
+  const box = [[x0 - 5, y0 - 5], [x1 + 5, y0 - 5], [x1 + 5, y1 + 5], [x0 - 5, y1 + 5]];
+  const d = seeds.map((a, i) => { let poly = box; seeds.forEach((b, j) => { if (j !== i) poly = clipHalf(poly, a, b); }); return poly.length > 2 ? 'M' + poly.map(p => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('L') + 'Z' : ''; }).join('');
+  return PROVINCES[id] = { n, d, seeds };
+}
+function provinceCount(id) { return (PROVINCES[id] || buildProvinces(id)).n; }
+// Ferrocarril: une los centros de estados vecinos por tierra (se descartan las uniones que cruzan el mar)
+let RAIL_EDGES = null;
+function railEdges() {
+  if (RAIL_EDGES) return RAIL_EDGES;
+  RAIL_EDGES = [];
+  for (const r of REGIONS_DATA) for (const nb of r.neighbors) {
+    if (nb <= r.id || !REGION_BY_ID[nb]) continue;
+    const a = r.labelAt, b = REGION_BY_ID[nb].labelAt;
+    if ([0.2, 0.35, 0.5, 0.65, 0.8].every(k => onLand(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k))) RAIL_EDGES.push([r.id, nb]);
+  }
+  return RAIL_EDGES;
+}
+function renderRail() {
+  const g = $('layer-rail'); if (!g) return; g.innerHTML = '';
+  const show = ui.mode === 'supply' || ui.mode === 'plans' || ui.mode === 'political';
+  if (!show) return;
+  let ok = '', bad = '';
+  for (const [a, b] of railEdges()) {
+    const p = REGION_BY_ID[a].labelAt, q = REGION_BY_ID[b].labelAt;
+    const seg = `M${p.x} ${p.y}L${q.x} ${q.y}`;
+    if (Math.min(state.regions[a].rail ?? 1, state.regions[b].rail ?? 1) < 1) bad += seg; else ok += seg;
+  }
+  svgEl('path', { d: ok, class: 'rail-base' }, g); svgEl('path', { d: ok, class: 'rail-ties' }, g);
+  svgEl('path', { d: bad, class: 'rail-base dmg' }, g); svgEl('path', { d: bad, class: 'rail-ties dmg' }, g);
+  for (const r of REGIONS_DATA) if (r.vp >= 10) svgEl('circle', { cx: r.labelAt.x, cy: r.labelAt.y, r: r.vp >= 30 ? 2.6 : 1.8, class: 'rail-hub' }, g);
+}
 function buildMap() {
   const sea = $('layer-sea'), reg = $('layer-regions'), hit = $('layer-hit'), ls = $('labels-sea'), lr = $('labels-regions');
   for (const s of SEA_ZONES_DATA) {
@@ -4905,6 +5142,13 @@ function buildMap() {
     regionPaths[r.id] = svgEl('path', { d: r.polygon, class: 'r', 'data-id': r.id }, reg);
     svgEl('text', { x: r.labelAt.x, y: r.labelAt.y, class: 'lbl-r', 'font-size': '1em' }, lr).textContent = r.name;
     if (r.area < 40) svgEl('circle', { cx: r.labelAt.x, cy: r.labelAt.y, r: 7, fill: 'transparent', 'data-id': r.id }, hit); // islas pequeñas
+  }
+  // v22: provincias (bordes internos recortados a la forma de cada estado)
+  const defs = $('map').querySelector('defs'), pl = $('layer-prov');
+  for (const r of REGIONS_DATA) {
+    const pv = buildProvinces(r.id); if (!pv.d) continue;
+    const cp = svgEl('clipPath', { id: 'clip-' + r.id }, defs); svgEl('path', { d: r.polygon }, cp);
+    svgEl('path', { d: pv.d, class: 'prov', 'clip-path': `url(#clip-${r.id})` }, pl);
   }
 }
 
@@ -4949,6 +5193,7 @@ function ownershipSignature() { return Object.values(state.regions).map(r => r.o
 
 function renderMapColors() {
   const view = $('view-map');
+  renderRail(); renderPlans(); renderPlanBar();
   view.classList.toggle('mode-naval', ui.mode === 'naval');
   view.classList.toggle('mode-supply', ui.mode === 'supply');
   for (const id of Object.keys(regionPaths)) regionPaths[id].setAttribute('fill', regionFill(id));
@@ -5051,7 +5296,7 @@ function renderCountryLabels() {
 function renderModeUi() {
   $('mode-chips').innerHTML = MAP_MODES.map(m => `<button class="chip ${ui.mode === m.id ? 'on' : ''}" data-mode="${m.id}">${m.label}</button>`).join('');
   const sub = $('sub-chips'), legend = $('legend');
-  if (ui.mode === 'occupation') {
+  if (false) {} else if (ui.mode === 'occupation') {
     sub.innerHTML = [['resistance', 'Resistencia'], ['compliance', 'Cumplimiento']]
       .map(([k, l]) => `<button class="chip sub ${ui.occMetric === k ? 'on' : ''}" data-metric="${k}">${l}</button>`).join('');
     const stops = [0, 25, 50, 75, 100].map(v => heatColor(v, ui.occMetric)).join(',');
@@ -5181,8 +5426,10 @@ function setupGestures() {
     lastTap = { t: now, x: e.clientX, y: e.clientY };
     clearTimeout(tapTimer);
     tapTimer = setTimeout(() => {
-      if (regionEl) openRegion(regionEl.dataset.id);
+      if (regionEl && ui.mode === 'plans' && state.armies) planTap(regionEl.dataset.id);
+      else if (regionEl) openRegion(regionEl.dataset.id);
       else if (seaEl && ui.mode === 'naval') openSea(seaEl.dataset.sea);
+      else if (ui.mode === 'plans' && ui.planSel) { ui.planSel = null; refresh(); }
     }, 260);
   };
   svg.addEventListener('pointerup', end);
@@ -6081,6 +6328,7 @@ function sheetHtml() {
     case 'region': return regionSheet(ui.selected);
     case 'sea': return seaSheet(ui.selected);
     case 'empire': return empireHtml();
+    case 'plans': return plansSheetHtml();
     case 'focus': return focusSheetHtml();
     case 'outliner': return outlinerHtml();
     case 'assign': return assignHtml();
@@ -6354,19 +6602,152 @@ function renderArmyLayer() {
     const p = REGION_BY_ID[a].labelAt, q = REGION_BY_ID[b].labelAt, dx = q.x - p.x, dy = q.y - p.y, L = Math.hypot(dx, dy) || 1;
     svgEl('line', { x1: p.x + dx / L * 8, y1: p.y + dy / L * 8, x2: q.x - dx / L * 10, y2: q.y - dy / L * 10, class: cls, stroke: color, 'marker-end': 'url(#arrowhead)' }, g);
   };
-  for (const m of state.moves) if (m.owner === P || warring.has(m.owner)) arrow(m.from, m.to, 'army-move', armyColor(m.owner));
   for (const b of state.landBattles) arrow(b.from, b.to, 'army-attack', armyColor(b.owner));
+  const attacking = new Set(state.landBattles.map(b => b.from + '|' + b.owner));
   for (const [id, st] of Object.entries(state.armies)) {
     const shown = Object.entries(st).filter(([c, a]) => a.n > 0 && (c === P || warring.has(c))).sort((x, y) => (y[0] === P) - (x[0] === P)).slice(0, 2);
     const p = REGION_BY_ID[id].labelAt;
     shown.forEach(([c, a], i) => {
-      const dx = shown.length === 2 ? (i ? 12 : -12) : 0;
-      const t = svgEl('g', { transform: `translate(${p.x + dx},${p.y + 9})`, class: 'army-mark' + (c === P ? ' own' : '') }, g);
-      svgEl('rect', { x: -11, y: -6, width: 22, height: 12, rx: 2.5, fill: armyColor(c) }, t);
-      svgEl('rect', { x: -11, y: 4.2, width: 22 * Math.max(0, Math.min(1, a.org)), height: 1.8, fill: '#7fd36b' }, t);
-      svgEl('text', { y: 2.2 }, t).textContent = a.n;
+      const dx = shown.length === 2 ? (i ? 11 : -11) : 0;
+      soldierMark(g, p.x + dx, p.y + 8, c, a, attacking.has(id + '|' + c) ? 'attack' : '', ui.planSel === id && c === P);
     });
   }
+  // tropas en marcha: la figura camina por el mapa entre los dos estados
+  for (const m of state.moves) {
+    if (m.owner !== P && !warring.has(m.owner)) continue;
+    const tot = (UI_MOVE_TOTAL[m.id] = Math.max(UI_MOVE_TOTAL[m.id] || 0, m.daysLeft + 1)), k = clamp(1 - m.daysLeft / tot, 0.08, 0.92);
+    const a = REGION_BY_ID[m.from].labelAt, b = REGION_BY_ID[m.to].labelAt;
+    arrow(m.from, m.to, 'army-move', armyColor(m.owner));
+    soldierMark(g, a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k + 8, m.owner, m, 'walk' + (b.x < a.x ? ' left' : ''), false);
+  }
+}
+const UI_MOVE_TOTAL = {};
+// v22: figuras de soldado propias (dibujadas con código): infantería con casco y fusil, o tanque si la pila es sobre todo blindada
+function stackArmorShare(c, a) { const ar = a.t?.[armorTplId(c)] || 0; return a.n ? ar / a.n : 0; }
+function soldierMark(g, x, y, c, a, mode, sel) {
+  const col = armyColor(c), tank = stackArmorShare(c, a) >= 0.5;
+  const t = svgEl('g', { transform: `translate(${x.toFixed(1)},${y.toFixed(1)})`, class: 'army-mark soldier ' + mode + (c === state.playerCountry ? ' own' : '') + (sel ? ' sel' : '') }, g);
+  svgEl('ellipse', { cx: 0, cy: 6.2, rx: 8, ry: 2.2, class: 'sold-shadow' }, t);
+  const flip = svgEl('g', mode.includes('left') ? { transform: 'scale(-1,1)' } : {}, t), fig = svgEl('g', { class: 'sold-fig' }, flip);
+  if (tank) {
+    fig.innerHTML = `<rect x="-8" y="0.5" width="16" height="4.6" rx="2.3" fill="${col}" stroke="#111" stroke-width=".5"/>
+      <path d="M-6.5 0.5L-5 -2.2H5L6.5 0.5Z" fill="${col}" stroke="#111" stroke-width=".5"/><rect x="-3" y="-5" width="6" height="3" rx="1" fill="${col}" stroke="#111" stroke-width=".5"/>
+      <rect x="3" y="-4.2" width="7" height="1.1" fill="#222"/><g class="sold-tracks">${[-5.5, -2, 1.5, 5].map(v => `<circle cx="${v}" cy="2.8" r="1.2" fill="#222"/>`).join('')}</g>`;
+  } else {
+    fig.innerHTML = `<g class="leg l"><rect x="-1.9" y="0" width="1.7" height="5.4" rx=".7" fill="#2a2a2a"/></g><g class="leg r"><rect x="0.2" y="0" width="1.7" height="5.4" rx=".7" fill="#2a2a2a"/></g>
+      <path d="M-3 -6.2Q0 -7.4 3 -6.2L2.6 0.6H-2.6Z" fill="${col}" stroke="#111" stroke-width=".5"/>
+      <circle cx="0" cy="-8.4" r="1.9" fill="#e8c8a0" stroke="#111" stroke-width=".4"/>
+      <path d="M-2.6 -8.9Q0 -12 2.6 -8.9Z" fill="${col}" stroke="#111" stroke-width=".5"/><rect x="-3.2" y="-9.2" width="6.4" height="0.9" rx=".4" fill="${col}" stroke="#111" stroke-width=".3"/>
+      <path class="rifle" d="M2.2 -4.8L6.8 -11.6" stroke="#4a3320" stroke-width="1.1" stroke-linecap="round"/>`;
+  }
+  const n = a.n >= 10 ? Math.round(a.n) : Math.round(a.n * 10) / 10;
+  svgEl('rect', { x: -7.5, y: 7.6, width: 15, height: 7, rx: 2, fill: col, stroke: '#111', 'stroke-width': .5 }, t);
+  svgEl('rect', { x: -7.5, y: 13.4, width: 15 * clamp(a.org ?? 1, 0, 1), height: 1.2, fill: '#7fd36b' }, t);
+  svgEl('text', { y: 12.9, class: 'sold-n' }, t).textContent = Number.isInteger(n) ? n : fmt1(n);
+}
+/* ---------- v22: planes de batalla en el mapa (control táctil) ---------- */
+const PLAN_TOOLS = [['order', '✋ Órdenes'], ['front', '━ Frente'], ['offense', '➜ Ofensiva'], ['invasion', '⚓ Invasión']];
+function planHint() {
+  const tool = ui.planTool || 'order', a = ui.planSel;
+  if (tool === 'order') return a ? `Tropas en ${REGION_BY_ID[a].name}: toca un estado verde para mover o uno rojo para atacar.` : 'Toca un estado con tus tropas para darles órdenes.';
+  if (tool === 'front') return 'Toca un estado del país contra el que quieres formar el frente.';
+  if (tool === 'offense') return a ? `Desde ${REGION_BY_ID[a].name}: toca el estado enemigo objetivo.` : 'Toca el estado propio desde el que sale la ofensiva.';
+  return a ? `Desde ${REGION_BY_ID[a].name}: toca la costa enemiga (en rojo) donde desembarcar.` : 'Toca un puerto propio con tropas para embarcarlas.';
+}
+function renderPlanBar() {
+  const bar = $('plan-bar'); if (!bar) return;
+  if (ui.mode !== 'plans' || !state.armies) { bar.style.display = 'none'; return; }
+  const pl = plansOf(state), on = pl.filter(x => x.active).length;
+  bar.style.display = '';
+  bar.innerHTML = `<div class="plan-tools">${PLAN_TOOLS.map(([k, l]) => `<button class="${(ui.planTool || 'order') === k ? 'on' : ''}" data-act="plantool" data-v="${k}">${l}</button>`).join('')}</div>
+    <div class="plan-hint">${planHint()}</div>
+    <div class="plan-actions"><button data-act="planlist">Planes (${pl.length})</button>
+      ${pl.length ? `<button class="${on ? 'danger' : 'gold'}" data-act="planrunall" data-v="${on ? 0 : 1}">${on ? '■ Detener planes' : '▶ Ejecutar planes'}</button>` : ''}</div>`;
+}
+function pt(id) { return REGION_BY_ID[id].labelAt; }
+function renderPlans() {
+  const g = $('layer-plans'); if (!g) return; g.innerHTML = '';
+  if (!state.armies || (ui.mode !== 'plans' && !plansOf(state).some(x => x.active))) return;
+  const P = state.playerCountry;
+  for (const pl of plansOf(state)) {
+    const cls = (pl.active ? ' active' : '') + (pl.idle ? ' idle' : '');
+    if (pl.type === 'front') {
+      // línea del frente: puntos medios entre cada estado propio y su vecino enemigo, encadenados por cercanía
+      const pts = [];
+      for (const id of frontRegions(state, pl.enemy)) for (const nb of REGION_BY_ID[id].neighbors) if (state.regions[nb].ownerCountry === pl.enemy) { const a = pt(id), b = pt(nb); pts.push([(a.x + b.x) / 2, (a.y + b.y) / 2]); }
+      if (!pts.length) continue;
+      const chain = [pts.shift()];
+      while (pts.length) { const l = chain.at(-1); let bi = 0; pts.forEach((p, i) => { if (Math.hypot(p[0] - l[0], p[1] - l[1]) < Math.hypot(pts[bi][0] - l[0], pts[bi][1] - l[1])) bi = i; }); chain.push(pts.splice(bi, 1)[0]); }
+      const d = 'M' + chain.map(p => p.map(v => v.toFixed(1)).join(' ')).join('L');
+      svgEl('path', { d, class: 'plan-front-under' }, g); svgEl('path', { d, class: 'plan-front' + cls }, g);
+    } else if (pl.type === 'offense') {
+      const path = landPath(pl.from, pl.to) || [pl.from, pl.to], ps = path.map(pt);
+      let d = `M${ps[0].x} ${ps[0].y}`;
+      for (let i = 1; i < ps.length; i++) { const a = ps[i - 1], b = ps[i]; d += ` Q${a.x} ${a.y} ${(a.x + b.x) / 2} ${(a.y + b.y) / 2}`; }
+      d += ` L${ps.at(-1).x} ${ps.at(-1).y}`;
+      svgEl('path', { d, class: 'plan-off-under' }, g); svgEl('path', { d, class: 'plan-off' + cls, 'marker-end': 'url(#planhead)' }, g);
+      const nx = offenseNext(state, pl); if (nx && pl.active) svgEl('circle', { cx: pt(nx).x, cy: pt(nx).y, r: 6, class: 'plan-target' }, g);
+    } else {
+      const a = pt(pl.from), b = pt(pl.to), mx = (a.x + b.x) / 2 + (b.y - a.y) * 0.25, my = (a.y + b.y) / 2 - (b.x - a.x) * 0.25;
+      svgEl('path', { d: `M${a.x} ${a.y}Q${mx} ${my} ${b.x} ${b.y}`, class: 'plan-inv' + cls, 'marker-end': 'url(#planhead)' }, g);
+      svgEl('text', { x: mx, y: my, class: 'plan-anchor' }, g).textContent = '⚓';
+    }
+  }
+  // objetivos posibles de la selección actual
+  const sel = ui.planSel, tool = ui.planTool || 'order';
+  if (ui.mode === 'plans' && sel) {
+    svgEl('circle', { cx: pt(sel).x, cy: pt(sel).y, r: 9, class: 'plan-sel' }, g);
+    const mark = (id, c) => svgEl('circle', { cx: pt(id).x, cy: pt(id).y, r: 6.5, class: 'plan-opt ' + c }, g);
+    if (tool === 'order') { for (const m of moveTargets(state, sel, P)) mark(m.id, 'go'); for (const id of attackTargets(state, sel, P)) mark(id, 'hit'); }
+    if (tool === 'invasion') for (const id of invasionTargetsFrom(state, sel)) mark(id, 'hit');
+  }
+}
+function planTap(id) {
+  const P = state.playerCountry, tool = ui.planTool || 'order', sel = ui.planSel, own = state.regions[id].ownerCountry === P;
+  const done = (next, msg) => { ui.planSel = null; if (msg) toast(msg, 'good'); commit(next); };
+  if (tool === 'order') {
+    if (!sel) { if (own && armyAt(state, id, P)) { ui.planSel = id; return refresh(); } return openRegion(id); }
+    if (id === sel) { ui.planSel = null; return refresh(); }
+    if (attackTargets(state, sel, P).includes(id)) { const next = orderAttack(state, P, sel, id); return done(next, next !== state ? `Ataque contra ${REGION_BY_ID[id].name}` : null); }
+    if (moveTargets(state, sel, P).some(m => m.id === id)) return done(orderMove(state, P, sel, id, ui.moveFrac ?? 1), `Tropas en marcha a ${REGION_BY_ID[id].name}`);
+    if (own && armyAt(state, id, P)) { ui.planSel = id; return refresh(); }
+    toast('Ese estado no está al alcance de estas tropas', 'warn'); return;
+  }
+  if (tool === 'front') {
+    const enemy = state.regions[id].ownerCountry;
+    if (enemy === P || friendly(state, P, enemy) && !isAtWar(state, P, enemy)) { toast('Toca un estado de otro país (enemigo o posible enemigo)', 'warn'); return; }
+    if (!frontRegions(state, enemy).length) { toast(`No tienes frontera con ${countryName(enemy)}`, 'warn'); return; }
+    if (plansOf(state).some(x => x.type === 'front' && x.enemy === enemy)) { toast('Ya tienes un frente contra ese país', 'warn'); return; }
+    return done(addPlan(state, { type: 'front', enemy }), `Frente contra ${countryName(enemy)}`);
+  }
+  if (tool === 'offense') {
+    if (!sel) { if (own) { ui.planSel = id; return refresh(); } toast('Empieza en un estado propio', 'warn'); return; }
+    if (own) { ui.planSel = id; return refresh(); }
+    if (!isAtWar(state, P, state.regions[id].ownerCountry)) { toast('El objetivo tiene que ser de un país en guerra contigo', 'warn'); return; }
+    if (!landPath(sel, id)) { toast('No hay camino por tierra', 'warn'); return; }
+    return done(addPlan(state, { type: 'offense', from: sel, to: id }), `Ofensiva hacia ${REGION_BY_ID[id].name}`);
+  }
+  // invasión
+  if (!sel) { if (own && invasionSources(state).includes(id)) { ui.planSel = id; return refresh(); } toast('Empieza en un puerto propio (estado costero)', 'warn'); return; }
+  if (own) { if (invasionSources(state).includes(id)) { ui.planSel = id; return refresh(); } return; }
+  if (!invasionTargetsFrom(state, sel).includes(id)) { toast('Esa costa no está al alcance por mar desde aquí', 'warn'); return; }
+  return done(addPlan(state, { type: 'invasion', from: sel, to: id }), `Invasión naval hacia ${REGION_BY_ID[id].name}`);
+}
+function plansSheetHtml() {
+  const pl = plansOf(state);
+  let h = `<h2>Planes de batalla</h2><div class="sub">Al ejecutarlos, tus divisiones se reparten y atacan solas. Puedes seguir dando órdenes a mano, pero el frente las volverá a repartir.</div>`;
+  if (!pl.length) return h + '<div class="empty">Sin planes. Usa las herramientas Frente, Ofensiva o Invasión en el modo de mapa «Planes de batalla».</div>';
+  h += pl.map(x => {
+    let extra = '';
+    if (x.type === 'front') extra = `<div class="row"><span class="mut">Prioridad</span><div class="seg mini">${[['low', 'Baja'], ['normal', 'Normal'], ['high', 'Alta']].map(([k, l]) => `<button class="${x.prio === k ? 'on' : ''}" data-act="planset" data-id="${x.id}" data-k="prio" data-v="${k}">${l}</button>`).join('')}</div></div>
+      <div class="mut">${frontRegions(state, x.enemy).length} estados en el frente${x.idle ? ' · sin guerra ni frontera' : ''}</div>`;
+    if (x.type === 'offense') { const nx = offenseNext(state, x); extra = `<div class="row"><span class="mut">Ataque</span><div class="seg mini">${[['careful', 'Prudente'], ['normal', 'Normal'], ['bold', 'Agresivo']].map(([k, l]) => `<button class="${x.need === k ? 'on' : ''}" data-act="planset" data-id="${x.id}" data-k="need" data-v="${k}">${l}</button>`).join('')}</div></div>
+      <div class="mut">${nx ? `Siguiente objetivo: ${REGION_BY_ID[nx].name}` : 'Tus tropas aún no tocan el camino'} · ${(landPath(x.from, x.to) || []).length - 1} saltos</div>`; }
+    if (x.type === 'invasion') { const f = playerFleets(state).find(y => y.mission === 'invasion' && y.target === x.to); extra = `<div class="mut">${f ? `Flota «${f.name}»: ${navalInvasionReady(state, x.to) ? 'zona despejada, listo para desembarcar' : f.path.length ? 'en camino' : `despejando la zona (${f.clearDays}/${NAVAL.invasionClearDays} días)`}` : 'Sin flota asignada (se asigna una libre al ejecutar)'} · tropas en ${REGION_BY_ID[x.from].name}: ${armyAt(state, x.from, state.playerCountry)?.n || 0}</div>`; }
+    return `<div class="card"><div class="row"><b>${planName(state, x)}</b><span class="tag ${x.active ? 'ok' : ''}">${x.active ? 'En ejecución' : 'En pausa'}</span></div>${extra}
+      <div class="btns"><button class="${x.active ? '' : 'gold'}" data-act="planset" data-id="${x.id}" data-k="active" data-v="${x.active ? 0 : 1}">${x.active ? '■ Pausar' : '▶ Ejecutar'}</button><button class="danger" data-act="planremove" data-id="${x.id}">Borrar</button></div></div>`;
+  }).join('');
+  return h;
 }
 function oddsLabel(r) {
   return r === Infinity ? ['sin defensa', 'ok'] : r >= 1.6 ? ['muy favorable', 'ok'] : r >= 1.15 ? ['favorable', 'ok'] : r >= 0.85 ? ['igualado', 'warn'] : ['desfavorable', 'bad'];
@@ -6839,6 +7220,11 @@ function onAct(el) {
     case 'ddsave': { ui.dd.name = $('dd-name')?.value ?? ui.dd.name; const next = saveDivTemplate(state, ui.dd); if (next !== state) { toast(`Plantilla «${ui.dd.name}» guardada`, 'good'); closeSheet(); } return commit(next); }
     case 'dddelete': { const next = deleteDivTemplate(state, ui.dd.id); if (next !== state) closeSheet(); return commit(next); }
     case 'research': { const r = researchOf(state, state.playerCountry), slot = r.slots.findIndex(x => !x); return commit(startResearch(state, slot, v)); }
+    case 'plantool': ui.planTool = v; ui.planSel = null; return refresh();
+    case 'planlist': return openSheet('plans', plansSheetHtml());
+    case 'planrunall': { let n = state; for (const x of plansOf(state)) n = updatePlan(n, x.id, { active: v === '1' }); toast(v === '1' ? 'Planes en ejecución' : 'Planes detenidos', v === '1' ? 'good' : ''); return commit(n); }
+    case 'planset': { const k = el.dataset.k; return commit(updatePlan(state, parseInt(id, 10), { [k]: k === 'active' ? v === '1' : v })); }
+    case 'planremove': return commit(removePlan(state, parseInt(id, 10)));
     case 'empsec': ui.empSec = v; return refresh();
     case 'focusopen': ui.focusSel = v; return openSheet('focus', focusSheetHtml());
     case 'focusstart': { const next = startFocus(state, v); closeSheet(); if (next !== state) toast(`Foco nacional: ${FOCUS_BY_ID[v].name}`, 'good'); return commit(next); }
