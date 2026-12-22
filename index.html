@@ -545,7 +545,7 @@
 const CONFIG = {
   saveKey: 'frente1939_save',
   legacySaveKeys: ['mareas_de_ceniza_save'],  // guardado de la v1 (mapa ficticio)
-  schemaVersion: 24,
+  schemaVersion: 25,
   defaultSeed: 19390901,
   startDateUTC: Date.UTC(1939, 8, 1),          // escenario de prueba (y guardados anteriores a la v14)
   politicalPowerPerDay: 2,                     // [DISEÑO]
@@ -878,6 +878,14 @@ const LAND = {
   encircleLoss: 1,          // [DISEÑO] parte de una pila rodeada que se pierde (el resto se evacúa a la capital)
   moveDays: 2,              // [DISEÑO] días por salto terrestre
   walkInDays: 10,            // [DISEÑO] días para tomar una región sin defensores (da tiempo a reforzarla)
+  mudAttack: 0.6,           // [DISEÑO] v25: barro (rasputitsa): del 10 oct al 20 nov y en abril, atacar en Europa del Este rinde 60%
+  mudMove: 1.6,             // [DISEÑO] v25: y moverse hacia allí cuesta 1,6 veces más
+  homeDefense: 1.15,
+  digMax: 0.25, digDays: 20, // [DISEÑO] v25: atrincheramiento: hasta +25% de defensa tras 20 días sin atacar (en HOI4 el mecanismo existe [REAL]; los números son propios)
+  surpriseDef: 0.8,
+  offenseMult: 0.8,         // [DISEÑO] v25: en una ofensiva histórica la IA ataca con un 20% menos de ventaja de la normal         // [DISEÑO] v25: el defensor sorprendido (verano de 1941) pelea al 80%        // [DISEÑO] v25: defender un estado núcleo propio: +15%
+  rallyShare: 0.6,          // [DISEÑO] v25: reservas movilizables = 60% de las divisiones iniciales (solo países con 20+)
+  rallyPerCore: 0.05,       // [DISEÑO] v25: por cada estado núcleo perdido entra el 5% de las divisiones iniciales (mín. 1)
   winterAttack: 0.7,        // [DISEÑO] "General Invierno": de diciembre a febrero, atacar en la URSS o Finlandia rinde 70% (salvo sus propios ejércitos)
   advanceShare: 0.5,        // [DISEÑO] parte de la pila atacante que entra en la región ganada (el resto cubre el origen)
   seaMoveDays: 5,           // [DISEÑO] traslado por mar entre costas propias o aliadas
@@ -918,7 +926,15 @@ function armyQuality(c, s) {
   for (const [yr, v] of Object.entries(ARMY_QUALITY_BY_YEAR[c] || {})) if (y >= +yr) q = v;
   return q;
 }
+// v25: barro de otoño y primavera en Europa del Este [APROX.] (fechas aproximadas de la rasputitsa)
+const MUD_REGIONS = /^(SU_|FI_|LIT|LAT|EST|POL_|RO_|BAL)/;
+function isMud(s, region) {
+  if (!MUD_REGIONS.test(region)) return false;
+  const d = new Date(startDef(s).utc + s.day * 86400000), m = d.getUTCMonth(), day = d.getUTCDate();
+  return (m === 9 && day >= 10) || (m === 10 && day <= 20) || m === 3;
+}
 function winterFactor(s, region, attacker) {
+  if (isMud(s, region)) return LAND.mudAttack;
   const m = new Date(startDef(s).utc + s.day * 86400000).getUTCMonth();
   return (m === 11 || m <= 1) && /^(SU_|FI_)/.test(region) && attacker !== 'SOV' && attacker !== 'FIN' ? LAND.winterAttack : 1;
 }
@@ -3702,6 +3718,7 @@ function addArmy(s, id, c, n, hp, org, t) {
   const a = ((s.armies[id] ||= {})[c] ||= { n: 0, hp: 0, org: 1, t: {} });
   const tot = a.hp + hp;
   a.org = tot > 0 ? (a.org * a.hp + org * hp) / tot : 1;
+  a.dig = tot > 0 ? ((a.dig || 0) * a.hp) / tot : 0;   // v25: los recién llegados no están atrincherados
   a.n += n; a.hp = Math.min(a.n, tot);
   const comp = t && Object.keys(t).length ? t : { [lineTplId(c)]: n };
   addComp(a.t ||= {}, comp); trimComp(a);
@@ -3755,7 +3772,7 @@ function landExchange(s, owner, from, to, att, defs, W, rA = 1, rD = 1) {
   for (const d of defs) {
     const st = stackStats(s, d.c, d.a), w = d.a.hp / Math.max(1e-9, defHp);
     for (const k of Object.keys(SD)) SD[k] += st[k] * w;
-    defQ += armyQuality(d.c, s) * supplyEff(supplyRatio(s, d.c, to)) * cmdDef(s, d.c, to) * w;
+    defQ += armyQuality(d.c, s) * supplyEff(supplyRatio(s, d.c, to)) * cmdDef(s, d.c, to) * (s.regions[to].coreOf === d.c ? LAND.homeDefense : 1) * surpriseDef(s, owner, d.c) * (1 + LAND.digMax * (d.a.dig || 0)) * w;   // v25: defensa de la patria
   }
   const engA = Math.min(att.hp, W.total / W.k / Math.max(1, SA.width));
   const engD = Math.min(defHp, W.total / Math.max(1, SD.width)) / W.k;
@@ -3900,12 +3917,12 @@ function trainDivisions(s0, n, tplId) {
   return s;
 }
 // Días de marcha según la velocidad de la pila: [DISEÑO] 2 días a 4 km/h, menos para tropas rápidas
-function moveDaysFor(s, c, a) { return Math.max(1, Math.round(LAND.moveDays * 4 / Math.max(4, stackStats(s, c, a).speed))); }
+function moveDaysFor(s, c, a, to) { return Math.max(1, Math.round(LAND.moveDays * 4 / Math.max(4, stackStats(s, c, a).speed) * (to && isMud(s, to) ? LAND.mudMove : 1))); }
 // Destinos de movimiento: vecino terrestre o costa que comparte zona marítima, en territorio propio o aliado
 function moveTargets(s, from, c) {
   const out = [];
-  const a = armyAt(s, from, c), md = a ? moveDaysFor(s, c, a) : LAND.moveDays;
-  for (const nb of REGION_BY_ID[from].neighbors) if (friendly(s, c, s.regions[nb].ownerCountry) && !isAtWar(s, c, s.regions[nb].ownerCountry)) out.push({ id: nb, days: md, sea: false });
+  const a = armyAt(s, from, c);
+  for (const nb of REGION_BY_ID[from].neighbors) if (friendly(s, c, s.regions[nb].ownerCountry) && !isAtWar(s, c, s.regions[nb].ownerCountry)) out.push({ id: nb, days: a ? moveDaysFor(s, c, a, nb) : LAND.moveDays, sea: false });
   for (const z of REGION_BY_ID[from].seaZones) for (const id of SEA_BY_ID[z].coastalRegions) {
     if (id === from || out.some(o => o.id === id)) continue;
     if (friendly(s, c, s.regions[id].ownerCountry) && !isAtWar(s, c, s.regions[id].ownerCountry)) out.push({ id, days: LAND.seaMoveDays, sea: true });
@@ -3955,6 +3972,23 @@ function captureRegion(s, id, c, ev) {
   ev.push({ region: id, type: c === P ? 'good' : old === P ? 'bad' : 'info', important: c === P || old === P,
     text: `${countryName(c)} toma ${REGION_BY_ID[id].name}${old ? ` (antes de ${countryName(old)})` : ''}.` });
   if (c === P || old === P) syncBuildings(s);
+  if (old && r.coreOf === old && !s.capitulated?.[old]) rallyReserves(s, old, ev);
+}
+// v25: movilización de reservas [DISEÑO] (como los ejércitos de reserva soviéticos de 1941): al perder un estado núcleo,
+// el país saca divisiones de su reserva (que se agota) en la capital o en el estado núcleo más alejado del frente
+function rallyReserves(s, c, ev) {
+  s.rally ||= {};
+  if (s.rally[c] == null) { const st = START_DIVISIONS[s.startDate]?.[c] || 0; s.rally[c] = st >= 20 ? Math.round(st * LAND.rallyShare) : 0; }
+  if (s.rally[c] <= 0) return;
+  const st = START_DIVISIONS[s.startDate]?.[c] || 0, n = Math.min(s.rally[c], Math.max(1, Math.round(st * LAND.rallyPerCore)));
+  const cores = ownedRegions(s, c).filter(id => s.regions[id].coreOf === c);
+  if (!cores.length) return;
+  const cap = capitalOf(s, c), safe = cores.filter(id => !REGION_BY_ID[id].neighbors.some(nb => isAtWar(s, c, s.regions[nb].ownerCountry)));
+  const at = cap && s.regions[cap].ownerCountry === c ? cap : (safe[0] || cores[0]);
+  s.rally[c] -= n;
+  addArmy(s, at, c, n, n, 0.5, null);
+  if (c === s.playerCountry || isAtWar(s, c, s.playerCountry)) ev.push({ region: at, type: c === s.playerCountry ? 'good' : 'warn', important: c === s.playerCountry,
+    text: `${countryName(c)} moviliza ${divsText(n)} de reserva en ${REGION_BY_ID[at].name} (quedan ${s.rally[c]}).` });
 }
 // Retirada de una pila derrotada: al vecino propio o aliado; sin salida, queda destruida (cerco)
 function retreatStack(s, id, c, ev) {
@@ -3967,8 +4001,20 @@ function retreatStack(s, id, c, ev) {
     ev.push({ region: id, type: c === s.playerCountry ? 'bad' : 'good', important: true, text: `${divsText(a.n)} de ${countryName(c)} ${a.n > 1 ? 'rodeadas y destruidas' : 'rodeada y destruida'} en ${REGION_BY_ID[id].name}.` });
     return;
   }
-  const best = opts.sort((x, y) => (s.regions[y].ownerCountry === c) - (s.regions[x].ownerCountry === c) || (armyAt(s, y, c)?.n || 0) - (armyAt(s, x, c)?.n || 0))[0];
-  addArmy(s, best, c, a.n, a.hp, 0, a.t);
+  // v25: la retirada se reparte entre los estados propios vecinos, prefiriendo los menos amenazados y los que tienen menos tropas
+  // (antes iba entera al vecino con más tropas: todo el ejército acababa amontonado en un solo estado)
+  const threat = (nb) => REGION_BY_ID[nb].neighbors.reduce((t, x) => t + (isAtWar(s, c, s.regions[x].ownerCountry) ? 1 + (Object.entries(s.armies[x] || {}).filter(([o]) => isAtWar(s, c, o)).reduce((u, [, q]) => u + q.n, 0)) / 10 : 0), 0);
+  const ranked = opts.map(nb => ({ nb, own: s.regions[nb].ownerCountry === c, th: threat(nb), n: armyAt(s, nb, c)?.n || 0 }))
+    .sort((x, y) => (y.own - x.own) || (x.th - y.th) || (x.n - y.n));
+  const dests = ranked.filter(d => d.own).slice(0, a.n >= 6 ? 2 : 1);
+  if (!dests.length) dests.push(ranked[0]);
+  let left = a.n;
+  dests.forEach((d, i) => {
+    const n = i === dests.length - 1 ? left : Math.ceil(a.n / dests.length);
+    if (n <= 0) return;
+    const pc = i === dests.length - 1 ? a : splitArmy(a, n);
+    addArmy(s, d.nb, c, pc.n, pc.hp, 0, pc.t); left -= n;
+  });
 }
 function landBattleDay(s, b, ev) {
   const att = armyAt(s, b.from, b.owner);
@@ -3982,7 +4028,7 @@ function landBattleDay(s, b, ev) {
     captureRegion(s, b.to, b.owner, ev);
   };
   if (!defs.length) {   // región sin defensa: se entra en unos días
-    if (++b.days < LAND.walkInDays) return 'go';
+    if (++b.days < LAND.walkInDays * (isMud(s, b.to) ? LAND.mudMove : 1)) return 'go';
     advance(); return 'won';
   }
   b.days++;
@@ -4100,7 +4146,7 @@ function aiDeploy(s, c, own, weights) {
     if (!next) continue;
     const pc = splitArmy(a, n); if (a.n <= 0) removeArmy(s, id, c);
     have[id] -= n;
-    s.moves.push({ id: s.nextId++, owner: c, from: id, to: next, ...pc, daysLeft: moveDaysFor(s, c, pc) });
+    s.moves.push({ id: s.nextId++, owner: c, from: id, to: next, ...pc, daysLeft: moveDaysFor(s, c, pc, next) });
   }
 }
 // Peso de cada región fronteriza: 1 + divisiones enemigas (o no aliadas) al otro lado / 5
@@ -4177,6 +4223,18 @@ function battleOddsMulti(s, owner, froms, to) {
    (solo la ofensiva del Sarre, muy limitada); Polonia, Checoslovaquia y los países pequeños se defienden.
    Mientras dure, la IA solo ataca con mucha ventaja; se acaba antes si el enemigo ocupa uno de sus estados núcleo. */
 const AI_POSTURE = { FRA: { until: [1940, 4, 10], mult: 1.8 }, GBR: { until: [1940, 4, 10], mult: 1.8 }, POL: { mult: 1.6 }, CZE: { mult: 1.6 }, small: { mult: 1.3 } };
+// v25 [APROX.] ofensivas históricas: la IA acepta peores probabilidades contra ese objetivo durante esas fechas
+// (Barbarroja: junio–noviembre de 1941, con la sorpresa y la desorganización soviética del primer verano)
+const AI_OFFENSIVES = [ { actor: 'DEU', target: 'SOV', from: [1941, 5, 15], until: [1941, 10, 30], mult: 'offenseMult', surprise: [1941, 7, 31] } ];
+function aiOffenseMult(s, c, target) {
+  const o = AI_OFFENSIVES.find(x => x.actor === c && x.target === target && s.day >= dayOf(s, x.from) && s.day < dayOf(s, x.until));
+  return o ? (typeof o.mult === 'string' ? LAND[o.mult] : o.mult) : 1;
+}
+// sorpresa: el defensor pelea al 80% hasta la fecha indicada
+function surpriseDef(s, attacker, defender) {
+  const o = AI_OFFENSIVES.find(x => x.actor === attacker && x.target === defender && x.surprise && s.day >= dayOf(s, x.from) && s.day < dayOf(s, x.surprise));
+  return o ? LAND.surpriseDef : 1;
+}
 function aiPosture(s, c) {
   const p = AI_POSTURE[c] || ((START_DIVISIONS[s.startDate]?.[c] || 0) < 20 && !['DEU', 'SOV', 'ITA'].includes(c) ? AI_POSTURE.small : null);
   if (!p) return 1;
@@ -4195,7 +4253,7 @@ function aiOffensive(s, c, front) {
       const froms = [...ready].filter(id => REGION_BY_ID[id].neighbors.includes(t));
       const r = battleOddsMulti(s, c, froms, t);
       // contraataque: recuperar regiones propias (núcleo) se intenta con menos ventaja
-      const need = s.regions[t].coreOf === c ? thr * LAND.aiCounterFactor : thr;
+      const need = (s.regions[t].coreOf === c ? thr * LAND.aiCounterFactor : thr) * aiOffenseMult(s, c, s.regions[t].ownerCountry);
       if (r >= need && (!best || r / need > best.score)) best = { t, froms, score: r / need };
     }
     if (!best) break;
@@ -4547,6 +4605,8 @@ function landDay(s, ev) {
     // v19: desgaste sin suministro (y en invierno ruso), también en combate
     const att = (1 - sr) * SUPPLY.attrition + winterAttritionAt(s, id, c);
     if (att > 0) { a.hp = Math.max(0.05 * a.n, a.hp * (1 - att)); if (a.hp < 0.5 * a.n) { a.n = Math.max(1, Math.ceil(a.hp - 1e-9)); trimComp(a); } }
+    // v25: atrincheramiento: crece cada día que la pila no ataca (también mientras se defiende)
+    if (!s.landBattles.some(b => b.from === id && b.owner === c)) a.dig = Math.min(1, (a.dig || 0) + 1 / LAND.digDays);
     if (fighting.has(id + '|' + c)) continue;
     a.org = Math.min(1, a.org + LAND.orgRecovery * Math.max(SUPPLY.orgMin, sr) * (c === P && s.plans?.length ? 1 + GENERALS_CFG.perPoint * cmdPoints(s, id, 'plan') + (cmdTrait(s, id, 'organizador') ? 0.1 : 0) : 1));
     const miss = a.n - a.hp; if (miss <= 1e-6) continue;
@@ -5215,6 +5275,11 @@ function migrate(saved) {
     // v24: provincias tomadas dentro de un estado
     s.prov ??= {};
     s.version = 24;
+  }
+  if (s.version === 24) {
+    // v25: reservas movilizables (se calculan al primer uso)
+    s.rally ??= {};
+    s.version = 25;
   }
   return s.version === CONFIG.schemaVersion ? { state: s, migratedFrom: v < CONFIG.schemaVersion ? v : null } : { state: null };
 }
@@ -7095,7 +7160,7 @@ function selCardHtml() {
   const cmd = commandMap(state)[id], gname = cmd?.g ? '★ ' + cmd.g.name.split(' ').at(-1) : cmd?.mar ? '★ ' + cmd.mar.name.split(' ').at(-1) + ' (mariscal)' : 'sin general';
   const gg = cmd?.g || cmd?.mar;
   return `<div class="sel-card">${gg ? generalPortrait(gg, 40) : ''}<div class="sel-main"><b>${fmt1(a.n)} div.</b> en ${REGION_BY_ID[id].name}
-      <small>org ${Math.round((a.org ?? 1) * 100)}% · ${gname}</small></div>
+      <small>org ${Math.round((a.org ?? 1) * 100)}% · atrinch. ${Math.round((a.dig || 0) * 100)}% · ${gname}${isMud(state, id) ? ' · 🟫 barro' : ''}</small></div>
     <div class="sel-frac">${[[1, 'Todas'], [0.5, '½'], [0.25, '¼']].map(([v, l]) => `<button data-act="selfrac" data-v="${v}" class="${(ui.moveFrac ?? 1) === v ? 'on' : ''}">${l}</button>`).join('')}
       <button data-act="selnone" aria-label="Deseleccionar">✕</button></div></div>`;
 }
