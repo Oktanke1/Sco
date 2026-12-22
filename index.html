@@ -341,16 +341,16 @@
   .drag-tip { fill: #e8d27a; } .drag-tip.go { fill: #6fd36b; } .drag-tip.hit { fill: #ff5a4a; } .drag-tip.no { fill: #888; }
   .drag-over { fill: rgba(255,255,255,.12); stroke-width: 2; vector-effect: non-scaling-stroke; } .drag-over.go { stroke: #6fd36b; } .drag-over.hit { stroke: #ff5a4a; fill: rgba(255,80,60,.18); } .drag-over.no { stroke: #888; }
   .soldier.own.sel .sold-fig { filter: drop-shadow(0 0 2px #ffe27a) drop-shadow(0 0 3px #ffe27a); }
-  .unit-box { position: absolute; z-index: 6; left: 8px; right: 8px; bottom: 8px; background: rgba(18,22,28,.96); border: 2px solid var(--gold); border-radius: 6px; padding: 6px; pointer-events: auto; box-shadow: 0 4px 14px rgba(0,0,0,.5); }
+  .unit-box { position: absolute; z-index: 6; left: 6px; right: 66px; bottom: 6px; background: rgba(18,22,28,.94); border: 2px solid var(--gold); border-radius: 6px; padding: 4px; pointer-events: auto; box-shadow: 0 4px 14px rgba(0,0,0,.5); }
   .ubox-top { display: flex; align-items: center; gap: 8px; }
-  .ucounter { min-width: 54px; height: 44px; border: 2px solid #111; border-left: 8px solid var(--c); background: #e9e3cf; color: #1b1f22; border-radius: 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; }
+  .ucounter { min-width: 46px; height: 40px; border: 2px solid #111; border-left: 8px solid var(--c); background: #e9e3cf; color: #1b1f22; border-radius: 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; }
   .ucounter b { font-size: 18px; } .ucounter span { font-size: 14px; }
   .ubox-main { flex: 1; min-width: 0; } .ubox-name { font-weight: 700; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ubar { height: 5px; background: #2b333c; border-radius: 2px; margin: 3px 0; overflow: hidden; } .ubar i { display: block; height: 100%; }
   .ubox-main small { font-size: 14px; color: var(--muted); display: block; }
-  .ubox-acts { display: flex; gap: 4px; margin-top: 6px; } .ubox-acts button { flex: 1; min-height: 44px; min-width: 0; padding: 4px; font-size: 14px; }
+  .ubox-acts { display: flex; gap: 3px; margin-top: 4px; } .ux { width: 44px; min-height: 40px; padding: 0; } .ubox-acts button { flex: 1; min-height: 44px; min-width: 0; padding: 2px; font-size: 14px; white-space: nowrap; }
   .ubox-acts button.on { background: var(--gold); color: #1b1f22; }
-  .udivs { margin-top: 6px; max-height: 150px; overflow-y: auto; }
+  .udivs { margin-top: 4px; max-height: 100px; overflow-y: auto; }
   .udiv { display: flex; align-items: center; gap: 6px; padding: 2px 0; }
   .uchip { width: 48px; min-height: 44px; padding: 0; border: 2px solid #111; border-left: 6px solid var(--c); background: #3a3f45; color: #cfd6dd; border-radius: 3px; opacity: .55; }
   .uchip.on { background: #e9e3cf; color: #1b1f22; opacity: 1; } .uchip b { font-size: 14px; }
@@ -381,12 +381,12 @@
   @keyframes bob { from { transform: translateY(0); } to { transform: translateY(-.8px); } }
   @keyframes lunge { 0%, 100% { transform: translateX(0) rotate(0); } 40% { transform: translateX(1.6px) rotate(6deg); } }
   @media (prefers-reduced-motion: reduce) { .soldier .leg, .soldier .sold-fig, .soldier .sold-tracks { animation: none !important; } }
-  .plan-bar { position: absolute; z-index: 6; left: 8px; right: 8px; bottom: 8px; background: rgba(20,26,33,.94); border: 1px solid #3a4656; border-radius: 12px; padding: 6px; pointer-events: auto; }
-  .plan-tools { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
-  .plan-tools button { min-height: 44px; font-size: 14px; padding: 2px; }
+  .plan-bar { position: absolute; z-index: 6; left: 6px; right: 66px; bottom: 6px; background: rgba(20,26,33,.94); border: 1px solid #3a4656; border-radius: 10px; padding: 4px; pointer-events: auto; }
+  .plan-tools { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; }
+  .plan-tools button { min-height: 44px; font-size: 14px; padding: 2px; white-space: nowrap; overflow: hidden; }
   .plan-tools button.on { background: var(--gold); color: #20180a; border-color: var(--gold); }
-  .plan-hint { font-size: 14px; color: var(--muted); margin: 6px 2px; }
-  .plan-actions { display: flex; gap: 6px; }
+  .plan-hint { font-size: 14px; color: var(--muted); margin: 3px 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .plan-actions { display: flex; gap: 3px; }
   .plan-actions button { flex: 1; min-height: 44px; }
   .plan-front-under, .plan-off-under { fill: none; stroke: rgba(0,0,0,.5); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
   .plan-front { fill: none; stroke: #8fb3d9; stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 5 2; }
@@ -6071,9 +6071,11 @@ function setupGestures() {
     if (pointers.size === 1) {
       gesture = { moved: 0, t0: performance.now(), x0: e.clientX, y0: e.clientY, multi: false };
       // v24: el dedo empieza sobre una pila propia → arrastrar = dar una orden (en el mapa político o en planes con la herramienta de órdenes)
+      // v30: un dedo siempre mueve el mapa; solo si empieza sobre la pila YA seleccionada, arrastrar da una orden (como en HOI4)
       const canDrag = state.armies && ui.mode !== 'naval' && ui.mode !== 'air' && (ui.mode !== 'plans' || (ui.planTool || 'order') === 'order');
       const st = canDrag ? nearestOwnStack(e.clientX, e.clientY) : null;
       if (st) gesture.stack = st;
+      gesture.canOrder = !!(st && st === ui.planSel);
     } else if (gesture) { gesture.multi = true; if (gesture.drag) { gesture.drag = null; renderDrag(null); } }
   });
   svg.addEventListener('pointermove', (e) => {
@@ -6083,7 +6085,7 @@ function setupGestures() {
     if (pointers.size === 1) {
       const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
       if (gesture) gesture.moved += Math.abs(dx) + Math.abs(dy);
-      if (gesture?.stack && !gesture.multi) {
+      if (gesture?.stack && gesture.canOrder && !gesture.multi) {
         if (!gesture.drag && Math.hypot(e.clientX - gesture.x0, e.clientY - gesture.y0) > TOUCH.dragStartPx) { gesture.drag = { from: gesture.stack }; buzz(8); }
         if (gesture.drag) {
           gesture.drag.w = toWorld(e.clientX, e.clientY); gesture.drag.over = regionAtPoint(e.clientX, e.clientY);
@@ -6114,30 +6116,19 @@ function setupGestures() {
     const target = document.elementFromPoint(e.clientX, e.clientY);
     const regionEl = target && target.closest('[data-id]');
     const seaEl = target && target.closest('[data-sea]');
-    const now = performance.now();
-    const isDouble = lastTap && now - lastTap.t < 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 40;
-    if (isDouble) {
-      clearTimeout(tapTimer); lastTap = null;
-      const b = mapBox();
-      if (regionEl) centerOnRegion(regionEl.dataset.id, Math.max(ui.view.s * 1.8, CONFIG.labelZoom * 1.6));
-      else zoomAt(e.clientX - b.left, e.clientY - b.top, 1.8);
-      return;
-    }
-    lastTap = { t: now, x: e.clientX, y: e.clientY };
-    clearTimeout(tapTimer);
     const snap = g.stack;
-    tapTimer = setTimeout(() => {
+    {   // v30: el toque responde al instante (el zoom es con dos dedos)
       // v24: tocar cerca de una figura propia la selecciona aunque el dedo caiga en el estado vecino
       if (snap && ui.mode === 'plans' && (ui.planTool || 'order') === 'order' && !(ui.planSel && ui.planSel !== snap && (attackTargets(state, ui.planSel, state.playerCountry).includes(snap) || moveTargets(state, ui.planSel, state.playerCountry).some(m => m.id === snap)))) { ui.planSel = ui.planSel === snap ? null : snap; buzz(8); return refresh(); }
       // v28: estilo HOI4: tocar una figura la selecciona (recuadro de la unidad) sin cambiar de modo ni abrir menús
-      if (snap && ui.mode !== 'plans' && !(ui.planSel && ui.planSel !== snap && (attackTargets(state, ui.planSel, state.playerCountry).includes(snap) || moveTargets(state, ui.planSel, state.playerCountry).some(m => m.id === snap)))) { ui.planTool = 'order'; ui.planSel = ui.planSel === snap ? null : snap; buzz(8); return refresh(); }
+      if (snap && ui.mode !== 'plans' && !(ui.planSel && ui.planSel !== snap && (attackTargets(state, ui.planSel, state.playerCountry).includes(snap) || moveTargets(state, ui.planSel, state.playerCountry).some(m => m.id === snap)))) { ui.planTool = 'order'; ui.planSel = ui.planSel === snap ? null : snap; buzz(8); refresh(); if (ui.planSel) keepAbovePanel(ui.planSel); return; }
       if (regionEl && ui.mode !== 'plans' && ui.planSel && state.armies) return planTap(regionEl.dataset.id);
       if (ui.mode !== 'plans' && ui.planSel && !regionEl) { ui.planSel = null; return refresh(); }
       if (regionEl && ui.mode === 'plans' && state.armies) planTap(regionEl.dataset.id);
       else if (regionEl) openRegion(regionEl.dataset.id);
       else if (seaEl && ui.mode === 'naval') openSea(seaEl.dataset.sea);
       else if (ui.mode === 'plans' && ui.planSel) { ui.planSel = null; refresh(); }
-    }, 260);
+    }
   };
   svg.addEventListener('pointerup', end);
   svg.addEventListener('pointercancel', (e) => { pointers.delete(e.pointerId); if (gesture?.drag) renderDrag(null); gesture = null; });
@@ -7383,13 +7374,13 @@ function soldierMark(g, x, y, c, a, mode, sel) {
   svgEl('text', { y: 12.9, class: 'sold-n' }, t).textContent = Number.isInteger(n) ? n : fmt1(n);
 }
 /* ---------- v22: planes de batalla en el mapa (control táctil) ---------- */
-const PLAN_TOOLS = [['order', '✋ Órdenes'], ['front', '━ Frente'], ['offense', '➜ Ofensiva'], ['invasion', '⚓ Invasión']];
+const PLAN_TOOLS = [['order', 'Órdenes'], ['front', 'Frente'], ['offense', 'Ofensiva'], ['invasion', 'Invasión']];
 function planHint() {
   const tool = ui.planTool || 'order', a = ui.planSel;
-  if (tool === 'order') return a ? 'Toca un estado verde para mover o uno rojo para atacar (o arrastra la figura con el dedo).' : 'Toca una figura tuya para seleccionarla, o arrástrala directamente hasta el objetivo.';
-  if (tool === 'front') return 'Toca un estado del país contra el que quieres formar el frente.';
-  if (tool === 'offense') return a ? `Desde ${REGION_BY_ID[a].name}: toca el estado enemigo objetivo.` : 'Toca el estado propio desde el que sale la ofensiva.';
-  return a ? `Desde ${REGION_BY_ID[a].name}: toca la costa enemiga (en rojo) donde desembarcar.` : 'Toca un puerto propio con tropas para embarcarlas.';
+  if (tool === 'order') return 'Toca una figura tuya para darle órdenes.';
+  if (tool === 'front') return 'Toca un estado del país enemigo.';
+  if (tool === 'offense') return a ? `Desde ${REGION_BY_ID[a].name}: toca el objetivo.` : 'Toca el estado de salida.';
+  return a ? `Desde ${REGION_BY_ID[a].name}: toca la costa enemiga.` : 'Toca un puerto propio con tropas.';
 }
 // v24: tarjeta de la pila seleccionada (divisiones, organización, cuántas mover)
 function selCardHtml() {
@@ -7411,17 +7402,18 @@ function unitBoxHtml() {
   const bat = (state.landBattles || []).find(b => b.owner === P && b.from === id);
   const moving = (state.moves || []).filter(m => m.owner === P && m.from === id).length;
   const col = COUNTRIES[P].color;
+  const nTypes = stackComp(state, P, a).length, pk = curPick(), picked = pk ? Object.values(pk).reduce((x, y) => x + y, 0) : null;
+  // v30: recuadro compacto en dos filas; la lista de divisiones solo se abre si se pide
   return `<div class="ubox-top">
-      <div class="ucounter" style="--c:${col}"><b>${fmt1(a.n)}</b><span>div.</span></div>
-      <div class="ubox-main"><div class="ubox-name">${REGION_BY_ID[id].name}${gg ? ` · ★ ${gg.name.split(' ').at(-1)}` : ''}</div>
-        <div class="ubar"><i style="width:${org * 100}%;background:#7fd36b"></i></div><div class="ubar"><i style="width:${str * 100}%;background:#d9c36a"></i></div>
-        <small>org ${Math.round(org * 100)}% · fuerza ${Math.round(str * 100)}% · atrinch. ${Math.round((a.dig || 0) * 100)}%${isMud(state, id) ? ' · barro' : ''}${bat ? ` · ⚔ atacando ${REGION_BY_ID[bat.to].name}` : ''}${moving ? ' · en marcha' : ''}</small></div>
-      ${gg ? generalPortrait(gg, 40) : ''}</div>
-    ${divRowsHtml(a)}
-    <div class="ubox-acts">${[[1, 'Todas'], [0.5, '½'], [0.25, '¼']].map(([v, l]) => `<button data-act="selfrac" data-v="${v}" class="${!ui.divPick && (ui.moveFrac ?? 1) === v ? 'on' : ''}">${l}</button>`).join('')}
-      ${bat ? `<button class="danger" data-act="ustop" data-v="${bat.id}">■ Parar</button>` : ''}
-      <button data-act="uoffense">➜ Plan</button><button data-act="uinfo">ℹ</button><button data-act="selnone" aria-label="Deseleccionar">✕</button></div>
-    <div class="ubox-hint">Toca un estado <b class="go">verde</b> para mover las marcadas o uno <b class="hit">rojo</b> para atacar (ataca toda la pila).</div>`;
+      <div class="ucounter" style="--c:${col}"><b>${fmt1(a.n)}</b></div>
+      <div class="ubox-main"><div class="ubox-name">${REGION_BY_ID[id].name}${gg ? ` · ★ ${gg.name.split(' ').at(-1)}` : ''}${bat ? ' · ⚔' : ''}${moving ? ' · ➜' : ''}</div>
+        <div class="ubar"><i style="width:${org * 100}%;background:#7fd36b"></i></div><div class="ubar"><i style="width:${str * 100}%;background:#d9c36a"></i></div></div>
+      <button class="ux" data-act="selnone" aria-label="Deseleccionar">✕</button></div>
+    ${ui.divOpen ? divRowsHtml(a) : ''}
+    <div class="ubox-acts">${[[1, 'Todas'], [0.5, '½'], [0.25, '¼']].map(([v, l]) => `<button data-act="selfrac" data-v="${v}" class="${!pk && (ui.moveFrac ?? 1) === v ? 'on' : ''}">${l}</button>`).join('')}
+      <button data-act="divopen" class="${pk ? 'on' : ''}">${pk ? picked + '/' + Math.floor(a.n) : 'Tipos'} ${ui.divOpen ? '▴' : '▾'}</button>
+      ${bat ? `<button class="danger" data-act="ustop" data-v="${bat.id}">■</button>` : `<button data-act="uoffense" aria-label="Plan de ofensiva">➜</button>`}
+      <button data-act="uinfo" aria-label="Información del estado">ℹ</button></div>`;
 }
 // v29: divisiones de la pila por plantilla (como los contadores de HOI4), con cuántas se mueven
 function tplShort(s, k) {
@@ -7441,28 +7433,36 @@ function divRowsHtml(a) {
   const rows = stackComp(state, state.playerCountry, a); if (!rows.length) return '';
   return `<div class="udivs">${rows.map(([k, q]) => { const [ab, name, col] = tplShort(state, k), sel = pickedOf(a, k, q);
     return `<div class="udiv"><button class="uchip${sel ? ' on' : ''}" style="--c:${col}" data-act="divtoggle" data-v="${k}"><b>${ab}</b></button>
-      <span class="uname">${name}</span><button data-act="divstep" data-v="${k}|-1" aria-label="Una menos">−</button><b class="ucount">${sel}/${q}</b><button data-act="divstep" data-v="${k}|1" aria-label="Una más">+</button></div>`; }).join('')}</div>`;
+      <span class="uname">${name.replace(/^Divisi[oó]n (de )?/i, '').replace(/^./, (m) => m.toUpperCase())}</span><button data-act="divstep" data-v="${k}|-1" aria-label="Una menos">−</button><b class="ucount">${sel}/${q}</b><button data-act="divstep" data-v="${k}|1" aria-label="Una más">+</button></div>`; }).join('')}</div>`;
 }
 function ensurePick() {
   const id = ui.planSel, a = armyAt(state, id, state.playerCountry); if (!a) return null;
   if (!ui.divPick || ui.divPick.id !== id) ui.divPick = { id, t: Object.fromEntries(stackComp(state, state.playerCountry, a).map(([k, q]) => [k, pickedOf(a, k, q)])) };
   return [a, ui.divPick.t];
 }
+// v30: si la pila seleccionada queda tapada por el recuadro, se sube el mapa
+function keepAbovePanel(id) {
+  const el = $('unit-box'); if (!el || el.style.display === 'none' || !armyAt(state, id, state.playerCountry)) return;
+  const q = stackPos(id, state.playerCountry), bx = mapBox(), v = ui.view, y = bx.top + v.ty + q.y * v.s, top = el.getBoundingClientRect().top - 40;
+  if (y > top) setView({ ...v, ty: v.ty - (y - top) });
+}
 function renderUnitBox() {
   const el = $('unit-box'); if (!el) return;
-  const show = ui.mode !== 'plans' && (ui.planTool || 'order') === 'order' && ui.planSel && state.armies && armyAt(state, ui.planSel, state.playerCountry);
-  if (!show) { if (ui.planSel && ui.mode !== 'plans' && !(state.armies && armyAt(state, ui.planSel, state.playerCountry))) ui.planSel = null; el.style.display = 'none'; return; }
+  const show = (ui.planTool || 'order') === 'order' && ui.planSel && state.armies && armyAt(state, ui.planSel, state.playerCountry);
+  if (!show) { if (ui.planSel && (ui.planTool || 'order') === 'order' && !(state.armies && armyAt(state, ui.planSel, state.playerCountry))) ui.planSel = null; el.style.display = 'none'; return; }
   el.style.display = ''; el.innerHTML = unitBoxHtml();
 }
 function renderPlanBar() {
   const bar = $('plan-bar'); if (!bar) return;
   if (ui.mode !== 'plans' || !state.armies) { bar.style.display = 'none'; return; }
+  // v30: con una unidad seleccionada se ve su recuadro compacto en lugar de la barra
+  if ((ui.planTool || 'order') === 'order' && ui.planSel && armyAt(state, ui.planSel, state.playerCountry)) { bar.style.display = 'none'; return; }
   const pl = plansOf(state), on = pl.filter(x => x.active).length;
   bar.style.display = '';
   bar.innerHTML = `<div class="plan-tools">${PLAN_TOOLS.map(([k, l]) => `<button class="${(ui.planTool || 'order') === k ? 'on' : ''}" data-act="plantool" data-v="${k}">${l}</button>`).join('')}</div>
-    ${selCardHtml()}<div class="plan-hint">${planHint()}</div>
+    <div class="plan-hint">${planHint()}</div>
     <div class="plan-actions"><button data-act="planlist">Planes (${pl.length})</button>
-      ${pl.length ? `<button class="${on ? 'danger' : 'gold'}" data-act="planrunall" data-v="${on ? 0 : 1}">${on ? '■ Detener planes' : '▶ Ejecutar planes'}</button>` : ''}</div>`;
+      ${pl.length ? `<button class="${on ? 'danger' : 'gold'}" data-act="planrunall" data-v="${on ? 0 : 1}">${on ? '■ Detener' : '▶ Ejecutar'}</button>` : ''}</div>`;
 }
 function pt(id) { return REGION_BY_ID[id].labelAt; }
 function planGenTag(g, pl, x, y) {
@@ -8095,7 +8095,8 @@ function onAct(el) {
     case 'selfrac': ui.moveFrac = parseFloat(v); ui.divPick = null; return refresh();
     case 'divstep': case 'divtoggle': { const r = ensurePick(); if (!r) return; const [ar, pk] = r, [tk, d] = v.split('|'), q = (stackComp(state, state.playerCountry, ar).find(x => x[0] === tk) || [tk, 0])[1];
       pk[tk] = el.dataset.act === 'divtoggle' ? ((pk[tk] || 0) > 0 ? 0 : q) : clamp((pk[tk] || 0) + +d, 0, q); buzz(5); return refresh(); }
-    case 'selnone': ui.planSel = null; ui.divPick = null; return refresh();
+    case 'selnone': ui.planSel = null; ui.divPick = null; ui.divOpen = false; return refresh();
+    case 'divopen': ui.divOpen = !ui.divOpen; return refresh();
     case 'ustop': { const next = cancelAttack(state, +v); toast('Ataque detenido', 'warn'); return commit(next); }
     case 'uoffense': { const from = ui.planSel; ui.mode = 'plans'; ui.planTool = 'offense'; ui.planSel = from; return refresh(); }
     case 'uinfo': { const id = ui.planSel; return openRegion(id); }
