@@ -864,12 +864,12 @@ const LAND = {
   trainDays: 30,            // [DISEÑO] días de entrenamiento
   attack: 1.0, defense: 1.25,   // [DISEÑO] el defensor pega un 25% más fuerte
   widthScale: 3.5,          // [DISEÑO] cada región equivale a ~3.5 provincias de frente: ancho de la batalla = ancho [REAL] del terreno × 3.5
-  hitLow: 0.1, hitHigh: 0.4,   // [NO VERIFICADO] HOI4: los ataques que no superan la defensa (o penetración) aciertan el 10%; los que la superan, el 40%
+  hitLow: 0.1, hitHigh: 0.4,   // [REAL] HOI4: los ataques que no superan la defensa (o penetración) aciertan el 10%; los que la superan, el 40%
   armorReduction: 0.5,      // [NO VERIFICADO] blindaje mayor que la perforación enemiga: daño recibido a la mitad
   attackerDefShare: 0.3,    // [DISEÑO] el atacante se protege con su penetración + 30% de su defensa (planificación, elegir el punto de ataque)
   modernizePerDay: 0.05,    // [DISEÑO] parte del equipo de las tropas que se cambia por día por un modelo más nuevo
-  hpPerHit: 0.4,            // [DISEÑO] PV que quita cada impacto (calibrado en simulación)
-  orgPerHit: 0.17,          // [DISEÑO] organización que quita cada impacto (repartida en toda la pila)
+  hpPerHit: 0.09,           // [REAL] v27: HOI4: cada impacto quita 0,06 × 1d2 de fuerza (media 0,09) [defines LAND_COMBAT_STR_DAMAGE_MODIFIER 0.06, dado 2]
+  orgPerHit: 0.1325,        // [REAL] v27: HOI4: cada impacto quita 0,053 × 1d4 de organización (media 0,1325) [wiki Land battle; dado de org 4]
   startArmyXp: 30, armyXpPerWeek: 1, armyXpPerBattleDay: 0.1,   // [DISEÑO] experiencia del ejército (edición de plantillas)
   orgRecovery: 0.04,        // [DISEÑO] por día fuera de combate (fracción de la máxima)
   reinforce: 0.05,          // [DISEÑO] fracción de la pila que se repone por día (si hay mano de obra y equipo)
