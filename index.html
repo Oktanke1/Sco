@@ -891,6 +891,7 @@ const LAND = {
   aiAttackRatio: 1.5, aiMinOrg: 0.75, aiRegroupEvery: 5,  // [DISEÑO]
   aiAggression: 0.5, aiThresholdMin: 0.8, aiThresholdMax: 1.3,   // [DISEÑO] v20: umbral × (fuerza enemiga / propia en el frente)^0.5, entre ×0.8 y ×1.3
   aiCounterFactor: 0.8,     // [DISEÑO] v20: para recuperar regiones propias basta el 80% del umbral
+  deployBorder: 2500,       // [DISEÑO] v24b: peso extra al desplegar al inicio por cada frontera con un país grande de otro bando
   aiHoldShare: 0.6,         // [DISEÑO] v20: refuerzos de emergencia hasta el 60% de las divisiones atacantes
   aiRearShare: 0,           // [DISEÑO] parte del ejército de la IA que queda en la retaguardia (probado 0.15: debilita demasiado el frente; 0 = 1 división por región)
   aiPeaceDeployEvery: 15    // [DISEÑO] en paz, la IA acerca tropas a fronteras con vecinos que no son aliados
@@ -924,7 +925,10 @@ function winterFactor(s, region, attacker) {
 // [DISEÑO] Ciudades: +1% de defensa por punto de victoria (Moscú, París, Berlín: +50%)
 function regionDefense(id) { return (REGION_DEFENSE[id]?.mult || 1) * (1 + REGION_BY_ID[id].vp * LAND.vpDefense); }
 // [APROX.] La IA no ataca a estos países antes de la fecha (guerra de broma hasta la ofensiva de mayo de 1940).
-const AI_HOLDS = [ { actor: 'DEU', targets: ['FRA', 'GBR', 'BEL', 'HOL'], until: [1940, 4, 10] } ];
+const AI_HOLDS = [ { actor: 'DEU', targets: ['FRA', 'GBR', 'BEL', 'HOL'], until: [1940, 4, 10] },
+  // v24b [APROX.] Francia y el Reino Unido tampoco invadieron Alemania en 1939–40 (la ofensiva del Sarre se retiró en octubre).
+  // «soft»: se rompe si el otro país les ataca primero o les ocupa un estado núcleo.
+  { actor: 'FRA', targets: ['DEU', 'ITA'], until: [1940, 4, 10], soft: true }, { actor: 'GBR', targets: ['DEU', 'ITA'], until: [1940, 4, 10], soft: true } ];
 // [APROX.] Divisiones iniciales en Europa por país y fecha (estimación propia, no tomada de HOI4).
 // Países no listados: población (miles) / 1500 + 1, entre 2 y 30 [DISEÑO].
 const START_DIVISIONS = {
@@ -3780,7 +3784,18 @@ function battleOdds(s, owner, from, to, att) {
 function landPower(a) { return a ? a.hp * a.org : 0; }
 function surrenderLimit(c) { return LAND.surrenderBy[c] ?? LAND.surrender; }
 function supplyFactor(s, from, c) { return supplyEff(supplyRatio(s, c, from)); }   // v19: suministro de la región desde la que se pelea
-function aiHeld(s, c, target) { return AI_HOLDS.some(h => h.actor === c && h.targets.includes(target) && s.day < dayOf(s, h.until)); }
+function aiHeld(s, c, target) {
+  return AI_HOLDS.some(h => {
+    if (h.actor !== c || !h.targets.includes(target) || s.day >= dayOf(s, h.until)) return false;
+    if (!h.soft) return true;
+    const key = c + '>' + target; s.holdBroken ||= {};
+    if (s.holdBroken[key]) return false;
+    const hit = s.landBattles.some(b => b.owner === target && (s.regions[b.to].ownerCountry === c || friendly(s, c, s.regions[b.to].ownerCountry) && !isAtWar(s, c, s.regions[b.to].ownerCountry) && s.regions[b.to].ownerCountry !== 'POL'))
+      || Object.values(s.regions).some(r => r.coreOf === c && r.ownerCountry === target);
+    if (hit) { s.holdBroken[key] = true; return false; }
+    return true;
+  });
+}
 function divsText(n) { return `${n} ${n === 1 ? 'división' : 'divisiones'}`; }
 function defendersAt(s, id, attacker) {
   return Object.entries(s.armies[id] || {}).filter(([c, a]) => c !== attacker && a.n > 0 && isAtWar(s, attacker, c)).map(([c, a]) => ({ c, a }));
@@ -3796,7 +3811,8 @@ function deployStart(s, c, total) {
   const own = ownedRegions(s, c).filter(id => s.regions[id].coreOf === c);
   const list = own.length ? own : ownedRegions(s, c);
   if (!list.length || total <= 0) return;
-  const pops = list.map(id => REGION_BY_ID[id].population + 500);
+  // v24b: las fronteras con países de otro bando pesan más (en 1939 Alemania guarnece el Oeste y la frontera polaca) [DISEÑO]
+  const pops = list.map(id => REGION_BY_ID[id].population + 500 + LAND.deployBorder * REGION_BY_ID[id].neighbors.filter(nb => { const o = s.regions[nb]?.ownerCountry; return o && o !== c && COUNTRIES[o] && !friendly(s, c, o) && (START_DIVISIONS[s.startDate]?.[o] || 0) >= 20; }).length);
   const sum = pops.reduce((a, b) => a + b, 0);
   const share = list.map((id, i) => Math.floor(total * pops[i] / sum));
   let rest = total - share.reduce((a, b) => a + b, 0);
@@ -4157,10 +4173,21 @@ function battleOddsMulti(s, owner, froms, to) {
   const defOrg = defs.reduce((t, d) => t + d.a.org * d.a.n, 0) * Math.max(1, SD.org);
   return (poolA / Math.max(1e-9, hitsA)) / (defOrg / Math.max(1e-9, hitsD));
 }
+/* v24b: actitud de la IA [APROX.] Francia y el Reino Unido hicieron la «guerra de broma» hasta mayo de 1940
+   (solo la ofensiva del Sarre, muy limitada); Polonia, Checoslovaquia y los países pequeños se defienden.
+   Mientras dure, la IA solo ataca con mucha ventaja; se acaba antes si el enemigo ocupa uno de sus estados núcleo. */
+const AI_POSTURE = { FRA: { until: [1940, 4, 10], mult: 1.8 }, GBR: { until: [1940, 4, 10], mult: 1.8 }, POL: { mult: 1.6 }, CZE: { mult: 1.6 }, small: { mult: 1.3 } };
+function aiPosture(s, c) {
+  const p = AI_POSTURE[c] || ((START_DIVISIONS[s.startDate]?.[c] || 0) < 20 && !['DEU', 'SOV', 'ITA'].includes(c) ? AI_POSTURE.small : null);
+  if (!p) return 1;
+  if (p.until && s.day >= dayOf(s, p.until)) return 1;
+  if (p.until && Object.values(s.regions).some(r => r.coreOf === c && r.ownerCountry !== c && isAtWar(s, c, r.ownerCountry))) return 1;
+  return p.mult;
+}
 function aiOffensive(s, c, front) {
   const ready = new Set(front.filter(id => { const a = armyAt(s, id, c); return a && a.n >= 2 && a.org >= LAND.aiMinOrg && !inBattleFrom(s, id, c); }));
   if (!ready.size) return;
-  const thr = aiThreshold(s, c, front);
+  const thr = aiThreshold(s, c, front) * aiPosture(s, c);
   for (let guard = 0; guard < 12 && ready.size; guard++) {
     const targets = [...new Set([...ready].flatMap(id => attackTargets(s, id, c)))].filter(t => !aiHeld(s, c, s.regions[t].ownerCountry));
     let best = null;
@@ -4466,6 +4493,18 @@ function provDay(s) {
     for (const [pid] of loose.slice(0, PROVS.revertPerDay)) delete s.prov[pid];
   }
 }
+// v24b: aviso si un estado propio en la frontera con un enemigo en guerra se queda sin tropas y hay enemigos al otro lado
+function borderAlert(s, ev) {
+  const P = s.playerCountry; if (!s.atWar.some(w => w.includes(P))) return;
+  s.borderWarn ||= {};
+  for (const id of ownedRegions(s, P)) {
+    if ((armyAt(s, id, P)?.n || 0) > 0 || s.moves.some(m => m.owner === P && m.to === id)) continue;
+    const foe = REGION_BY_ID[id].neighbors.reduce((t, nb) => t + defendersAt(s, nb, P).reduce((u, d) => u + d.a.n, 0), 0);
+    if (foe < 1 || s.day - (s.borderWarn[id] ?? -999) < 30) continue;
+    s.borderWarn[id] = s.day;
+    ev.push({ type: 'warn', important: true, region: id, text: `¡${REGION_BY_ID[id].name} no tiene tropas y hay ${divsText(Math.round(foe))} enemigas al otro lado! Muévelas a mano o usa un plan de frente.` });
+  }
+}
 function clearProvinces(s, region) { if (!s.prov) return; for (const pid of provinces().byRegion[region]) delete s.prov[pid]; }
 function landDay(s, ev) {
   if (!s.armies) return;
@@ -4500,6 +4539,7 @@ function landDay(s, ev) {
   }
   s.landBattles = s.landBattles.filter(b => !done.has(b.id));
   provDay(s);
+  borderAlert(s, ev);
   // organización y refuerzos fuera de combate
   const fighting = new Set(s.landBattles.flatMap(b => [b.from + '|' + b.owner, ...defendersAt(s, b.to, b.owner).map(d => b.to + '|' + d.c)]));
   for (const [id, st] of Object.entries(s.armies)) for (const [c, a] of Object.entries(st)) {
