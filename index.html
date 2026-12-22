@@ -350,6 +350,12 @@
   .ubox-main small { font-size: 14px; color: var(--muted); display: block; }
   .ubox-acts { display: flex; gap: 4px; margin-top: 6px; } .ubox-acts button { flex: 1; min-height: 44px; min-width: 0; padding: 4px; font-size: 14px; }
   .ubox-acts button.on { background: var(--gold); color: #1b1f22; }
+  .udivs { margin-top: 6px; max-height: 150px; overflow-y: auto; }
+  .udiv { display: flex; align-items: center; gap: 6px; padding: 2px 0; }
+  .uchip { width: 48px; min-height: 44px; padding: 0; border: 2px solid #111; border-left: 6px solid var(--c); background: #3a3f45; color: #cfd6dd; border-radius: 3px; opacity: .55; }
+  .uchip.on { background: #e9e3cf; color: #1b1f22; opacity: 1; } .uchip b { font-size: 14px; }
+  .uname { flex: 1; min-width: 0; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .udiv > button:not(.uchip) { width: 44px; min-height: 44px; padding: 0; font-size: 18px; } .ucount { min-width: 52px; text-align: center; font-size: 15px; }
   .ubox-hint { font-size: 14px; color: var(--muted); margin-top: 4px; text-align: center; } .ubox-hint .go { color: #7fd36b; } .ubox-hint .hit { color: #e46a5a; }
   .sel-card { display: flex; align-items: center; gap: 8px; background: rgba(20,26,32,.95); border: 1px solid var(--gold); border-radius: 10px; padding: 6px 8px; margin-bottom: 6px; }
   .sel-main { flex: 1; font-size: 14px; line-height: 1.25; } .sel-main small { display: block; color: var(--mut); font-size: 13px; }
@@ -556,7 +562,7 @@
 const CONFIG = {
   saveKey: 'frente1939_save',
   legacySaveKeys: ['mareas_de_ceniza_save'],  // guardado de la v1 (mapa ficticio)
-  schemaVersion: 26,
+  schemaVersion: 27,
   defaultSeed: 19390901,
   startDateUTC: Date.UTC(1939, 8, 1),          // escenario de prueba (y guardados anteriores a la v14)
   politicalPowerPerDay: 2,                     // [DISEÑO]
@@ -1156,7 +1162,7 @@ const FOCUS_TREES = {
     F('deu_panzer', 'Divisiones acorazadas', 1, 2, ['deu_army'], { research: { arm: 0.15 } }, 'medium_tank'),
     F('deu_cas', 'Bombardeo en picado', 3, 2, ['deu_air'], { research: { air: 0.1 }, equip: { cas: 80 } }, 'cas'),
     F('deu_anschluss', 'Anschluss', 4, 2, ['deu_rhine'], { annex: { from: 'AUT', regions: ['DE_AUSTRIA'] }, manpower: 100, warSupport: 5 }, 'doctrine', { date: [1938, 2, 12], note: 'Unión con Austria, 12 de marzo de 1938 [REAL].' }),
-    F('deu_planz', 'Gran flota de superficie', 0, 3, ['deu_synth'], { dock: 3, research: { nav: 0.15 } }, 'battleship', { excl: ['deu_uboat'] }),
+    F('deu_planz', 'Gran flota de superficie', 0, 3, ['deu_synth'], { dock: 3, research: { nav: 0.15 } }, 'battleship', { aiSkip: true, excl: ['deu_uboat'] }),
     F('deu_uboat', 'Guerra submarina', 1, 3, ['deu_synth'], { dock: 1, navalXp: 40, research: { nav: 0.1 } }, 'submarine', { excl: ['deu_planz'] }),
     F('deu_maneuver', 'Guerra de maniobra', 2, 3, ['deu_panzer', 'deu_cas'], { research: { doc: 0.2 }, armyXp: 30 }, 'doctrine'),
     F('deu_bohemia', 'Protectorado de Bohemia-Moravia', 4, 3, ['deu_anschluss'], { take: { from: 'CZE', regions: ['CZ_BOHMEN'], also: { SK: 'SLO' } }, mil: 1 }, 'doctrine', { date: [1939, 2, 15], note: 'Ocupación del 15 de marzo de 1939; Eslovaquia se separa [REAL].' }),
@@ -1175,7 +1181,7 @@ const FOCUS_TREES = {
     F('gbr_radar', 'Red de radares costeros', 1, 1, ['gbr_rearm'], { research: { air: 0.15 }, stability: 3 }, 'radar', { note: 'Chain Home, operativa en 1938–39 [REAL].' }),
     F('gbr_army', 'Fuerza expedicionaria', 3, 1, ['gbr_rearm'], { armyXp: 25, research: { inf: 0.1 } }, 'rifle'),
     F('gbr_appease', 'Apaciguamiento', 4, 1, ['gbr_rearm'], { stability: 10, civ: 2 }, 'doctrine', { excl: ['gbr_firm'], note: 'Múnich, septiembre de 1938 [REAL]. Más estabilidad y economía, menos preparación.' }),
-    F('gbr_firm', 'Firmeza ante Alemania', 4, 2, ['gbr_rearm'], { warSupport: 15, mil: 1 }, 'doctrine', { excl: ['gbr_appease'], note: 'Más apoyo a la guerra desde el principio.' }),
+    F('gbr_firm', 'Firmeza ante Alemania', 4, 2, ['gbr_rearm'], { warSupport: 15, mil: 1 }, 'doctrine', { aiSkip: true, excl: ['gbr_appease'], note: 'Más apoyo a la guerra desde el principio.' }),
     F('gbr_carriers', 'Aviación embarcada', 0, 2, ['gbr_navy'], { dock: 1, equip: { nav_bomber: 60 } }, 'carrier'),
     F('gbr_fighter', 'Defensa aérea nacional', 1, 2, ['gbr_radar'], { equip: { fighter: 150 } }, 'fighter'),
     F('gbr_conscr', 'Servicio militar obligatorio', 3, 2, ['gbr_army'], { manpower: 250, warSupport: 10 }, 'doctrine', { date: [1939, 4, 26], note: 'Ley de Entrenamiento Militar, 26 de mayo de 1939 [REAL].' }),
@@ -1190,7 +1196,7 @@ const FOCUS_TREES = {
   ],
   FRA: [
     F('fra_plan36', 'Plan de rearme de 1936', 2, 0, [], { mil: 2 }, 'factory', { note: 'Plan de 14 000 millones de francos, septiembre de 1936 [REAL].' }),
-    F('fra_nation', 'Nacionalizar la industria de armas', 0, 1, ['fra_plan36'], { mil: 2, stability: -5 }, 'factory', { excl: ['fra_social'] }),
+    F('fra_nation', 'Nacionalizar la industria de armas', 0, 1, ['fra_plan36'], { mil: 2, stability: -5 }, 'factory', { aiSkip: true, excl: ['fra_social'] }),
     F('fra_fort', 'Completar las fortificaciones', 2, 1, ['fra_plan36'], { research: { art: 0.15 }, steel: 80 }, 'howitzer'),
     F('fra_social', 'Acuerdos sociales', 4, 1, ['fra_plan36'], { civ: 2, stability: 10 }, 'doctrine', { excl: ['fra_nation'], note: 'Acuerdos de Matignon, junio de 1936 [REAL].' }),
     F('fra_air', 'Reorganizar la aviación', 0, 2, ['fra_nation'], { research: { air: 0.15 }, equip: { fighter: 80 } }, 'fighter'),
@@ -1226,7 +1232,7 @@ const FOCUS_TREES = {
     F('sov_urals', 'Industria tras los Urales', 1, 1, ['sov_5yp2'], { mil: 2, steel: 120 }, 'factory'),
     F('sov_redair', 'Fuerza aérea roja', 3, 1, ['sov_5yp2'], { research: { air: 0.1 }, equip: { fighter: 120 } }, 'fighter'),
     F('sov_purge', 'Gran Purga', 4, 1, ['sov_5yp2'], { stability: 10, armyXp: -20, pp: 50 }, 'doctrine', { excl: ['sov_tukh'], note: '1936–38 [REAL]: más control político, peor ejército.' }),
-    F('sov_tukh', 'Proteger a Tujachevski', 4, 2, ['sov_5yp2'], { research: { doc: 0.15, arm: 0.1 }, stability: -10 }, 'medium_tank', { excl: ['sov_purge'], note: 'Alternativa: conservar la doctrina de batalla profunda.' }),
+    F('sov_tukh', 'Proteger a Tujachevski', 4, 2, ['sov_5yp2'], { research: { doc: 0.15, arm: 0.1 }, stability: -10 }, 'medium_tank', { aiSkip: true, excl: ['sov_purge'], note: 'Alternativa: conservar la doctrina de batalla profunda.' }),
     F('sov_5yp3', 'Tercer plan quinquenal', 0, 2, ['sov_stakh', 'sov_urals'], { mil: 3, effCap: 0.1 }, 'factory', { date: [1938, 0, 1], note: '1938–1942 [REAL].' }),
     F('sov_tanks', 'Tanques en masa', 1, 2, ['sov_urals'], { research: { arm: 0.15 }, chromium: 50 }, 'medium_tank'),
     F('sov_cas', 'Aviones de asalto', 3, 2, ['sov_redair'], { equip: { cas: 120 } }, 'cas'),
@@ -1251,12 +1257,66 @@ const FOCUS_TREES = {
     F('gen_mob', 'Movilización', 2, 2, ['gen_air'], { manpower: 100, warSupport: 10 }, 'doctrine'),
     F('gen_fort', 'Fortificar las fronteras', 0, 3, ['gen_art'], { def: 0.1, steel: 40 }, 'howitzer', { note: 'Espíritu nacional: +10% de defensa terrestre.' }),
     F('gen_neutral', 'Neutralidad armada', 1, 3, ['gen_eff'], { stability: 10, civ: 1 }, 'doctrine', { excl: ['gen_offense'] }),
-    F('gen_offense', 'Ejército ofensivo', 2, 3, ['gen_mob'], { atk: 0.05, armyXp: 20 }, 'rifle', { excl: ['gen_neutral'] }),
+    F('gen_offense', 'Ejército ofensivo', 2, 3, ['gen_mob'], { atk: 0.05, armyXp: 20 }, 'rifle', { aiSkip: true, excl: ['gen_neutral'] }),
     F('gen_total', 'Guerra total', 1, 4, ['gen_fort'], { mil: 2, manpower: 100, warSupport: 10 }, 'factory', { war: true })
   ]
 };
 const FOCUS_BY_ID = {}; for (const tree of Object.values(FOCUS_TREES)) for (const f of tree) FOCUS_BY_ID[f.id] = f;
 function focusTree(s) { return FOCUS_TREES[s.playerCountry] || FOCUS_TREES.generic; }
+/* ---------- v29: focos de la IA ----------
+   Cada país de la IA completa su propio árbol, a 70 días por foco como en HOI4 [REAL] (el jugador va a 35).
+   Elige por prioridad: espíritus de combate, fábricas militares y luego el orden del árbol; evita las alternativas no históricas (aiSkip).
+   Para la IA cuentan los espíritus (ataque/defensa), las fábricas militares (producción de divisiones) y la investigación.
+   La cronología de la IA ya hace las anexiones y las guerras históricas, así que los efectos territoriales y los objetivos de guerra no se aplican a la IA. */
+const AI_FOCUS = { days: 70, preDays: 70 };   // [REAL] 70 días por foco en HOI4
+function aiFocusOf(s, c) { return ((s.aiFocus ||= {})[c] ||= { current: null, progress: 0, done: [], fx: {} }); }
+function countryFocusFx(s, c, k) { return c === s.playerCountry ? focusFx(s, k) : (s.aiFocus?.[c]?.fx?.[k] || 0); }
+function countryFocusResearch(s, c, cat) { return c === s.playerCountry ? focusResearch(s, cat) : (s.aiFocus?.[c]?.fx?.research?.[cat] || 0); }
+function aiFocusOpen(s, c, f, af, day) {
+  if (af.done.includes(f.id) || af.current === f.id || f.aiSkip) return false;
+  if ((f.excl || []).some(x => af.done.includes(x) || af.current === x)) return false;
+  if (!f.req.every(q => af.done.includes(q))) return false;
+  if (f.date && day < dayOf(s, f.date)) return false;
+  if (f.war && !s.atWar.some(w => w.includes(c))) return false;
+  return true;
+}
+function aiFocusScore(f) { const x = f.fx; return 100 * ((x.atk || 0) + (x.def || 0)) + 3 * (x.mil || 0) + (x.research ? 1 : 0); }
+function aiPickFocus(s, c, af, day) {
+  const tree = FOCUS_TREES[c] || FOCUS_TREES.generic;
+  let best = null, bs = -1;
+  tree.forEach((f, i) => { if (!aiFocusOpen(s, c, f, af, day)) return; const sc = aiFocusScore(f) - i * 0.01; if (sc > bs) { bs = sc; best = f; } });
+  return best;
+}
+function aiApplyFocus(af, f) {
+  for (const [k, v] of Object.entries(f.fx)) {
+    if (k === 'atk' || k === 'def' || k === 'mil' || k === 'effCap' || k === 'effGain') af.fx[k] = (af.fx[k] || 0) + v;
+    else if (k === 'research') { af.fx.research ||= {}; for (const [cat, x] of Object.entries(v)) af.fx.research[cat] = (af.fx.research[cat] || 0) + x; }
+  }
+}
+// Al empezar en 1939: la IA ya completó los focos de 1936–39 (solo se aplican espíritus e investigación: las fábricas ya están en los datos de partida)
+function aiFocusPrecomplete(s) {
+  const days = -dayOf(s, [1936, 0, 1]); if (days <= 0) return;
+  for (const c of Object.keys(COUNTRIES)) {
+    if (c === s.playerCountry || !ownedRegions(s, c).length) continue;
+    const af = aiFocusOf(s, c);
+    for (let d = -days; d + AI_FOCUS.preDays <= 0; d += AI_FOCUS.preDays) {
+      const f = aiPickFocus(s, c, af, d + AI_FOCUS.preDays); if (!f) break;
+      af.done.push(f.id); const fx = { ...f.fx }; delete fx.mil; aiApplyFocus(af, { fx });
+    }
+  }
+}
+function aiFocusDay(s, ev) {
+  for (const c of Object.keys(COUNTRIES)) {
+    if (c === s.playerCountry || s.capitulated[c] || !ownedRegions(s, c).length) continue;
+    const af = aiFocusOf(s, c);
+    if (!af.current) { const f = aiPickFocus(s, c, af, s.day); if (!f) continue; af.current = f.id; af.progress = 0; }
+    af.progress += 1 / AI_FOCUS.days;
+    if (af.progress >= 1 - 1e-9) {
+      const f = FOCUS_BY_ID[af.current]; af.done.push(f.id); af.current = null; af.progress = 0; aiApplyFocus(af, f);
+      if (MAJORS.includes(c) && (f.fx.atk || f.fx.def || f.date)) ev.push({ type: isAtWar(s, s.playerCountry, c) ? 'warn' : 'info', text: `${countryName(c)} completa el foco «${f.name}».` });
+    }
+  }
+}
 function focusState(s) { return s.focus ||= { current: null, progress: 0, done: [], fx: {} }; }
 // bonificaciones permanentes acumuladas (fábricas, investigación por categoría, eficiencia)
 function focusFx(s, k) { return s.focus?.fx?.[k] || 0; }
@@ -1332,7 +1392,7 @@ function setupResearch(s) {
   }
 }
 function techYearsAhead(s, t) { return Math.max(0, (Date.UTC(TECHS[t].year, 0, 1) - (startDef(s).utc + s.day * 86400000)) / (365 * 86400000)); }
-function techDays(s, t, c = s.playerCountry) { return TECHS[t].cost * RESEARCH.daysPerCost * (1 + RESEARCH.aheadPerYear * techYearsAhead(s, t)) / (1 + (c === s.playerCountry ? focusResearch(s, TECHS[t].cat) : 0)); }
+function techDays(s, t, c = s.playerCountry) { return TECHS[t].cost * RESEARCH.daysPerCost * (1 + RESEARCH.aheadPerYear * techYearsAhead(s, t)) / (1 + countryFocusResearch(s, c, TECHS[t].cat)); }
 function techAvailable(s, c, t) {
   const r = researchOf(s, c);
   return !r.done.includes(t) && !r.slots.some(x => x && x.tech === t) && TECHS[t].req.every(q => r.done.includes(q));
@@ -2339,6 +2399,7 @@ function setupNavies(s) {
 function createInitialState(playerCountry, seed, startDate = '1939') {
   const s = setupAir(setupLand(setupNavies(setupNaval(createBaseState(playerCountry, seed, startDate)))));
   for (const id of occupiedRegionIds(s)) reinforceGarrison(s, id);
+  s.aiFocus = {}; aiFocusPrecomplete(s);
   return syncBuildings(s);
 }
 
@@ -3887,12 +3948,12 @@ function landExchange(s, owner, from, to, att, defs, W, rA = 1, rD = 1) {
   for (const d of defs) {
     const st = stackStats(s, d.c, d.a), w = d.a.hp / Math.max(1e-9, defHp);
     for (const k of Object.keys(SD)) SD[k] += st[k] * w;
-    defQ += armyQuality(d.c, s) * supplyEff(supplyRatio(s, d.c, to)) * cmdDef(s, d.c, to) * surpriseDef(s, owner, d.c) * depthFactor(s, d.c, to) * (d.c === s.playerCountry ? 1 + focusFx(s, 'def') : 1) * (s.regions[to].coreOf === d.c ? LAND.homeDefense : 1) * (surpriseDef(s, owner, d.c) < 1 ? 1 : 1 + LAND.digMax * (d.a.dig || 0)) * w;   // v26: sorprendido = sin atrincherar   // v25: defensa de la patria
+    defQ += armyQuality(d.c, s) * supplyEff(supplyRatio(s, d.c, to)) * cmdDef(s, d.c, to) * surpriseDef(s, owner, d.c) * depthFactor(s, d.c, to) * (1 + countryFocusFx(s, d.c, 'def')) * (s.regions[to].coreOf === d.c ? LAND.homeDefense : 1) * (surpriseDef(s, owner, d.c) < 1 ? 1 : 1 + LAND.digMax * (d.a.dig || 0)) * w;   // v26: sorprendido = sin atrincherar   // v25: defensa de la patria
   }
   const engA = Math.min(att.hp, W.total / W.k / Math.max(1, SA.width));
   const engD = Math.min(defHp, W.total / Math.max(1, SD.width)) / W.k;
   const wf = owner === s.playerCountry && cmdTrait(s, from, 'invierno') ? 1 : winterFactor(s, to, owner);
-  const atkA = engA * (SA.soft * (1 - SD.hardness) + SA.hard * SD.hardness) * armyQuality(owner, s) * supplyFactor(s, from, owner) * wf * cmdAtk(s, owner, from, att) * depthFactor(s, owner, to) * (owner === s.playerCountry ? 1 + focusFx(s, 'atk') : 1) * rA;
+  const atkA = engA * (SA.soft * (1 - SD.hardness) + SA.hard * SD.hardness) * armyQuality(owner, s) * supplyFactor(s, from, owner) * wf * cmdAtk(s, owner, from, att) * depthFactor(s, owner, to) * (1 + countryFocusFx(s, owner, 'atk')) * rA;
   const atkD = engD * (SD.soft * (1 - SA.hardness) + SD.hard * SA.hardness) * defQ * rD;
   // v18: superioridad aérea enemiga y apoyo aéreo cercano (estado aéreo del día en la región)
   const as = s.airStatus?.[to], pen = (sup) => 1 - AIR.supPenalty * Math.max(0, 2 * sup - 1);
@@ -4046,12 +4107,32 @@ function moveTargets(s, from, c) {
 }
 function attackTargets(s, from, c) { return REGION_BY_ID[from].neighbors.filter(nb => isAtWar(s, c, s.regions[nb].ownerCountry)); }
 function inBattleFrom(s, id, c) { return s.landBattles.find(b => b.from === id && b.owner === c) || null; }
-function orderMove(s0, c, from, to, frac) {
+// v29: pick = { plantilla: cuántas } para mover divisiones concretas ('_' = sin plantilla registrada)
+function splitArmyPick(a, pick) {
+  const t = a.t ||= {}, out = {}; let n = 0;
+  for (const [k, q0] of Object.entries(pick)) {
+    const q = Math.floor(Math.min(q0, k === '_' ? a.n - Object.values(t).reduce((x, y) => x + y, 0) : (t[k] || 0)));
+    if (q <= 0) continue; n += q;
+    if (k !== '_') { out[k] = q; t[k] -= q; if (t[k] <= 0) delete t[k]; }
+  }
+  n = Math.min(n, a.n); const hp = a.hp * n / Math.max(1e-9, a.n);
+  a.n -= n; a.hp -= hp;
+  return { n, hp, org: a.org, t: out };
+}
+function stackComp(s, c, a) {   // filas para la interfaz: [plantilla, cuántas]
+  const rows = Object.entries(a.t || {}).filter(([, q]) => q > 0).map(([k, q]) => [k, q]);
+  const rest = Math.floor(a.n + 1e-9) - rows.reduce((x, [, q]) => x + q, 0);
+  if (rest > 0) rows.push(['_', rest]);
+  return rows;
+}
+function orderMove(s0, c, from, to, frac, pick) {
   const a = armyAt(s0, from, c), t = moveTargets(s0, from, c).find(x => x.id === to);
   if (!a || !t || inBattleFrom(s0, from, c)) return s0;
   const s = clone(s0), st = s.armies[from][c];
-  const n = frac >= 1 ? st.n : Math.max(1, Math.floor(st.n * frac));
-  const pc = splitArmy(st, n);
+  const pickN = pick ? Object.values(pick).reduce((x, y) => x + y, 0) : 0;
+  if (pick && pickN < 1) return s0;
+  const n = pick ? pickN : frac >= 1 ? st.n : Math.max(1, Math.floor(st.n * frac));
+  const pc = pick && pickN < st.n ? splitArmyPick(st, pick) : splitArmy(st, n);
   s.moves.push({ id: s.nextId++, owner: c, from, to, ...pc, daysLeft: t.days });
   if (st.n <= 0) removeArmy(s, from, c);
   if (c === s.playerCountry) addLog(s, `${divsText(n)} en marcha de ${REGION_BY_ID[from].name} a ${REGION_BY_ID[to].name}${t.sea ? ' por mar' : ''} (${t.days} días).`);
@@ -4290,7 +4371,7 @@ function aiLandDay(s, ev) {
     const mil = own.reduce((t, id) => t + (s.regions[id].coreOf === c ? REGION_BY_ID[id].buildings.milFactories : 0), 0);
     const mob = war ? (LAND.mobilization[c] || 1) : 1;
     const cap = Math.round(coreRegions(s, c).reduce((t, id) => t + recruitablePop(REGION_BY_ID[id]), 0) / LAND.divManpower * mob);
-    s.aiBuild[c] = (s.aiBuild[c] || 0) + Math.max(0.02, mil) * LAND.aiBuildPerMil[war ? 'war' : 'peace'] * mob * (1 + techBonus(s, c, 'production'));
+    s.aiBuild[c] = (s.aiBuild[c] || 0) + Math.max(0.02, mil + countryFocusFx(s, c, 'mil')) * LAND.aiBuildPerMil[war ? 'war' : 'peace'] * mob * (1 + techBonus(s, c, 'production'));
     const front = own.filter(id => REGION_BY_ID[id].neighbors.some(nb => enemies.includes(s.regions[nb].ownerCountry)));
     while (s.aiBuild[c] >= 1) {
       s.aiBuild[c] -= 1;
@@ -5146,6 +5227,7 @@ function advanceDay(s0) {
   navalDay(s0, s, ev);
   researchDay(s, ev);
   focusDay(s, ev);
+  aiFocusDay(s, ev);
   landDay(s, ev);
   for (const e of ev) addLog(s, e.text);
   s.day = s0.day + 1;
@@ -5427,6 +5509,11 @@ function migrate(saved) {
     for (const [id, par] of Object.entries(SPLIT)) if (!s.regions[id] && s.regions[par]) s.regions[id] = JSON.parse(JSON.stringify(s.regions[par]));
     if (s.prov) for (const k of Object.keys(s.prov)) if (/^SU_/.test(k)) delete s.prov[k];
     s.version = 26;
+  }
+  if (s.version === 26) {
+    // v27: focos de la IA. Una partida en curso empieza con los focos ya cumplidos según la fecha de partida.
+    s.aiFocus = {}; aiFocusPrecomplete(s);
+    s.version = 27;
   }
   return s.version === CONFIG.schemaVersion ? { state: s, migratedFrom: v < CONFIG.schemaVersion ? v : null } : { state: null };
 }
@@ -7330,10 +7417,36 @@ function unitBoxHtml() {
         <div class="ubar"><i style="width:${org * 100}%;background:#7fd36b"></i></div><div class="ubar"><i style="width:${str * 100}%;background:#d9c36a"></i></div>
         <small>org ${Math.round(org * 100)}% · fuerza ${Math.round(str * 100)}% · atrinch. ${Math.round((a.dig || 0) * 100)}%${isMud(state, id) ? ' · barro' : ''}${bat ? ` · ⚔ atacando ${REGION_BY_ID[bat.to].name}` : ''}${moving ? ' · en marcha' : ''}</small></div>
       ${gg ? generalPortrait(gg, 40) : ''}</div>
-    <div class="ubox-acts">${[[1, 'Todas'], [0.5, '½'], [0.25, '¼']].map(([v, l]) => `<button data-act="selfrac" data-v="${v}" class="${(ui.moveFrac ?? 1) === v ? 'on' : ''}">${l}</button>`).join('')}
+    ${divRowsHtml(a)}
+    <div class="ubox-acts">${[[1, 'Todas'], [0.5, '½'], [0.25, '¼']].map(([v, l]) => `<button data-act="selfrac" data-v="${v}" class="${!ui.divPick && (ui.moveFrac ?? 1) === v ? 'on' : ''}">${l}</button>`).join('')}
       ${bat ? `<button class="danger" data-act="ustop" data-v="${bat.id}">■ Parar</button>` : ''}
       <button data-act="uoffense">➜ Plan</button><button data-act="uinfo">ℹ</button><button data-act="selnone" aria-label="Deseleccionar">✕</button></div>
-    <div class="ubox-hint">Toca un estado <b class="go">verde</b> para mover o uno <b class="hit">rojo</b> para atacar.</div>`;
+    <div class="ubox-hint">Toca un estado <b class="go">verde</b> para mover las marcadas o uno <b class="hit">rojo</b> para atacar (ataca toda la pila).</div>`;
+}
+// v29: divisiones de la pila por plantilla (como los contadores de HOI4), con cuántas se mueven
+function tplShort(s, k) {
+  const tpl = s.divTemplates?.[k]; if (!tpl) return ['INF', 'Infantería', '#8a8a5c'];
+  const arm = k === armorTplId(s.playerCountry) || /blind|acoraz|tanque|panzer/i.test(tpl.name), mot = /motor|mecan/i.test(tpl.name);
+  return [arm ? 'BLI' : mot ? 'MOT' : 'INF', tpl.name, arm ? '#7d8c99' : mot ? '#a08a5a' : '#8a8a5c'];
+}
+function curPick() {
+  const id = ui.planSel, P = state.playerCountry, a = id && armyAt(state, id, P); if (!a || !ui.divPick || ui.divPick.id !== id) return null;
+  return ui.divPick.t;
+}
+function pickedOf(a, k, q) {
+  const pk = curPick(); if (pk) return Math.min(q, pk[k] || 0);
+  const f = ui.moveFrac ?? 1; return f >= 1 ? q : Math.floor(q * f);
+}
+function divRowsHtml(a) {
+  const rows = stackComp(state, state.playerCountry, a); if (!rows.length) return '';
+  return `<div class="udivs">${rows.map(([k, q]) => { const [ab, name, col] = tplShort(state, k), sel = pickedOf(a, k, q);
+    return `<div class="udiv"><button class="uchip${sel ? ' on' : ''}" style="--c:${col}" data-act="divtoggle" data-v="${k}"><b>${ab}</b></button>
+      <span class="uname">${name}</span><button data-act="divstep" data-v="${k}|-1" aria-label="Una menos">−</button><b class="ucount">${sel}/${q}</b><button data-act="divstep" data-v="${k}|1" aria-label="Una más">+</button></div>`; }).join('')}</div>`;
+}
+function ensurePick() {
+  const id = ui.planSel, a = armyAt(state, id, state.playerCountry); if (!a) return null;
+  if (!ui.divPick || ui.divPick.id !== id) ui.divPick = { id, t: Object.fromEntries(stackComp(state, state.playerCountry, a).map(([k, q]) => [k, pickedOf(a, k, q)])) };
+  return [a, ui.divPick.t];
 }
 function renderUnitBox() {
   const el = $('unit-box'); if (!el) return;
@@ -7405,7 +7518,7 @@ function planTap(id) {
     if (!sel) { if (own && armyAt(state, id, P)) { ui.planSel = id; return refresh(); } return openRegion(id); }
     if (id === sel) { ui.planSel = null; return refresh(); }
     if (attackTargets(state, sel, P).includes(id)) { const next = orderAttack(state, P, sel, id); return done(next, next !== state ? `Ataque contra ${REGION_BY_ID[id].name}` : null); }
-    if (moveTargets(state, sel, P).some(m => m.id === id)) return done(orderMove(state, P, sel, id, ui.moveFrac ?? 1), `Tropas en marcha a ${REGION_BY_ID[id].name}`);
+    if (moveTargets(state, sel, P).some(m => m.id === id)) { const pick = curPick(); const next = orderMove(state, P, sel, id, ui.moveFrac ?? 1, pick); ui.divPick = null; if (next === state) { toast('Elige al menos una división', 'warn'); return; } return done(next, `Tropas en marcha a ${REGION_BY_ID[id].name}`); }
     if (own && armyAt(state, id, P)) { ui.planSel = id; return refresh(); }
     toast('Ese estado no está al alcance de estas tropas', 'warn'); return;
   }
@@ -7979,8 +8092,10 @@ function onAct(el) {
     case 'rescat': ui.resCat = v; return refresh();
     case 'rescancel': return commit(cancelResearch(state, parseInt(el.dataset.i, 10)));
     case 'movefrac': ui.moveFrac = parseFloat(v); return refreshSheet();
-    case 'selfrac': ui.moveFrac = parseFloat(v); return refresh();
-    case 'selnone': ui.planSel = null; return refresh();
+    case 'selfrac': ui.moveFrac = parseFloat(v); ui.divPick = null; return refresh();
+    case 'divstep': case 'divtoggle': { const r = ensurePick(); if (!r) return; const [ar, pk] = r, [tk, d] = v.split('|'), q = (stackComp(state, state.playerCountry, ar).find(x => x[0] === tk) || [tk, 0])[1];
+      pk[tk] = el.dataset.act === 'divtoggle' ? ((pk[tk] || 0) > 0 ? 0 : q) : clamp((pk[tk] || 0) + +d, 0, q); buzz(5); return refresh(); }
+    case 'selnone': ui.planSel = null; ui.divPick = null; return refresh();
     case 'ustop': { const next = cancelAttack(state, +v); toast('Ataque detenido', 'warn'); return commit(next); }
     case 'uoffense': { const from = ui.planSel; ui.mode = 'plans'; ui.planTool = 'offense'; ui.planSel = from; return refresh(); }
     case 'uinfo': { const id = ui.planSel; return openRegion(id); }
@@ -8175,6 +8290,8 @@ function wireEvents() {
   $('production-view').addEventListener('click', handler);
   $('army-view').addEventListener('click', handler);
   $('research-view').addEventListener('click', handler);
+  $('plan-bar').addEventListener('click', handler);   // v29: faltaba: los botones de la barra de planes no respondían
+  $('unit-box').addEventListener('click', handler);
   // deslizar el sheet hacia abajo para cerrarlo
   const sheet = $('sheet'); let sy = null;
   sheet.addEventListener('touchstart', (e) => { sy = sheet.scrollTop <= 0 ? e.touches[0].clientY : null; }, { passive: true });
