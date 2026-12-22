@@ -130,7 +130,7 @@
   .chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; pointer-events: auto; }
   .chips::-webkit-scrollbar { display: none; }
   .chip {
-    flex: 0 0 auto; min-height: 44px; padding: 0 14px; border-radius: 22px; background: var(--panel);
+    flex: 0 0 auto; min-height: 44px; padding: 0 12px; border-radius: 22px; background: var(--panel);
     border: 1px solid var(--line); font-size: 14px; font-weight: 600; color: var(--muted);
   }
   .chip.on { color: #20180a; background: var(--gold); border-color: var(--gold); }
@@ -138,6 +138,8 @@
   .legend-bar { pointer-events: none; align-self: flex-start; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; font-size: 14px; color: var(--muted); }
   .legend-bar .grad { width: 160px; height: 10px; border-radius: 5px; margin: 4px 0 2px; }
   .legend-bar .ends { display: flex; justify-content: space-between; }
+  .zoom-btns { position: absolute; right: 6px; top: 116px; display: flex; flex-direction: column; gap: 6px; z-index: 5; }
+  .zoom-btns button { width: 44px; height: 44px; padding: 0; border-radius: 10px; font-size: 22px; font-weight: 700; background: var(--panel); }
   #outliner-btn {
     position: absolute; right: 0; top: 50%; transform: translateY(-50%); border-radius: 12px 0 0 12px;
     background: var(--panel); border-right: 0; writing-mode: vertical-rl; padding: 14px 8px; min-height: 120px;
@@ -167,12 +169,15 @@
   .backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.4); opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 10; }
   .backdrop.open { opacity: 1; pointer-events: auto; }
   .sheet {
-    position: fixed; left: 0; right: 0; bottom: 0; margin: 0 auto; max-width: 640px; max-height: 72dvh; overflow-y: auto;
+    position: fixed; left: 0; right: 0; bottom: 0; margin: 0 auto; max-width: 640px; max-height: 62dvh; overflow-y: auto; overscroll-behavior: contain;
     background: var(--panel-solid); border-top-left-radius: 18px; border-top-right-radius: 18px; border-top: 2px solid var(--gold);
     z-index: 11; transform: translateY(105%); transition: transform .25s ease-out; padding: 6px 16px calc(18px + env(safe-area-inset-bottom));
   }
   .sheet.open { transform: translateY(0); }
   .grab { width: 44px; height: 5px; background: var(--line); border-radius: 3px; margin: 4px auto 10px; }
+  .sheet-top { position: sticky; top: -6px; z-index: 2; background: var(--panel-solid); margin: -6px -16px 0; padding: 6px 16px 2px; touch-action: none; }
+  .sheet-x { position: absolute; right: 8px; top: 4px; width: 44px; height: 44px; padding: 0; border-radius: 22px; font-size: 18px; }
+  .sheet.dragging { transition: none; }
   h2 { margin: 0 0 2px; font-size: 20px; }
   .sub { color: var(--muted); margin-bottom: 10px; font-size: 14px; }
   .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
@@ -535,6 +540,7 @@
       </div>
       <div class="plan-bar" id="plan-bar" style="display:none"></div>
       <div class="unit-box" id="unit-box" style="display:none"></div>
+      <div class="zoom-btns"><button id="btn-zin" aria-label="Acercar">+</button><button id="btn-zout" aria-label="Alejar">−</button></div>
       <button id="outliner-btn" aria-label="Resumen">RESUMEN <span class="count" id="alert-count">0</span></button>
     </section>
     <section class="view" id="view-army"><div class="pad" id="army-view"></div></section>
@@ -549,7 +555,7 @@
 </div>
 
 <div class="backdrop" id="backdrop"></div>
-<div class="sheet" id="sheet" role="dialog" aria-modal="true"><div class="grab"></div><div id="sheet-body"></div></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true"><div class="sheet-top"><div class="grab"></div><button class="sheet-x" id="sheet-x" aria-label="Cerrar">✕</button></div><div id="sheet-body"></div></div>
 <div class="picker" id="picker"><div class="picker-inner" id="picker-body"></div></div>
 <div id="toasts"></div>
 
@@ -782,10 +788,10 @@ const START_STOCKS = {
 
 const MAP_MODES = [
   { id:'political',  label:'Político' },
+  { id:'plans',      label:'⚔ Planes' },     // v31: segundo, siempre visible en el móvil
   { id:'occupation', label:'Ocupación' },
   { id:'naval',      label:'Naval' },
-  { id:'supply',     label:'Suministro' },
-  { id:'plans',      label:'Planes de batalla' }
+  { id:'supply',     label:'Suministro' }
 ];
 
 /* ---------- Fase 2 v3: ocupación, resistencia y cumplimiento (La Résistance) ---------- */
@@ -4138,11 +4144,13 @@ function orderMove(s0, c, from, to, frac, pick) {
   if (c === s.playerCountry) addLog(s, `${divsText(n)} en marcha de ${REGION_BY_ID[from].name} a ${REGION_BY_ID[to].name}${t.sea ? ' por mar' : ''} (${t.days} días).`);
   return s;
 }
-function orderAttack(s0, c, from, to) {
+function orderAttack(s0, c, from, to, pick) {
   const a = armyAt(s0, from, c);
   if (!a || a.n < 1 || inBattleFrom(s0, from, c) || !attackTargets(s0, from, c).includes(to)) return s0;
+  const pk = pick ? clampPick(a, pick) : null, pn = pk ? Object.values(pk).reduce((x, y) => x + y, 0) : 0;
+  if (pick && pn < 1) return s0;
   const s = clone(s0);
-  s.landBattles.push({ id: s.nextId++, owner: c, from, to, startDay: s.day, days: 0, dmgA: 0, dmgD: 0 });
+  s.landBattles.push({ id: s.nextId++, owner: c, from, to, startDay: s.day, days: 0, dmgA: 0, dmgD: 0, ...(pk && pn < a.n ? { pick: pk, org: a.org } : {}) });
   if (c === s.playerCountry) addLog(s, `ataque desde ${REGION_BY_ID[from].name} contra ${REGION_BY_ID[to].name}.`);
   return s;
 }
@@ -4213,17 +4221,50 @@ function retreatStack(s, id, c, ev) {
     addArmy(s, d.nb, c, pc.n, pc.hp, 0, pc.t); left -= n;
   });
 }
+// v31: ataque con divisiones elegidas. b.pick = { plantilla: cuántas } comprometidas; solo ellas combaten
+// (una pila "virtual" con su parte de fuerza), las bajas salen de la pila real y al ganar avanzan ellas.
+function pickOfStack(a) { const t = { ...(a.t || {}) }, rest = Math.floor(a.n + 1e-9) - Object.values(t).reduce((x, y) => x + y, 0); if (rest > 0) t._ = rest; return t; }
+function clampPick(real, pick) {
+  const avail = pickOfStack(real), out = {};
+  for (const [k, q] of Object.entries(pick || {})) { const v = Math.min(Math.floor(q), avail[k] || 0); if (v > 0) out[k] = v; }
+  return out;
+}
 function landBattleDay(s, b, ev) {
-  const att = armyAt(s, b.from, b.owner);
+  const real = armyAt(s, b.from, b.owner);
+  if (!b.pick || !real) return landBattleCore(s, b, ev, real, null);
+  const pk = clampPick(real, b.pick), n = Object.values(pk).reduce((x, y) => x + y, 0);
+  if (n < 1 || n >= real.n) { delete b.pick; delete b.org; return landBattleCore(s, b, ev, real, null); }
+  const t = { ...pk }; delete t._;
+  const proxy = { n, hp: Math.min(n, real.hp * n / real.n), org: b.org ?? real.org, t, dig: real.dig };
+  return landBattleCore(s, b, ev, proxy, real);
+}
+function landBattleCore(s, b, ev, att, real) {
   if (!att || att.n < 1 || !isAtWar(s, b.owner, s.regions[b.to].ownerCountry) || s.regions[b.from].ownerCountry !== b.owner && !friendly(s, b.owner, s.regions[b.from].ownerCountry)) return 'end';
   const defs = defendersAt(s, b.to, b.owner);
   const P = s.playerCountry;
   const advance = (org) => {
+    if (real) {   // avanzan las divisiones comprometidas
+      const pc = splitArmyPick(real, pickOfStack(att));
+      if (real.n <= 0) removeArmy(s, b.from, b.owner);
+      addArmy(s, b.to, b.owner, pc.n, pc.hp, org ?? att.org, pc.t);
+      captureRegion(s, b.to, b.owner, ev); return;
+    }
     const pc = splitArmy(att, Math.max(1, Math.ceil(att.n * LAND.advanceShare)));
     if (att.n <= 0) removeArmy(s, b.from, b.owner);
     addArmy(s, b.to, b.owner, pc.n, pc.hp, org ?? pc.org, pc.t);
     captureRegion(s, b.to, b.owner, ev);
   };
+  // con divisiones elegidas: pasar las bajas de la pila virtual a la real
+  const n0 = att.n, t0 = { ...att.t }, hp0 = att.hp;
+  const sync = () => {
+    if (!real) return;
+    real.hp = Math.max(0, real.hp - (hp0 - att.hp));
+    const lost = n0 - att.n;
+    if (lost > 0) { for (const [k, q] of Object.entries(t0)) { const d = q - (att.t[k] || 0); if (d > 0 && real.t?.[k]) { real.t[k] -= d; if (real.t[k] <= 0) delete real.t[k]; } } real.n -= lost; }
+    real.hp = Math.min(real.hp, real.n);
+    b.pick = pickOfStack(att); b.org = att.org;
+  };
+  const blendOrg = () => { if (real && real.n > 0) real.org = clamp((real.org * Math.max(0, real.n - att.n) + att.org * att.n) / real.n, 0, 1); };
   if (!defs.length) {   // región sin defensa: se entra en unos días
     if (++b.days < LAND.walkInDays * (isMud(s, b.to) ? LAND.mudMove : 1)) return 'go';
     advance(); return 'won';
@@ -4242,8 +4283,10 @@ function landBattleDay(s, b, ev) {
   // [DISEÑO] una pila por debajo de la mitad de su fuerza pierde divisiones enteras
   for (const d of defs) { if (d.a.hp < 0.5 * d.a.n) { d.a.n = Math.ceil(d.a.hp - 1e-9); trimComp(d.a); } if (d.a.n <= 0 || d.a.hp <= 0.01) removeArmy(s, b.to, d.c); }
   if (att.hp < 0.5 * att.n) { att.n = Math.ceil(att.hp - 1e-9); trimComp(att); }
-  if (att.n <= 0 || att.hp <= 0.01) { removeArmy(s, b.from, b.owner); return 'lost'; }
+  sync();
+  if (att.n <= 0 || att.hp <= 0.01) { if (!real || real.n <= 0 || real.hp <= 0.01) removeArmy(s, b.from, b.owner); return 'lost'; }
   if (att.org <= LAND.retreatOrg) {
+    blendOrg();
     if (b.owner === P || defs.some(d => d.c === P)) ev.push({ region: b.to, type: b.owner === P ? 'bad' : 'good', important: true, text: `El ataque de ${countryName(b.owner)} contra ${REGION_BY_ID[b.to].name} fracasa (${b.days} días).` });
     return 'lost';
   }
@@ -6055,8 +6098,8 @@ function finishDrag(drag) {
   renderDrag(null);
   const P = state.playerCountry, from = drag.from, to = drag.over;
   if (!to || to === from) { ui.planTool = 'order'; ui.planSel = from; buzz(8); return refresh(); }
-  if (attackTargets(state, from, P).includes(to)) { const next = orderAttack(state, P, from, to); ui.planSel = null; buzz(15); if (next !== state) toast(`Ataque contra ${REGION_BY_ID[to].name}`, 'good'); return commit(next); }
-  if (moveTargets(state, from, P).some(m => m.id === to)) { ui.planSel = null; buzz(15); toast(`Tropas en marcha a ${REGION_BY_ID[to].name}`, 'good'); return commit(orderMove(state, P, from, to, ui.moveFrac ?? 1)); }
+  if (attackTargets(state, from, P).includes(to)) { const next = orderAttack(state, P, from, to, curPick()); ui.planSel = null; ui.divPick = null; buzz(15); if (next !== state) toast(`Ataque contra ${REGION_BY_ID[to].name}`, 'good'); return commit(next); }
+  if (moveTargets(state, from, P).some(m => m.id === to)) { ui.planSel = null; buzz(15); toast(`Tropas en marcha a ${REGION_BY_ID[to].name}`, 'good'); const next = orderMove(state, P, from, to, ui.moveFrac ?? 1, curPick()); ui.divPick = null; return commit(next); }
   toast('Ese estado no está al alcance de estas tropas', 'warn'); refresh();
 }
 function buzz(ms) { try { navigator.vibrate?.(ms); } catch (e) { /* sin vibración */ } }
@@ -7517,7 +7560,7 @@ function planTap(id) {
   if (tool === 'order') {
     if (!sel) { if (own && armyAt(state, id, P)) { ui.planSel = id; return refresh(); } return openRegion(id); }
     if (id === sel) { ui.planSel = null; return refresh(); }
-    if (attackTargets(state, sel, P).includes(id)) { const next = orderAttack(state, P, sel, id); return done(next, next !== state ? `Ataque contra ${REGION_BY_ID[id].name}` : null); }
+    if (attackTargets(state, sel, P).includes(id)) { const pick = curPick(); const next = orderAttack(state, P, sel, id, pick); ui.divPick = null; if (next === state && pick) { toast('Elige al menos una división', 'warn'); return; } return done(next, next !== state ? `Ataque contra ${REGION_BY_ID[id].name}${pick ? ` con ${Object.values(pick).reduce((x, y) => x + y, 0)} div.` : ''}` : null); }
     if (moveTargets(state, sel, P).some(m => m.id === id)) { const pick = curPick(); const next = orderMove(state, P, sel, id, ui.moveFrac ?? 1, pick); ui.divPick = null; if (next === state) { toast('Elige al menos una división', 'warn'); return; } return done(next, `Tropas en marcha a ${REGION_BY_ID[id].name}`); }
     if (own && armyAt(state, id, P)) { ui.planSel = id; return refresh(); }
     toast('Ese estado no está al alcance de estas tropas', 'warn'); return;
@@ -8245,6 +8288,9 @@ function wireEvents() {
   $('btn-play').addEventListener('click', () => setPlaying(!ui.playing));
   $('btn-speed').addEventListener('click', () => { ui.speed = ui.speed % 3 + 1; if (ui.playing) setPlaying(true); else renderHud(); });
   $('btn-menu').addEventListener('click', () => openSheet('menu', menuHtml()));
+  const zoomBtn = (f) => { const bx = mapBox(); zoomAt(bx.w / 2, bx.h / 2, f); };
+  $('btn-zin').addEventListener('click', () => zoomBtn(1.5));
+  $('btn-zout').addEventListener('click', () => zoomBtn(1 / 1.5));
   $('badge').addEventListener('click', () => openSheet('empire', empireHtml()));
   $('outliner-btn').addEventListener('click', () => openSheet('outliner', outlinerHtml()));
   $('backdrop').addEventListener('click', closeSheet);
@@ -8293,10 +8339,21 @@ function wireEvents() {
   $('research-view').addEventListener('click', handler);
   $('plan-bar').addEventListener('click', handler);   // v29: faltaba: los botones de la barra de planes no respondían
   $('unit-box').addEventListener('click', handler);
-  // deslizar el sheet hacia abajo para cerrarlo
-  const sheet = $('sheet'); let sy = null;
-  sheet.addEventListener('touchstart', (e) => { sy = sheet.scrollTop <= 0 ? e.touches[0].clientY : null; }, { passive: true });
-  sheet.addEventListener('touchend', (e) => { if (sy !== null && e.changedTouches[0].clientY - sy > 70) closeSheet(); sy = null; });
+  // v31: deslizar la hoja hacia abajo la arrastra con el dedo; más de 90 px (o un gesto rápido) la cierra
+  const sheet = $('sheet'); let sy = null, st0 = 0, dy = 0;
+  $('sheet-x').addEventListener('click', closeSheet);
+  sheet.addEventListener('touchstart', (e) => { const onTop = e.target.closest('.sheet-top'); sy = (onTop || sheet.scrollTop <= 0) ? e.touches[0].clientY : null; st0 = performance.now(); dy = 0; }, { passive: true });
+  sheet.addEventListener('touchmove', (e) => {
+    if (sy === null) return; dy = e.touches[0].clientY - sy;
+    if (dy > 0 && (sheet.scrollTop <= 0 || e.target.closest('.sheet-top'))) { sheet.classList.add('dragging'); sheet.style.transform = `translateY(${dy}px)`; }
+  }, { passive: true });
+  sheet.addEventListener('touchend', () => {
+    if (sy === null) return;
+    const fast = dy > 40 && performance.now() - st0 < 250;
+    sheet.classList.remove('dragging'); sheet.style.transform = '';
+    if (dy > 90 || fast) closeSheet();
+    sy = null; dy = 0;
+  });
 }
 
 /* ---------- Arranque ---------- */
