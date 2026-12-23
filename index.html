@@ -139,6 +139,8 @@
   .legend-bar .grad { width: 160px; height: 10px; border-radius: 5px; margin: 4px 0 2px; }
   .legend-bar .ends { display: flex; justify-content: space-between; }
   .zoom-btns { position: absolute; right: 6px; top: 116px; display: flex; flex-direction: column; gap: 6px; z-index: 5; }
+  #btn-box.on { background: var(--gold); color: #111; }
+  #box-sel { position: fixed; display: none; z-index: 6; border: 2px dashed #f0c75a; background: rgba(240,199,90,.15); pointer-events: none; }
   .zoom-btns button { width: 44px; height: 44px; padding: 0; border-radius: 10px; font-size: 22px; font-weight: 700; background: var(--panel); }
   #outliner-btn {
     position: absolute; right: 0; top: 50%; transform: translateY(-50%); border-radius: 12px 0 0 12px;
@@ -611,7 +613,8 @@
       <div class="plan-bar" id="plan-bar" style="display:none"></div>
       <div class="unit-box" id="unit-box" style="display:none"></div>
       <div class="army-bar" id="army-bar"></div>
-      <div class="zoom-btns"><button id="btn-zin" aria-label="Acercar">+</button><button id="btn-zout" aria-label="Alejar">−</button></div>
+      <div class="zoom-btns"><button id="btn-zin" aria-label="Acercar">+</button><button id="btn-zout" aria-label="Alejar">−</button><button id="btn-box" data-act="boxsel" aria-label="Seleccionar varias tropas con un rectángulo" title="Seleccionar con rectángulo">⬚</button></div>
+      <div id="box-sel"></div>
       <button id="outliner-btn" aria-label="Resumen">RESUMEN <span class="count" id="alert-count">0</span></button>
     </section>
     <section class="view" id="view-army"><div class="pad" id="army-view"></div></section>
@@ -4365,16 +4368,16 @@ function clampPick(real, pick) {
   for (const [k, q] of Object.entries(pick || {})) { const v = Math.min(Math.floor(q), avail[k] || 0); if (v > 0) out[k] = v; }
   return out;
 }
-function landBattleDay(s, b, ev) {
+function landBattleDay(s, b, ev, f = 1) {
   const real = armyAt(s, b.from, b.owner);
-  if (!b.pick || !real) return landBattleCore(s, b, ev, real, null);
+  if (!b.pick || !real) return landBattleCore(s, b, ev, real, null, f);
   const pk = clampPick(real, b.pick), n = Object.values(pk).reduce((x, y) => x + y, 0);
-  if (n < 1 || n >= real.n) { delete b.pick; delete b.org; return landBattleCore(s, b, ev, real, null); }
+  if (n < 1 || n >= real.n) { delete b.pick; delete b.org; return landBattleCore(s, b, ev, real, null, f); }
   const t = { ...pk }; delete t._;
   const proxy = { n, hp: Math.min(n, real.hp * n / real.n), org: b.org ?? real.org, t, dig: real.dig };
-  return landBattleCore(s, b, ev, proxy, real);
+  return landBattleCore(s, b, ev, proxy, real, f);
 }
-function landBattleCore(s, b, ev, att, real) {
+function landBattleCore(s, b, ev, att, real, f = 1) {
   if (!att || att.n < 1 || !isAtWar(s, b.owner, s.regions[b.to].ownerCountry) || s.regions[b.from].ownerCountry !== b.owner && !friendly(s, b.owner, s.regions[b.from].ownerCountry)) return 'end';
   const defs = defendersAt(s, b.to, b.owner);
   const P = s.playerCountry;
@@ -4404,11 +4407,12 @@ function landBattleCore(s, b, ev, att, real) {
   };
   const blendOrg = () => { if (real && real.n > 0) real.org = clamp((real.org * Math.max(0, real.n - att.n) + att.org * att.n) / real.n, 0, 1); };
   if (!defs.length) {   // región sin defensa: se entra en unos días
-    if (++b.days < LAND.walkInDays * (isMud(s, b.to) ? LAND.mudMove : 1)) return 'go';
+    if ((b.days += f) < LAND.walkInDays * (isMud(s, b.to) ? LAND.mudMove : 1) - 1e-6) return 'go';
     advance(); return 'won';
   }
-  b.days++;
+  b.days += f;
   const x = landExchange(s, b.owner, b.from, b.to, att, defs, battleWidth(s, b.to, b.owner), 0.85 + 0.3 * rnd(s), 0.85 + 0.3 * rnd(s));
+  x.hitsA *= f; x.hitsD *= f;   // v38: un turno de 6 h hace la parte proporcional del daño diario
   const hpD = x.hitsD * LAND.hpPerHit / Math.max(1, x.SD.hp), hpA = x.hitsA * LAND.hpPerHit / Math.max(1, x.SA.hp);
   for (const d of defs) {
     const w = d.a.hp / x.defHp;
@@ -4417,7 +4421,7 @@ function landBattleCore(s, b, ev, att, real) {
   }
   att.hp = Math.max(0, att.hp - hpA); att.org = Math.max(0, att.org - x.hitsA * LAND.orgPerHit / (Math.max(1, x.SA.org) * Math.max(1, att.n)));
   b.dmgA += hpA; b.dmgD += hpD;
-  if (b.owner === P || defs.some(d => d.c === P)) s.nation.armyXp = (s.nation.armyXp || 0) + LAND.armyXpPerBattleDay;
+  if (b.owner === P || defs.some(d => d.c === P)) s.nation.armyXp = (s.nation.armyXp || 0) + LAND.armyXpPerBattleDay * f;
   // [DISEÑO] una pila por debajo de la mitad de su fuerza pierde divisiones enteras
   for (const d of defs) { if (d.a.hp < 0.5 * d.a.n) { d.a.n = Math.ceil(d.a.hp - 1e-9); trimComp(d.a); } if (d.a.n <= 0 || d.a.hp <= 0.01) removeArmy(s, b.to, d.c); }
   if (att.hp < 0.5 * att.n) { att.n = Math.ceil(att.hp - 1e-9); trimComp(att); }
@@ -4425,7 +4429,7 @@ function landBattleCore(s, b, ev, att, real) {
   if (att.n <= 0 || att.hp <= 0.01) { if (!real || real.n <= 0 || real.hp <= 0.01) removeArmy(s, b.from, b.owner); return 'lost'; }
   if (att.org <= LAND.retreatOrg) {
     blendOrg();
-    if (b.owner === P || defs.some(d => d.c === P)) ev.push({ region: b.to, type: b.owner === P ? 'bad' : 'good', important: true, text: `El ataque de ${countryName(b.owner)} contra ${REGION_BY_ID[b.to].name} fracasa (${b.days} días).` });
+    if (b.owner === P || defs.some(d => d.c === P)) ev.push({ region: b.to, type: b.owner === P ? 'bad' : 'good', important: true, text: `El ataque de ${countryName(b.owner)} contra ${REGION_BY_ID[b.to].name} fracasa (${Math.ceil(b.days - 1e-6)} días).` });
     return 'lost';
   }
   const still = defendersAt(s, b.to, b.owner);
@@ -5106,6 +5110,26 @@ function borderAlert(s, ev) {
   }
 }
 function clearProvinces(s, region) { if (!s.prov) return; for (const pid of provinces().byRegion[region]) delete s.prov[pid]; }
+/* v38: el combate y las marchas avanzan por turnos de 6 horas (4 por día), como el reloj por horas de HOI4.
+   Cada turno resuelve una cuarta parte del daño de un día; las órdenes del jugador surten efecto en el siguiente turno. */
+const LAND_STEPS = 4;   // [DISEÑO] turnos de combate por día (cada 6 h)
+function landStep(s, ev, f) {
+  if (!s.armies) return;
+  for (const m of s.moves) m.daysLeft -= f;
+  for (const m of s.moves.filter(m => m.daysLeft <= 1e-6)) {
+    const o = s.regions[m.to].ownerCountry;
+    const dest = (o === m.owner || (friendly(s, m.owner, o) && !isAtWar(s, m.owner, o))) ? m.to : (s.regions[m.from].ownerCountry === m.owner ? m.from : capitalOf(s, m.owner));
+    if (dest) addArmy(s, dest, m.owner, m.n, m.hp, m.org, m.t, m.gen);
+    if (m.gens) for (const g of genListOf(s, m.owner)) if (m.gens.includes(g.id)) g.at = dest && !generalAt(s, m.owner, dest) ? dest : null;
+  }
+  s.moves = s.moves.filter(m => m.daysLeft > 1e-6);
+  const done = new Set();
+  for (const b of s.landBattles) {
+    const r = landBattleDay(s, b, ev, f);
+    if (r !== 'go') done.add(b.id); else provBattleStep(s, b);
+  }
+  s.landBattles = s.landBattles.filter(b => !done.has(b.id));
+}
 function landDay(s, ev) {
   if (!s.armies) return;
   const P = s.playerCountry;
@@ -5119,27 +5143,11 @@ function landDay(s, ev) {
     if (cap) { addArmy(s, cap, P, t.n, t.n, 1, { [t.tpl || lineTplId(P)]: t.n }); ev.push({ type: 'good', region: cap, text: `${divsText(t.n)} ${t.n > 1 ? 'listas' : 'lista'} en ${REGION_BY_ID[cap].name}.` }); }
   }
   s.training = s.training.filter(t => t.daysLeft > 0);
-  // movimientos
-  for (const m of s.moves) m.daysLeft--;
-  for (const m of s.moves.filter(m => m.daysLeft <= 0)) {
-    const o = s.regions[m.to].ownerCountry;
-    const dest = (o === m.owner || (friendly(s, m.owner, o) && !isAtWar(s, m.owner, o))) ? m.to : (s.regions[m.from].ownerCountry === m.owner ? m.from : capitalOf(s, m.owner));
-    if (dest) addArmy(s, dest, m.owner, m.n, m.hp, m.org, m.t, m.gen);
-    if (m.gens) for (const g of genListOf(s, m.owner)) if (m.gens.includes(g.id)) g.at = dest && !generalAt(s, m.owner, dest) ? dest : null;
-  }
   genRelocateDay(s);
-  s.moves = s.moves.filter(m => m.daysLeft > 0);
   supplyDay(s, ev);
   planDay(s, ev);
   generalsDay(s, ev);
   aiLandDay(s, ev);
-  // batallas
-  const done = new Set();
-  for (const b of s.landBattles) {
-    const r = landBattleDay(s, b, ev);
-    if (r !== 'go') done.add(b.id); else provBattleStep(s, b);
-  }
-  s.landBattles = s.landBattles.filter(b => !done.has(b.id));
   provDay(s);
   borderAlert(s, ev);
   // organización y refuerzos fuera de combate
@@ -5537,9 +5545,22 @@ function airTotals(s, c) {
 }
 
 /* ---------- Avance de un día ---------- */
+// Avanza un turno de 6 h; si con él acaba el día, ejecuta también todo lo diario
+function advanceQuarter(s0) {
+  if (s0.gameOver) return { state: s0, events: [] };
+  if ((s0.hour || 0) + 24 / LAND_STEPS >= 24) return advanceDay(s0);
+  const s = clone(s0), ev = [];
+  landStep(s, ev, 1 / LAND_STEPS); checkCapitulations(s, ev);
+  s.hour = (s.hour || 0) + 24 / LAND_STEPS;
+  for (const e of ev) addLog(s, e.text);
+  return { state: s, events: ev };
+}
+// Completa el día en curso (los turnos de 6 h que falten) y luego lo diario
 function advanceDay(s0) {
   if (s0.gameOver) return { state: s0, events: [] };
   const s = clone(s0), ev = [];
+  for (let h = s.hour || 0; h < 24; h += 24 / LAND_STEPS) landStep(s, ev, 1 / LAND_STEPS);
+  s.hour = 0;
   syncBuildings(s);
   applyDailyIncome(s.nation, computeDailyIncome(s0));
   occupationDay(s0, s, ev);
@@ -5571,6 +5592,8 @@ function advanceDays(state, n) {
 }
 
 const MONTHS_SHORT = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+// v38: duración en días y horas (batallas y marchas avanzan cada 6 h)
+function fmtBattleTime(d, left) { const h = Math.round(d * 24); const txt = h < 24 ? `${h} h` : `${Math.floor(h / 24)} d${h % 24 ? ' ' + (h % 24) + ' h' : ''}`; return left ? 'faltan ' + txt : (h ? txt + ' de combate' : 'empieza'); }
 function formatDate(day, s = state) {
   const d = new Date(startDef(s).utc + day * 86400000);
   return `${d.getUTCDate()} ${MONTHS_SHORT[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
@@ -6407,6 +6430,40 @@ function finishDrag(drag) {
   if (moveTargets(state, from, P).some(m => m.id === to)) { ui.planSel = null; buzz(15); toast(`Tropas en marcha a ${REGION_BY_ID[to].name}`, 'good'); const next = orderMove(state, P, from, to, ui.moveFrac ?? 1, curPick()); ui.divPick = null; return commit(next); }
   toast('Ese estado no está al alcance de estas tropas', 'warn'); refresh();
 }
+/* ---------- v38: selección de varias pilas con un rectángulo (como en HOI4) ---------- */
+function boxMode() { return !!(state?.armies && (ui.boxSel || (ui.mode === 'plans' && ui.planTool === 'assign' && ui.armySel != null))); }
+function boxDraw(r) {
+  const el = $('box-sel'); if (!el) return;
+  if (!r) { el.style.display = 'none'; return; }
+  Object.assign(el.style, { display: 'block', left: Math.min(r.x0, r.x1) + 'px', top: Math.min(r.y0, r.y1) + 'px', width: Math.abs(r.x1 - r.x0) + 'px', height: Math.abs(r.y1 - r.y0) + 'px' });
+}
+function stacksInBox(r) {
+  const P = state.playerCountry, a = toWorld(Math.min(r.x0, r.x1), Math.min(r.y0, r.y1)), b = toWorld(Math.max(r.x0, r.x1), Math.max(r.y0, r.y1));
+  return Object.entries(state.armies).filter(([id, st]) => {
+    if (!(st[P]?.n > 0)) return false;
+    const n = Object.entries(st).filter(([c, x]) => x.n > 0 && (c === P || isAtWar(state, P, c))).length, q = stackPos(id, P, 0, Math.min(2, n));
+    return q.x >= a.x && q.x <= b.x && q.y >= a.y && q.y <= b.y;
+  }).map(([id]) => id);
+}
+// Mete varias pilas en un ejército (respeta el tope de 24 divisiones). Devuelve { s, added, full }
+function addStacksToArmy(s0, ids, gid) {
+  let s = s0, added = 0, full = 0; const P = s0.playerCountry;
+  for (const id of ids) { const a = armyAt(s, id, P); if (!a || a.gen === gid) continue; const n = setStackArmy(s, id, gid); if (n === s) full++; else { s = n; added++; } }
+  return { s, added, full };
+}
+function finishBox(r) {
+  ui.boxSel = false;
+  const ids = stacksInBox(r), P = state.playerCountry;
+  if (!ids.length) { toast('No hay tropas tuyas dentro del rectángulo', 'warn'); return refresh(); }
+  buzz(12);
+  if (ui.armySel != null) {
+    const g = generalsOf(state).find(x => x.id === ui.armySel), x = addStacksToArmy(state, ids, ui.armySel);
+    toast(x.added ? `${x.added} pila${x.added > 1 ? 's' : ''} → ejército de ${g.name.split(' ').at(-1)}${x.full ? ` (${x.full} no caben: tope de ${ARMY_CAP} div.)` : ''}` : x.full ? `No caben: el ejército ya roza las ${ARMY_CAP} divisiones` : 'Esas pilas ya son de este ejército', x.added ? 'good' : 'warn');
+    return commit(x.s);
+  }
+  ui.boxPick = ids;
+  openSheet('armynew', armyNewSheetHtml());
+}
 function buzz(ms) { try { navigator.vibrate?.(ms); } catch (e) { /* sin vibración */ } }
 function setupGestures() {
   const svg = $('map');
@@ -6424,7 +6481,8 @@ function setupGestures() {
       const st = canDrag ? nearestOwnStack(e.clientX, e.clientY) : null;
       if (st) gesture.stack = st;
       gesture.canOrder = !!(st && st === ui.planSel);
-    } else if (gesture) { gesture.multi = true; if (gesture.drag) { gesture.drag = null; renderDrag(null); } }
+      gesture.box = boxMode();   // v38: con ⬚ (o en «Tropas ±») un dedo dibuja un rectángulo de selección; dos dedos mueven el mapa
+    } else if (gesture) { gesture.multi = true; if (gesture.drag) { gesture.drag = null; renderDrag(null); } if (gesture.box) { gesture.box = false; boxDraw(null); } }
   });
   svg.addEventListener('pointermove', (e) => {
     if (!pointers.has(e.pointerId)) return;
@@ -6433,6 +6491,10 @@ function setupGestures() {
     if (pointers.size === 1) {
       const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
       if (gesture) gesture.moved += Math.abs(dx) + Math.abs(dy);
+      if (gesture?.box && !gesture.multi) {
+        if (Math.hypot(e.clientX - gesture.x0, e.clientY - gesture.y0) > TOUCH.dragStartPx) { gesture.rect = { x0: gesture.x0, y0: gesture.y0, x1: e.clientX, y1: e.clientY }; boxDraw(gesture.rect); }
+        pointers.set(e.pointerId, { x: e.clientX, y: e.clientY }); return;
+      }
       if (gesture?.stack && gesture.canOrder && !gesture.multi) {
         if (!gesture.drag && Math.hypot(e.clientX - gesture.x0, e.clientY - gesture.y0) > TOUCH.dragStartPx) { gesture.drag = { from: gesture.stack }; buzz(8); }
         if (gesture.drag) {
@@ -6460,6 +6522,7 @@ function setupGestures() {
     if (pointers.size > 0 || !gesture) return;
     const g = gesture; gesture = null;
     if (g.drag) { finishDrag(g.drag); return; }
+    if (g.rect && !g.multi) { boxDraw(null); return finishBox(g.rect); }
     if (g.multi || g.moved > 10 || performance.now() - g.t0 > 450) return;
     const target = document.elementFromPoint(e.clientX, e.clientY);
     const regionEl = target && target.closest('[data-id]');
@@ -6480,7 +6543,7 @@ function setupGestures() {
     }
   };
   svg.addEventListener('pointerup', end);
-  svg.addEventListener('pointercancel', (e) => { pointers.delete(e.pointerId); if (gesture?.drag) renderDrag(null); gesture = null; });
+  svg.addEventListener('pointercancel', (e) => { pointers.delete(e.pointerId); if (gesture?.drag) renderDrag(null); boxDraw(null); gesture = null; });
   svg.addEventListener('wheel', (e) => {
     e.preventDefault();
     const b = mapBox();
@@ -7389,7 +7452,7 @@ function openSheet(kind, html) {
   $('backdrop').classList.add('open');
 }
 function closeSheet() {
-  sheetKind = null; ui.assign = null; ui.slotPick = null; ui.produce = null; ui.refit = null; ui.newFleet = null; ui.mission = null; ui.newLine = null;
+  sheetKind = null; ui.boxPick = null; ui.assign = null; ui.slotPick = null; ui.produce = null; ui.refit = null; ui.newFleet = null; ui.mission = null; ui.newLine = null;
   $('sheet').classList.remove('open');
   $('backdrop').classList.remove('open');
   ui.selected = null; ui.selectedKind = null;
@@ -7759,7 +7822,7 @@ function renderArmyLayer() {
   // tropas en marcha: la figura camina por el mapa entre los dos estados
   for (const m of state.moves) {
     if (m.owner !== P && !warring.has(m.owner)) continue;
-    const tot = (UI_MOVE_TOTAL[m.id] = Math.max(UI_MOVE_TOTAL[m.id] || 0, m.daysLeft + 1)), k = clamp(1 - (m.daysLeft - (ui.hour || 0) / 24) / tot, 0.08, 0.95);   // v37: la marcha avanza hora a hora
+    const tot = (UI_MOVE_TOTAL[m.id] = Math.max(UI_MOVE_TOTAL[m.id] || 0, m.daysLeft + 0.25)), k = clamp(1 - (m.daysLeft - ((ui.hour || 0) - (state.hour || 0)) / 24) / tot, 0.08, 0.95);   // v37: la marcha avanza hora a hora
     const a = REGION_BY_ID[m.from].labelAt, b = REGION_BY_ID[m.to].labelAt;
     arrow(m.from, m.to, 'army-move', armyColor(m.owner));
     soldierMark(g, a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k + 8, m.owner, m, 'walk' + (b.x < a.x ? ' left' : ''), false);
@@ -7804,7 +7867,7 @@ const PLAN_TOOLS = [['order', 'Órdenes'], ['front', 'Frente'], ['offense', 'Ofe
 function planHint() {
   const tool = ui.planTool || 'order', a = ui.planSel;
   if (tool === 'order') return 'Toca una figura tuya para darle órdenes.';
-  if (tool === 'assign') return 'Toca tus pilas para añadirlas al ejército (o quitarlas). Máximo 24 divisiones.';
+  if (tool === 'assign') return 'Toca pilas o arrastra un rectángulo para añadirlas (tocar una suya la quita). Dos dedos: mover el mapa.';
   if (tool === 'front') return 'Toca un estado del país enemigo (o de un posible enemigo, para prepararte).';
   if (tool === 'offense') return a ? `Desde ${REGION_BY_ID[a].name}: toca el objetivo (puede ser de un país con el que aún no estás en guerra).` : 'Toca el estado propio de salida.';
   return a ? `Desde ${REGION_BY_ID[a].name}: toca la costa enemiga.` : 'Toca un puerto propio con tropas.';
@@ -7901,6 +7964,7 @@ function armiesList() {
   return generalsOf(state).filter(g => !g.marshal && (genArmy(state, P, g).length || plansOf(state).some(x => x.general === g.id) || ui.armySel === g.id));
 }
 function renderArmyBar() {
+  $('btn-box')?.classList.toggle('on', boxMode());
   const el = $('army-bar'); if (!el) return;
   if (!state.armies) { el.style.display = 'none'; return; }
   el.style.display = '';
@@ -7930,7 +7994,8 @@ function armyPanelHtml() {
 }
 function armyNewSheetHtml() {
   const P = state.playerCountry, gs = generalsOf(state).filter(g => !g.marshal);
-  return `<h2>Nuevo ejército</h2><div class="sub">Como en HOI4: elige un general y luego toca en el mapa las pilas que mandará (hasta ${ARMY_CAP} divisiones). Sus planes solo moverán a esas tropas.</div>
+  const pick = ui.boxPick?.filter(id => armyAt(state, id, P)) || null, pn = pick ? pick.reduce((x, id) => x + armyAt(state, id, P).n, 0) : 0;
+  return `<h2>Nuevo ejército</h2><div class="sub">${pick ? `Has seleccionado ${pick.length} pila${pick.length > 1 ? 's' : ''} (${fmt1(pn)} div.${pn > ARMY_CAP ? `; caben ${ARMY_CAP}` : ''}). Elige el general que las mandará.` : `Como en HOI4: elige un general y luego toca en el mapa las pilas que mandará (o arrástrales un rectángulo), hasta ${ARMY_CAP} divisiones. Sus planes solo moverán a esas tropas.`}</div>
     ${gs.map(g => { const n = armyDivs(state, P, genArmy(state, P, g));
       return `<button class="opt gen-opt" data-act="armypick" data-v="${g.id}">${generalPortrait(g, 44)}<span><b>${generalLabel(g)} · nv. ${g.lvl}</b>
         <small>ataque ${g.atk} · defensa ${g.def} · planif. ${g.plan} · logíst. ${g.log}${g.traits.length ? ' · ' + g.traits.map(tr => GEN_TRAITS[tr].name).join(', ') : ''}${n ? ` · ya manda ${fmt1(n)} div.` : ''}</small></span></button>`; }).join('')}
@@ -8119,7 +8184,7 @@ function armyBlock(id) {
   const others = Object.entries(st).filter(([c, a]) => c !== P && a.n > 0);
   h += others.map(([c, a]) => `<div class="kv"><span>${countryDot(c)} ${countryName(c)}</span><span>${a.n} div. · fuerza ${Math.round(a.hp / a.n * 100)}% · org. ${Math.round(a.org * 100)}%</span></div><div class="mut" style="margin:-2px 0 4px">${compText(state, c, a)}</div>`).join('');
   const incoming = state.landBattles.filter(b => b.to === id);
-  h += incoming.map(b => `<div class="tag bad" style="margin:4px 0">${countryName(b.owner)} ataca desde ${REGION_BY_ID[b.from].name} · día ${b.days}</div>`).join('');
+  h += incoming.map(b => `<div class="tag bad" style="margin:4px 0">${countryName(b.owner)} ataca desde ${REGION_BY_ID[b.from].name} · ${fmtBattleTime(b.days)}</div>`).join('');
   h += airLine(id);
   h += supplyLine(id);
   if (mine) {
@@ -8233,9 +8298,9 @@ function landArmyHtml() {
       .replace(/<strong>[^<]*<\/strong>/, `<strong>${Math.round(surrenderProgress(state, c) * 100)}% de ${Math.round(surrenderLimit(c) * 100)}%</strong>`)).join('');
   }
   const battles = state.landBattles.filter(b => b.owner === P || defendersAt(state, b.to, b.owner).some(d => d.c === P));
-  if (battles.length) h += `<div class="section">Batallas terrestres</div>${battles.map(b => `<div class="alert"><div class="txt">${countryDot(b.owner)} ${REGION_BY_ID[b.from].name} → ${REGION_BY_ID[b.to].name}<small>día ${b.days} · bajas atacante ${fmt1(b.dmgA)} div. · defensor ${fmt1(b.dmgD)} div.</small></div><button data-go="${b.to}">Ver</button></div>`).join('')}`;
+  if (battles.length) h += `<div class="section">Batallas terrestres</div>${battles.map(b => `<div class="alert"><div class="txt">${countryDot(b.owner)} ${REGION_BY_ID[b.from].name} → ${REGION_BY_ID[b.to].name}<small>${fmtBattleTime(b.days)} · bajas atacante ${fmt1(b.dmgA)} div. · defensor ${fmt1(b.dmgD)} div.</small></div><button data-go="${b.to}">Ver</button></div>`).join('')}`;
   const moving = state.moves.filter(m => m.owner === P);
-  if (moving.length) h += `<div class="section">En marcha</div>${moving.map(m => `<div class="kv"><span>${m.n} div. ${REGION_BY_ID[m.from].name} → ${REGION_BY_ID[m.to].name}</span><span>${m.daysLeft} d</span></div>`).join('')}`;
+  if (moving.length) h += `<div class="section">En marcha</div>${moving.map(m => `<div class="kv"><span>${m.n} div. ${REGION_BY_ID[m.from].name} → ${REGION_BY_ID[m.to].name}</span><span>${fmtBattleTime(m.daysLeft, true)}</span></div>`).join('')}`;
   h += `<div class="section">Dónde están</div>${stacks.map(({ id, a }) => `<div class="alert"><div class="txt">${REGION_BY_ID[id].name}<small>${compText(state, P, a)}</small><small>fuerza ${Math.round(a.hp / a.n * 100)}% · org. ${Math.round(a.org * 100)}%${supplyRatio(state, P, id) < 0.995 ? ` · <span style="color:${supplyRatio(state, P, id) < 0.5 ? 'var(--bad)' : 'var(--warn)'}">suministro ${Math.round(supplyRatio(state, P, id) * 100)}%</span>` : ''}${inBattleFrom(state, id, P) ? ' · atacando' : ''}</small></div><button data-go="${id}">Ver</button></div>`).join('') || '<div class="empty">No tienes divisiones.</div>'}`;
   return h;
 }
@@ -8478,6 +8543,16 @@ function tick(n) {
   showNextEvent();
   return r.events;
 }
+function tickQuarter() {
+  const r = advanceQuarter(state);
+  state = r.state;
+  refresh();
+  const loud = r.events.filter(e => !e.quiet);
+  loud.slice(0, 3).forEach(e => toast(e.text, e.type));
+  if (loud.length > 3) toast(`+${loud.length - 3} eventos más en Informes y Registro.`);
+  showNextEvent();
+  return r.events;
+}
 function manualAdvance(n) { tick(n); saveGame(state); }
 // Abre el siguiente evento pendiente (pausa el avance automático)
 function showNextEvent() {
@@ -8486,21 +8561,22 @@ function showNextEvent() {
   if (ui.playing) setPlaying(false);
   ui.eventId = e.id; openSheet('event', eventSheetHtml());
 }
-/* v37: reloj por horas como en HOI4. La simulación sigue siendo diaria (a las 00:00), pero el reloj avanza hora a hora,
+/* v37/v38: reloj por horas como en HOI4. Combate y marchas se resuelven cada 6 h; lo económico, una vez al día (00:00). El reloj avanza hora a hora,
    las marchas se dibujan avanzando y hay 5 velocidades; con la pausa automática el juego se detiene ante lo importante. */
 const AUTO_PAUSE_RE = /declara la guerra|te declara|rodead|capitula|Has perdido|perdemos|pierdes|invade/i;
 function hourStep() {
   if (!ui.playing || !state) return;
   ui.hour = (ui.hour || 0) + 1;
-  if (ui.hour >= 24) {
-    ui.hour = 0;
-    const evs = tick(1);
-    if (state.day % CONFIG.autosaveEveryDays === 0) saveGame(state);
+  if (ui.hour % (24 / LAND_STEPS) === 0) {   // v38: cada 6 h se resuelve un turno de combate y marchas
+    const newDay = ui.hour >= 24;
+    const evs = tickQuarter();
+    ui.hour = state.hour || 0;
+    if (newDay && state.day % CONFIG.autosaveEveryDays === 0) saveGame(state);
     const stop = ui.autoPause !== false && evs.find(e => e.important && (e.type === 'bad' || AUTO_PAUSE_RE.test(e.text || '')));
     if (stop && ui.playing) { setPlaying(false); toast('⏸ Pausa: ' + stop.text, 'warn'); }
   } else {
     renderClock();
-    if (ui.hour % 6 === 0 && state.moves?.length) renderArmyLayer();
+    if (state.moves?.length) renderArmyLayer();
   }
   if (ui.playing) ui.timer = setTimeout(hourStep, CONFIG.hourMs[ui.speed] || 40);
 }
@@ -8579,7 +8655,7 @@ function rotateHint() {
   d.innerHTML = '<span style="font-size:28px">📱↻</span><div style="flex:1"><b>Gira el teléfono</b><div class="mut">Frente 1939 está pensado para jugarse en horizontal, como un juego de estrategia de escritorio.</div></div><button>OK</button>';
   d.querySelector('button').onclick = () => d.remove(); document.body.appendChild(d);
 }
-function renderAll() { rotateHint(); $('battle-fx').innerHTML = ''; renderBattleFx(); ui.ownerSig = ''; renderHud(); renderNav(); renderMapColors(); setView(ui.view); if (ui.tab !== 'map') switchTab(ui.tab); }
+function renderAll() { rotateHint(); if (state && Math.floor((ui.hour || 0) / 6) * 6 !== (state.hour || 0)) ui.hour = state.hour || 0; $('battle-fx').innerHTML = ''; renderBattleFx(); ui.ownerSig = ''; renderHud(); renderNav(); renderMapColors(); setView(ui.view); if (ui.tab !== 'map') switchTab(ui.tab); }
 
 /* ---------- Acciones (botones con data-act) ---------- */
 function onAct(el) {
@@ -8612,8 +8688,10 @@ function onAct(el) {
     case 'armyclose': ui.armySel = null; if (ui.planTool === 'assign') ui.planTool = 'order'; ui.planSel = null; return refresh();
     case 'armytool': ui.mode = 'plans'; ui.planTool = v === 'done' || (ui.planTool === v && v === 'assign') ? 'order' : v; ui.planSel = null; return refresh();
     case 'armynew': return openSheet('armynew', armyNewSheetHtml());
-    case 'armypick': { ui.armySel = parseInt(v, 10); ui.mode = 'plans'; ui.planTool = 'assign'; ui.planSel = null; closeSheet(); if (ui.tab !== 'map') switchTab('map');
-      toast('Ahora toca en el mapa las pilas que mandará este general', 'good'); return refresh(); }
+    case 'armypick': { const gid = parseInt(v, 10), pick = ui.boxPick; ui.boxPick = null; ui.armySel = gid; ui.mode = 'plans'; ui.planSel = null; closeSheet(); if (ui.tab !== 'map') switchTab('map');
+      if (pick?.length) { const x = addStacksToArmy(state, pick, gid); ui.planTool = 'order'; toast(`Ejército creado con ${x.added} pila${x.added === 1 ? '' : 's'}${x.full ? ` (${x.full} no caben)` : ''}. Ahora dibújale un plan.`, 'good'); return commit(x.s); }
+      ui.planTool = 'assign'; toast('Toca las pilas que mandará este general o arrástrales un rectángulo', 'good'); return refresh(); }
+    case 'boxsel': ui.boxSel = !ui.boxSel; if (ui.boxSel) toast('Arrastra un rectángulo sobre tus tropas (dos dedos para mover el mapa)'); return refresh();
     case 'armyrun': { let n = state; for (const x of plansOf(state).filter(y => y.general === ui.armySel)) n = updatePlan(n, x.id, { active: v === '1' }); toast(v === '1' ? 'El ejército ejecuta sus planes' : 'Planes del ejército detenidos', v === '1' ? 'good' : ''); return commit(n); }
     case 'armygo': { const g = generalsOf(state).find(x => x.id === ui.armySel), hq = g && armyHQ(state, g); if (hq) { centerOnRegion(hq, Math.max(ui.view.s, CONFIG.labelZoom * 1.4)); refresh(); } return; }
     case 'armydisband': { const id2 = ui.armySel; ui.armySel = null; if (ui.planTool === 'assign') ui.planTool = 'order'; toast('Ejército disuelto: sus tropas quedan sin general'); return commit(disbandArmy(state, id2)); }
@@ -8844,6 +8922,7 @@ function wireEvents() {
   $('plan-bar').addEventListener('click', handler);   // v29: faltaba: los botones de la barra de planes no respondían
   $('unit-box').addEventListener('click', handler);
   $('army-bar').addEventListener('click', handler);   // v37
+  $('btn-box').addEventListener('click', handler);   // v38
   // v31: deslizar la hoja hacia abajo la arrastra con el dedo; más de 90 px (o un gesto rápido) la cierra
   const sheet = $('sheet'); let sy = null, st0 = 0, dy = 0;
   $('sheet-x').addEventListener('click', closeSheet);
