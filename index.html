@@ -165,6 +165,33 @@
   nav.bottom svg { width: 22px; height: 22px; }
   nav.bottom button.active { color: var(--gold); }
 
+  /* ---------- v37: barra de ejércitos (estilo HOI4) ---------- */
+  .army-bar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; gap: 4px; overflow-x: auto; padding: 4px 6px calc(4px + env(safe-area-inset-bottom, 0px)); scrollbar-width: none; background: linear-gradient(rgba(0,0,0,0), rgba(0,0,0,.55)); pointer-events: auto; }
+  .army-bar::-webkit-scrollbar { display: none; }
+  .acard { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; min-height: 50px; padding: 3px 10px 3px 3px; background: rgba(18,22,28,.94); border: 1px solid #3a4656; border-radius: 8px; text-align: left; font-weight: 600; }
+  .acard span { display: flex; flex-direction: column; line-height: 1.15; }
+  .acard small { font-size: 14px; color: var(--muted); font-weight: 400; }
+  .acard i { display: block; width: 64px; height: 4px; background: #333; border-radius: 2px; margin-top: 2px; overflow: hidden; } .acard i em { display: block; height: 100%; background: #6fae5a; }
+  .acard.on { border-color: var(--gold); box-shadow: 0 0 0 2px rgba(201,162,74,.4); }
+  .acard.add { border-style: dashed; color: var(--gold); padding-left: 10px; } .acard.add > b { font-size: 22px; }
+  .acard.info { opacity: .8; border-style: dotted; }
+  .acard .gen-face, .acard .gen-photo { flex: 0 0 auto; }
+  .unit-box, .plan-bar { bottom: 62px !important; }
+  .plan-bar.apanel { border: 2px solid var(--gold); background: rgba(18,22,28,.96); }
+  .apanel-head { display: flex; align-items: center; gap: 8px; padding: 2px 2px 4px; } .apanel-head small { display: block; font-size: 14px; color: var(--muted); font-weight: 400; }
+  .apanel-head button { width: 44px; padding: 0; flex: 0 0 44px; }
+  .plan-bar.apanel .plan-tools { display: flex; gap: 4px; } .plan-bar.apanel .plan-tools button { flex: 1 1 0; padding: 0 4px; min-width: 0; }
+  .plan-bar.apanel .plan-hint { font-size: 14px; color: var(--muted); padding: 2px 2px 0; }
+  .aplans { display: flex; gap: 4px; flex: 0 0 auto; }
+  .amini { display: flex; align-items: center; gap: 8px; } .amini b { white-space: nowrap; color: var(--gold); } .amini span { flex: 1; min-width: 0; font-size: 14px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .amini button { flex: 0 0 auto; }
+  .aline { display: flex; align-items: center; gap: 6px; margin-top: 4px; } .aline .plan-hint { flex: 1; min-width: 0; }
+  .apanel-head > div b, .apanel-head > div small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .aplan { display: inline-flex; align-items: center; gap: 4px; padding: 0 0 0 8px; border: 1px solid var(--line); border-radius: 6px; font-size: 14px; }
+  .aplan.on { border-color: var(--good); } .aplan button { min-height: 36px; min-width: 36px; padding: 0; border: 0; background: transparent; color: var(--muted); }
+  #btn-autopause { font-size: 14px; padding: 0 8px; } #btn-autopause.on { color: var(--gold); border-color: var(--gold); }
+  #btn-slow, #btn-fast { width: 44px; padding: 0; font-size: 20px; }
+  #panel-x { display: none; }
+
   /* ---------- Bottom sheet ---------- */
   .backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.4); opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 10; }
   .backdrop.open { opacity: 1; pointer-events: auto; }
@@ -350,6 +377,7 @@
   .drag-over { fill: rgba(255,255,255,.12); stroke-width: 2; vector-effect: non-scaling-stroke; } .drag-over.go { stroke: #6fd36b; } .drag-over.hit { stroke: #ff5a4a; fill: rgba(255,80,60,.18); } .drag-over.no { stroke: #888; }
   .soldier.own.sel .sold-fig { filter: drop-shadow(0 0 2px #ffe27a) drop-shadow(0 0 3px #ffe27a); }
   .sold-gen.army { fill: #e8d9a8; font-weight: 400; }
+  .army-hl { fill: rgba(240,199,90,.18); stroke: #f0c75a; stroke-width: 1.4; stroke-dasharray: 3 2; pointer-events: none; }
   .sold-gen { font-size: 7px; fill: #f0c75a; stroke: #111; stroke-width: .5; paint-order: stroke; font-weight: 800; pointer-events: none; }
   .unit-box { position: absolute; z-index: 6; left: 6px; right: 66px; bottom: 6px; background: rgba(18,22,28,.94); border: 2px solid var(--gold); border-radius: 6px; padding: 4px; pointer-events: auto; box-shadow: 0 4px 14px rgba(0,0,0,.5); }
   .ubox-top { display: flex; align-items: center; gap: 8px; }
@@ -492,6 +520,36 @@
   .branch > div { flex: 1; } .branch small { display: block; color: var(--muted); font-size: 14px; }
   .mark-net { fill: none; stroke: #8fc3ff; stroke-width: 2; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
   .mark-disputed { fill: none; stroke: #e07b39; stroke-width: 2.5; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; }
+  /* ---------- v37: horizontal (como se juega): HUD en una fila, menú a la izquierda, paneles laterales sobre el mapa ---------- */
+  @media (orientation: landscape) {
+    #app { max-width: none; display: grid; grid-template-columns: calc(78px + env(safe-area-inset-left, 0px)) 1fr; grid-template-rows: auto 1fr; }
+    .hud { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; padding: calc(env(safe-area-inset-top) + 3px) calc(8px + env(safe-area-inset-right, 0px)) 3px calc(8px + env(safe-area-inset-left, 0px)); }
+    .hud-row { flex: 1; min-width: 0; } .hud-row.time-row { flex: 0 0 auto; margin-top: 0; }
+    .badge { flex-basis: 40px; width: 40px; height: 40px; min-width: 40px; }
+    .res { flex: 0 0 auto; min-width: 70px; padding: 2px 6px; } .res .inc { display: none; }
+    .date { min-width: 150px; } .date b { font-size: 15px; }
+    nav.bottom { grid-row: 2; grid-column: 1; flex-direction: column; height: auto; border-top: 0; border-right: 1px solid var(--line); padding: 0 0 0 env(safe-area-inset-left, 0px); overflow-y: auto; }
+    nav.bottom button { flex: 1 1 0; min-height: 44px; gap: 1px; }
+    nav.bottom svg { width: 20px; height: 20px; }
+    main { grid-row: 2; grid-column: 2; }
+    #view-map { display: block !important; }
+    .view:not(#view-map).active { right: auto; width: min(580px, 62%); z-index: 9; background: var(--panel-solid); border-right: 2px solid var(--gold); box-shadow: 8px 0 20px rgba(0,0,0,.5); }
+    #app.panel-open #panel-x { display: block; position: absolute; z-index: 10; top: 6px; left: calc(min(580px, 62%) - 52px); width: 44px; padding: 0; border-radius: 22px; }
+    .sheet { left: auto; right: 0; top: 0; bottom: 0; margin: 0; width: min(460px, 50vw); max-width: none; max-height: none; border-radius: 0; border-top: 0; border-left: 2px solid var(--gold); transform: translateX(105%); padding-bottom: 18px; }
+    .sheet.open { transform: none; }
+    .sheet .grab { display: none; }
+    .backdrop.open { background: rgba(0,0,0,.12); }
+    .unit-box, .plan-bar { right: auto !important; width: min(600px, 70%); }
+    #toasts { left: auto; right: 64px; top: 56px; max-width: 400px; }
+    .plan-bar.apanel .plan-hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .unit-box, .plan-bar { width: min(560px, 66%); }
+    .map-ui { right: 60px; }
+    .zoom-btns { top: 8px; }
+    #outliner-btn { top: 62%; }
+  }
+  .rotate-hint { position: fixed; inset: auto 8px calc(70px + env(safe-area-inset-bottom)) 8px; z-index: 45; background: var(--panel-solid); border: 2px solid var(--gold); border-radius: 12px; padding: 10px 12px; display: flex; gap: 10px; align-items: center; }
+  @media (orientation: landscape) { .rotate-hint { display: none; } }
+
 </style>
 </head>
 <body>
@@ -505,14 +563,15 @@
     <div class="hud-row time-row">
       <div class="date" id="date"></div>
       <button id="btn-play" aria-label="Pausa / reanudar"></button>
+      <button id="btn-slow" aria-label="Más lento">−</button>
       <button id="btn-speed" aria-label="Velocidad"><span class="speed" id="speed-ind"></span></button>
-      <button id="btn-day1">+1</button>
-      <button id="btn-day7">+7</button>
-      <button id="btn-day30" class="gold">+30</button>
+      <button id="btn-fast" aria-label="Más rápido">+</button>
+      <button id="btn-autopause" aria-label="Pausa automática"></button>
     </div>
   </header>
 
   <main>
+    <button id="panel-x" aria-label="Volver al mapa">✕</button>
     <section class="view active" id="view-map">
       <svg id="map" xmlns="http://www.w3.org/2000/svg">
         <defs>
@@ -551,6 +610,7 @@
       </div>
       <div class="plan-bar" id="plan-bar" style="display:none"></div>
       <div class="unit-box" id="unit-box" style="display:none"></div>
+      <div class="army-bar" id="army-bar"></div>
       <div class="zoom-btns"><button id="btn-zin" aria-label="Acercar">+</button><button id="btn-zout" aria-label="Alejar">−</button></div>
       <button id="outliner-btn" aria-label="Resumen">RESUMEN <span class="count" id="alert-count">0</span></button>
     </section>
@@ -579,12 +639,12 @@
 const CONFIG = {
   saveKey: 'frente1939_save',
   legacySaveKeys: ['mareas_de_ceniza_save'],  // guardado de la v1 (mapa ficticio)
-  schemaVersion: 30,
+  schemaVersion: 31,
   defaultSeed: 19390901,
   startDateUTC: Date.UTC(1939, 8, 1),          // escenario de prueba (y guardados anteriores a la v14)
   politicalPowerPerDay: 2,                     // [DISEÑO]
   regionYieldPerDay: 1,                        // multiplicador de recursos de regiones propias
-  speedMs: { 1: 1000, 2: 450, 3: 150 },        // ms por día en avance automático
+  hourMs: { 1: 170, 2: 85, 3: 40, 4: 16, 5: 5 }, // v37: ms por hora de juego, 5 velocidades como en HOI4 (un día = 24 horas: 4 s a velocidad 1)
   autosaveEveryDays: 7,
   alertResistance: 50,                         // umbral de "resistencia alta" en el resumen
   labelZoom: 1.3,                              // px por unidad de mapa a partir de la cual se ven regiones
@@ -1628,7 +1688,7 @@ function splitArmy(a, n) {
   n = Math.min(n, a.n);
   const hp = a.hp * n / a.n, t = takeComp(a.t ||= {}, n);
   a.n -= n; a.hp -= hp;
-  return { n, hp, org: a.org, t };
+  return { n, hp, org: a.org, t, gen: a.gen };
 }
 
 const TIMELINE = [
@@ -3953,9 +4013,11 @@ function resolveEvent(state, eventId, optIdx) {
 
 /* ---------- Guerra terrestre ---------- */
 function armyAt(s, id, c) { return (s.armies[id] || {})[c] || null; }
-function addArmy(s, id, c, n, hp, org, t) {
+function addArmy(s, id, c, n, hp, org, t, gen) {
   if (n <= 0) return;
   const a = ((s.armies[id] ||= {})[c] ||= { n: 0, hp: 0, org: 1, t: {} });
+  // v37: a.gen = ejército (general) al que pertenece la pila; al juntarse, la pila de destino conserva el suyo
+  if (gen != null && (a.n <= 0 || a.gen == null)) a.gen = gen;
   const tot = a.hp + hp;
   a.org = tot > 0 ? (a.org * a.hp + org * hp) / tot : 1;
   a.dig = tot > 0 ? ((a.dig || 0) * a.hp) / tot : 0;   // v25: los recién llegados no están atrincherados
@@ -4195,7 +4257,7 @@ function splitArmyPick(a, pick) {
   }
   n = Math.min(n, a.n); const hp = a.hp * n / Math.max(1e-9, a.n);
   a.n -= n; a.hp -= hp;
-  return { n, hp, org: a.org, t: out };
+  return { n, hp, org: a.org, t: out, gen: a.gen };
 }
 function stackComp(s, c, a) {   // filas para la interfaz: [plantilla, cuántas]
   const rows = Object.entries(a.t || {}).filter(([, q]) => q > 0).map(([k, q]) => [k, q]);
@@ -4211,7 +4273,7 @@ function orderMove(s0, c, from, to, frac, pick) {
   if (pick && pickN < 1) return s0;
   const n = pick ? pickN : frac >= 1 ? st.n : Math.max(1, Math.floor(st.n * frac));
   const pc = pick && pickN < st.n ? splitArmyPick(st, pick) : splitArmy(st, n);
-  const gens = pc.n >= st.n ? genListOf(s, c).filter(g => !g.marshal && g.at === from) : [];
+  const gens = pc.n >= st.n && c !== s.playerCountry ? genListOf(s, c).filter(g => !g.marshal && g.at === from) : [];
   for (const g of gens) g.at = null;
   s.moves.push({ id: s.nextId++, owner: c, from, to, ...pc, daysLeft: t.days, ...(gens.length ? { gens: gens.map(g => g.id) } : {}) });
   if (st.n <= 0) removeArmy(s, from, c);
@@ -4276,7 +4338,7 @@ function retreatStack(s, id, c, ev) {
   const opts = REGION_BY_ID[id].neighbors.filter(nb => { const o = s.regions[nb].ownerCountry; return (o === c || friendly(s, c, o)) && !isAtWar(s, c, o); });
   if (!opts.length) {
     const keep = Math.floor(a.n * (1 - LAND.encircleLoss)), cap = capitalOf(s, c);
-    if (keep > 0 && cap && cap !== id) addArmy(s, cap, c, keep, a.hp * keep / a.n, 0, takeComp({ ...a.t }, keep));
+    if (keep > 0 && cap && cap !== id) addArmy(s, cap, c, keep, a.hp * keep / a.n, 0, takeComp({ ...a.t }, keep), a.gen);
     ev.push({ region: id, type: c === s.playerCountry ? 'bad' : 'good', important: true, text: `${divsText(a.n)} de ${countryName(c)} ${a.n > 1 ? 'rodeadas y destruidas' : 'rodeada y destruida'} en ${REGION_BY_ID[id].name}.` });
     return;
   }
@@ -4292,7 +4354,7 @@ function retreatStack(s, id, c, ev) {
     const n = i === dests.length - 1 ? left : Math.ceil(a.n / dests.length);
     if (n <= 0) return;
     const pc = i === dests.length - 1 ? a : splitArmy(a, n);
-    addArmy(s, d.nb, c, pc.n, pc.hp, 0, pc.t); left -= n;
+    addArmy(s, d.nb, c, pc.n, pc.hp, 0, pc.t, pc.gen); left -= n;
   });
 }
 // v31: ataque con divisiones elegidas. b.pick = { plantilla: cuántas } comprometidas; solo ellas combaten
@@ -4321,13 +4383,13 @@ function landBattleCore(s, b, ev, att, real) {
       const pc = splitArmyPick(real, pickOfStack(att));
       genFollow(s, b.owner, b.from, b.to, 1, 0);   // el general avanza con la punta de lanza
       if (real.n <= 0) removeArmy(s, b.from, b.owner);
-      addArmy(s, b.to, b.owner, pc.n, pc.hp, org ?? att.org, pc.t);
+      addArmy(s, b.to, b.owner, pc.n, pc.hp, org ?? att.org, pc.t, pc.gen);
       captureRegion(s, b.to, b.owner, ev); return;
     }
     const pc = splitArmy(att, Math.max(1, Math.ceil(att.n * LAND.advanceShare)));
     genFollow(s, b.owner, b.from, b.to, 1, 0);
     if (att.n <= 0) removeArmy(s, b.from, b.owner);
-    addArmy(s, b.to, b.owner, pc.n, pc.hp, org ?? pc.org, pc.t);
+    addArmy(s, b.to, b.owner, pc.n, pc.hp, org ?? pc.org, pc.t, pc.gen);
     captureRegion(s, b.to, b.owner, ev);
   };
   // con divisiones elegidas: pasar las bajas de la pila virtual a la real
@@ -4444,11 +4506,14 @@ function timelineDay(s, ev) {
 }
 // Despliegue de la IA: reparte las divisiones por el frente según la amenaza de cada región (sin "bola de la muerte").
 // weights: región del frente → peso. Las demás regiones guardan 1 división (si alcanza). Los sobrantes avanzan un salto hacia el déficit.
-function aiDeploy(s, c, own, weights) {
+function aiDeploy(s, c, own, weights, only) {
+  // v37: only (definido) = solo las pilas de ese ejército (null = pilas sin ejército)
+  const mine = (a) => a && (only === undefined || (a.gen ?? null) === only);
+  if (only !== undefined) weights = Object.fromEntries(Object.entries(weights).filter(([id]) => { const a = armyAt(s, id, c); return !a || mine(a); }));   // no meterse en pilas de otro ejército
   const front = Object.keys(weights); if (!front.length) return;
   const busy = new Set(s.landBattles.filter(b => b.owner === c).map(b => b.from));
-  const have = {}; for (const id of own) have[id] = armyAt(s, id, c)?.n || 0;
-  for (const m of s.moves) if (m.owner === c && have[m.to] != null) have[m.to] += m.n;
+  const have = {}; for (const id of own) { const a = armyAt(s, id, c); have[id] = mine(a) ? a.n : 0; }
+  for (const m of s.moves) if (m.owner === c && have[m.to] != null && mine(m)) have[m.to] += m.n;
   const total = Object.values(have).reduce((a, b) => a + b, 0);
   const rear = own.filter(id => weights[id] == null);
   const rearKeep = total > rear.length * 3 ? Math.max(1, Math.floor(total * LAND.aiRearShare / Math.max(1, rear.length))) : 0;   // v19: defensa en profundidad
@@ -4461,7 +4526,7 @@ function aiDeploy(s, c, own, weights) {
   while (q.length) { const id = q.shift(); for (const nb of REGION_BY_ID[id].neighbors) if (dist[nb] == null && s.regions[nb].ownerCountry === c) { dist[nb] = dist[id] + 1; q.push(nb); } }
   for (const id of own) {
     const a = armyAt(s, id, c);
-    if (!a || busy.has(id) || !dist[id]) continue;
+    if (!mine(a) || busy.has(id) || !dist[id]) continue;
     const n = Math.min(a.n, Math.floor(have[id] - want[id]));
     if (n < 1) continue;
     const next = REGION_BY_ID[id].neighbors.filter(nb => dist[nb] === dist[id] - 1)[0];
@@ -4655,7 +4720,7 @@ function offenseNext(s, pl) {
 function invasionSources(s) { const P = s.playerCountry; return ownedRegions(s, P).filter(id => REGION_BY_ID[id].coast && REGION_BY_ID[id].seaZones.length); }
 function invasionTargetsFrom(s, from) {
   const P = s.playerCountry, zs = new Set(REGION_BY_ID[from].seaZones);
-  return Object.keys(s.regions).filter(id => REGION_BY_ID[id].coast && isAtWar(s, P, s.regions[id].ownerCountry) && REGION_BY_ID[id].seaZones.some(z => zs.has(z) || SEA_BY_ID[z].neighbors.some(n => zs.has(n))));
+  return Object.keys(s.regions).filter(id => REGION_BY_ID[id].coast && s.regions[id].ownerCountry !== P && !(friendly(s, P, s.regions[id].ownerCountry) && !isAtWar(s, P, s.regions[id].ownerCountry)) && REGION_BY_ID[id].seaZones.some(z => zs.has(z) || SEA_BY_ID[z].neighbors.some(n => zs.has(n))));
 }
 function addPlan(s0, plan) {
   const s = clone(s0);
@@ -4675,8 +4740,9 @@ function planDay(s, ev) {
   if (!plans.length) return;
   // 1) planes terminados o imposibles
   for (const pl of plans) {
+    pl.waiting = (pl.type === 'offense' || pl.type === 'invasion') && !isAtWar(s, P, s.regions[pl.to].ownerCountry) && !friendly(s, P, s.regions[pl.to].ownerCountry);   // v37: plan preparado antes de la guerra
     if ((pl.type === 'offense' || pl.type === 'invasion') && s.regions[pl.to].ownerCountry === P) { pl.done = true; ev.push({ type: 'good', important: true, region: pl.to, text: `Plan cumplido: ${planName(s, pl)}.` }); }
-    else if ((pl.type === 'offense' || pl.type === 'invasion') && !isAtWar(s, P, s.regions[pl.to].ownerCountry)) { pl.done = true; ev.push({ type: '', region: pl.to, text: `Plan terminado (ya no hay guerra con ${countryName(s.regions[pl.to].ownerCountry)}): ${planName(s, pl)}.` }); }
+    else if ((pl.type === 'offense' || pl.type === 'invasion') && friendly(s, P, s.regions[pl.to].ownerCountry) && !isAtWar(s, P, s.regions[pl.to].ownerCountry)) { pl.done = true; ev.push({ type: '', region: pl.to, text: `Plan terminado (ya no hay guerra con ${countryName(s.regions[pl.to].ownerCountry)}): ${planName(s, pl)}.` }); }
     if (pl.type === 'front' && !isAtWar(s, P, pl.enemy) && !frontRegions(s, pl.enemy).length) pl.idle = true; else pl.idle = false;
   }
   s.plans = plans.filter(x => !x.done);
@@ -4685,20 +4751,29 @@ function planDay(s, ev) {
   const own = ownedRegions(s, P);
   // 2) despliegue en los frentes activos (y refuerzo de las puntas de lanza de las ofensivas)
   const offTargets = act.filter(x => x.type === 'offense').map(x => ({ pl: x, t: offenseNext(s, x) })).filter(x => x.t);
+  // v37: antes de la guerra, la ofensiva despliega sus tropas en la frontera de salida
+  const prepTargets = act.filter(x => x.type === 'offense' && x.waiting).map(x => ({ pl: x, t: (landPath(x.from, x.to) || []).find(id => s.regions[id].ownerCountry !== P && !friendly(s, P, s.regions[id].ownerCountry)) })).filter(x => x.t);
   if (s.day % PLANS.deployEvery === 0) {
+    // cada ejército despliega solo sus divisiones en los planes que lleva; los planes sin general usan las pilas sin ejército
+    const groups = [...new Set(act.map(x => x.general ?? null))];
+    for (const gk of groups) {
+    const mineP = (x) => (x.general ?? null) === gk;
     const w = {};
-    for (const pl of act.filter(x => x.type === 'front')) for (const id of frontRegions(s, pl.enemy)) w[id] = (w[id] || 0) + PLANS.prio[pl.prio] * (1 + REGION_BY_ID[id].neighbors.reduce((t, nb) => t + (s.regions[nb].ownerCountry === pl.enemy ? (armyAt(s, nb, pl.enemy)?.n || 0) : 0), 0) / 5);
-    for (const { t: tg } of offTargets) for (const nb of REGION_BY_ID[tg].neighbors) if (s.regions[nb].ownerCountry === P) w[nb] = (w[nb] || 1) * PLANS.spearhead;
-    for (const pl of act.filter(x => x.type === 'invasion')) w[pl.from] = (w[pl.from] || 1) + (pl.n || 4) / 2;
+    for (const pl of act.filter(x => x.type === 'front' && mineP(x))) for (const id of frontRegions(s, pl.enemy)) w[id] = (w[id] || 0) + PLANS.prio[pl.prio] * (1 + REGION_BY_ID[id].neighbors.reduce((t, nb) => t + (s.regions[nb].ownerCountry === pl.enemy ? (armyAt(s, nb, pl.enemy)?.n || 0) : 0), 0) / 5);
+    for (const { pl, t: tg } of [...offTargets, ...prepTargets]) if (mineP(pl)) for (const nb of REGION_BY_ID[tg].neighbors) if (s.regions[nb].ownerCountry === P) w[nb] = (w[nb] || 1) * PLANS.spearhead;
+    for (const pl of act.filter(x => x.type === 'invasion' && mineP(x))) w[pl.from] = (w[pl.from] || 1) + (pl.n || 4) / 2;
     // v24: las fronteras con otros enemigos en guerra sin plan propio no se vacían (antes todo el ejército se iba al frente del plan)
-    const covered = new Set(act.filter(x => x.type === 'front').map(x => x.enemy));
-    const guard = borderWeights(s, P, own, o => isAtWar(s, P, o) && !covered.has(o));
-    for (const [id, v] of Object.entries(guard)) if (w[id] == null) w[id] = v * PLANS.guard;
-    if (Object.keys(w).length) aiDeploy(s, P, own, w);
+    if (gk === null) {
+      const covered = new Set(act.filter(x => x.type === 'front').map(x => x.enemy));
+      const guard = borderWeights(s, P, own, o => isAtWar(s, P, o) && !covered.has(o));
+      for (const [id, v] of Object.entries(guard)) if (w[id] == null) w[id] = v * PLANS.guard;
+    }
+    if (Object.keys(w).length) aiDeploy(s, P, own, w, gk === null && !generalsOf(s).some(g => genArmy(s, P, g).length) ? undefined : gk);
+    }
   }
   // 3) ofensivas: atacar el siguiente estado del camino desde todas las pilas listas vecinas
   for (const { pl, t: tg } of offTargets) {
-    const froms = REGION_BY_ID[tg].neighbors.filter(id => { const a = armyAt(s, id, P); return s.regions[id].ownerCountry === P && a && a.n >= 1 && a.org >= PLANS.minOrg && !inBattleFrom(s, id, P); });
+    const froms = REGION_BY_ID[tg].neighbors.filter(id => { const a = armyAt(s, id, P); return s.regions[id].ownerCountry === P && a && a.n >= 1 && a.org >= PLANS.minOrg && !inBattleFrom(s, id, P) && (pl.general == null || a.gen === pl.general); });
     if (!froms.length) continue;
     if (battleOddsMulti(s, P, froms, tg) < PLANS.need[pl.need]) continue;
     for (const f of froms) s.landBattles.push({ id: s.nextId++, owner: P, from: f, to: tg, startDay: s.day, days: 0, dmgA: 0, dmgD: 0 });
@@ -4771,9 +4846,12 @@ function generalsOf(s) { return s.generals ||= []; }
    g.at = estado donde está su pila. El general se mueve con ella (marchas y avances tras una victoria);
    si la pila desaparece, pasa a la pila propia más cercana (hasta 2 saltos) o queda sin destino. */
 function genListOf(s, c) { return c === s.playerCountry ? generalsOf(s) : (s.aiGen?.[c] || []); }
-function generalAt(s, c, id) { return genListOf(s, c).find(g => !g.marshal && g.at === id) || null; }
-function genFollow(s, c, from, to, moverN, restN) {   // el general va con la parte mayor
-  if (moverN < restN) return; for (const g of genListOf(s, c)) if (!g.marshal && g.at === from) g.at = to;
+function generalAt(s, c, id) {
+  if (c === s.playerCountry) { const gid = s.armies[id]?.[c]?.gen; return gid == null ? null : generalsOf(s).find(g => g.id === gid && !g.marshal) || null; }
+  return genListOf(s, c).find(g => !g.marshal && g.at === id) || null;
+}
+function genFollow(s, c, from, to, moverN, restN) {   // IA: el general va con la parte mayor (el jugador usa las etiquetas de las pilas)
+  if (c === s.playerCountry || moverN < restN) return; for (const g of genListOf(s, c)) if (!g.marshal && g.at === from) g.at = to;
 }
 function genRelocateDay(s) {
   const fix = (c, gens) => {
@@ -4786,12 +4864,12 @@ function genRelocateDay(s) {
       g.at = best?.id || null;
     }
   };
-  fix(s.playerCountry, generalsOf(s));
   for (const [c, gens] of Object.entries(s.aiGen || {})) fix(c, gens);
 }
 // v34: ejército del general = su pila + pilas propias vecinas sin general, hasta 24 divisiones [REAL: tope de un ejército en HOI4]
 const ARMY_CAP = 24;
 function genArmy(s, c, g) {
+  if (c === s.playerCountry) return g ? Object.keys(s.armies).filter(id => s.armies[id][c]?.gen === g.id && s.armies[id][c].n > 0) : [];
   const own = g?.at && s.armies[g.at]?.[c]; if (!own || own.n <= 0) return [];
   const ids = [g.at]; let n = own.n;
   const nbs = REGION_BY_ID[g.at].neighbors.filter(nb => s.armies[nb]?.[c]?.n > 0 && !generalAt(s, c, nb)).sort((x, y) => s.armies[y][c].n - s.armies[x][c].n);
@@ -4806,15 +4884,24 @@ function orderArmyAttack(s0, c, from, to, pick) {
   for (const id of genArmy(s0, c, g)) if (id !== from && attackTargets(s, id, c).includes(to)) s = orderAttack(s, c, id, to);
   return s;
 }
-function assignGeneralStack(s0, genId, id) {
-  const P = s0.playerCountry;
-  if (id && !armyAt(s0, id, P)) return s0;
-  const s = clone(s0), gens = generalsOf(s), g = gens.find(x => x.id === genId);
-  if (!g || g.marshal) return s0;
-  const prev = id ? generalAt(s, P, id) : null; if (prev && prev !== g) prev.at = null;   // uno por pila
-  g.at = id || null;
-  for (const pl of plansOf(s)) if (pl.general === genId) pl.general = null;   // deja su plan
-  addLog(s, id ? `${generalLabel(g)} toma el mando de las tropas de ${REGION_BY_ID[id].name}.` : `${generalLabel(g)} queda sin destino.`);
+/* v37: ejércitos como en HOI4. Un ejército = un general + las pilas que le asignas (etiqueta a.gen), hasta 24 divisiones.
+   Las pilas siguen siéndolo al marchar, avanzar o retirarse. Los planes de un ejército solo mueven a sus divisiones. */
+function armyHQ(s, g) { const ids = genArmy(s, s.playerCountry, g); return ids.sort((x, y) => s.armies[y][s.playerCountry].n - s.armies[x][s.playerCountry].n)[0] || null; }
+function armyCanTake(s, g, id) { return armyDivs(s, s.playerCountry, genArmy(s, s.playerCountry, g)) + (armyAt(s, id, s.playerCountry)?.n || 0) <= ARMY_CAP + 1e-9; }
+function setStackArmy(s0, id, genId) {
+  const P = s0.playerCountry, a0 = armyAt(s0, id, P); if (!a0) return s0;
+  const g = genId != null ? generalsOf(s0).find(x => x.id === genId && !x.marshal) : null;
+  if (genId != null && (!g || (a0.gen !== genId && !armyCanTake(s0, g, id)))) return s0;
+  const s = clone(s0), a = armyAt(s, id, P);
+  if (g) a.gen = g.id; else delete a.gen;
+  return s;
+}
+function assignGeneralStack(s0, genId, id) { return id ? setStackArmy(s0, id, genId) : s0; }
+function disbandArmy(s0, genId) {
+  const s = clone(s0), P = s.playerCountry;
+  for (const st of Object.values(s.armies)) if (st[P]?.gen === genId) delete st[P].gen;
+  for (const m of s.moves) if (m.owner === P && m.gen === genId) delete m.gen;
+  for (const pl of plansOf(s)) if (pl.general === genId) pl.general = null;
   return s;
 }
 function marshalOf(s) { return generalsOf(s).find(g => g.marshal) || null; }
@@ -4831,8 +4918,8 @@ function commandMap(s) {
   const c = CMD_CACHE.get(s);
   if (c && c.day === s.day) return c.map;
   const map = {}, mar = marshalOf(s), P = s.playerCountry;
-  for (const g of generalsOf(s)) if (!g.marshal && g.at && s.armies[g.at]?.[P]?.n > 0) map[g.at] = { g, mar };   // v33: general con su pila
-  for (const g of generalsOf(s)) if (!g.marshal) for (const id of genArmy(s, P, g)) if (!map[id]) map[id] = { g, mar, army: true };   // v34: resto de su ejército
+  const byId = {}; for (const g of generalsOf(s)) byId[g.id] = g;
+  for (const [id, st] of Object.entries(s.armies)) { const a = st[P], g = a?.gen != null && byId[a.gen]; if (g && !g.marshal && a.n > 0) map[id] = { g, mar }; }   // v37: pilas de cada ejército
   const order = { offense: 0, invasion: 1, front: 2 };   // la punta de lanza manda sobre el frente
   for (const pl of (s.plans || []).filter(x => x.active).sort((x, y) => order[x.type] - order[y.type])) {
     const g = pl.general != null ? generalsOf(s).find(x => x.id === pl.general) : null;
@@ -4944,13 +5031,13 @@ function assignGeneral(s0, planId, genId) {
   if (!pl) return s0;
   for (const x of plansOf(s)) if (genId != null && x.general === genId) x.general = null;
   pl.general = genId;
-  const g = genId != null && generalsOf(s).find(x => x.id === genId); if (g) g.at = null;   // v33: deja su pila
   return s;
 }
 function promoteMarshal(s0, genId) {
   const g0 = generalsOf(s0).find(x => x.id === genId);
   if (!g0 || g0.marshal || s0.nation.politicalPower < GENERALS_CFG.promoteCost) return s0;
   const s = clone(s0);
+  for (const st of Object.values(s.armies)) if (st[s.playerCountry]?.gen === genId) delete st[s.playerCountry].gen;
   for (const g of generalsOf(s)) g.marshal = g.id === genId;
   for (const pl of plansOf(s)) if (pl.general === genId) pl.general = null;
   s.nation.politicalPower -= GENERALS_CFG.promoteCost;
@@ -5037,7 +5124,7 @@ function landDay(s, ev) {
   for (const m of s.moves.filter(m => m.daysLeft <= 0)) {
     const o = s.regions[m.to].ownerCountry;
     const dest = (o === m.owner || (friendly(s, m.owner, o) && !isAtWar(s, m.owner, o))) ? m.to : (s.regions[m.from].ownerCountry === m.owner ? m.from : capitalOf(s, m.owner));
-    if (dest) addArmy(s, dest, m.owner, m.n, m.hp, m.org, m.t);
+    if (dest) addArmy(s, dest, m.owner, m.n, m.hp, m.org, m.t, m.gen);
     if (m.gens) for (const g of genListOf(s, m.owner)) if (m.gens.includes(g.id)) g.at = dest && !generalAt(s, m.owner, dest) ? dest : null;
   }
   genRelocateDay(s);
@@ -5765,6 +5852,16 @@ function migrate(saved) {
     for (const l of s.productionLines || []) if (l.kind !== 'ship') { delete l.quantity; l.made ??= 0; }
     s.version = 30;
   }
+  if (s.version === 30) {   // v31: ejércitos por etiqueta de pila (antes: g.at + pilas vecinas)
+    const P = s.playerCountry;
+    for (const g of s.generals || []) {
+      if (g.marshal || !g.at || !s.armies?.[g.at]?.[P]) { delete g.at; continue; }
+      let n = 0; const ids = [g.at, ...REGION_BY_ID[g.at].neighbors.filter(nb => s.armies[nb]?.[P]?.n > 0 && s.armies[nb][P].gen == null)];
+      for (const id of ids) { const a = s.armies[id][P]; if (a.gen == null && n + a.n <= ARMY_CAP + 1e-9) { a.gen = g.id; n += a.n; } }
+      delete g.at;
+    }
+    s.version = 31;
+  }
   return s.version === CONFIG.schemaVersion ? { state: s, migratedFrom: v < CONFIG.schemaVersion ? v : null } : { state: null };
 }
 
@@ -5793,7 +5890,7 @@ const $ = (id) => document.getElementById(id);
 const SVG_NS = 'http://www.w3.org/2000/svg';
 let state = null;
 const ui = { tab: 'map', mode: 'political', occMetric: 'resistance', selected: null, selectedKind: null,
-             playing: false, speed: 1, timer: null, view: { s: 1, tx: 0, ty: 0 }, assign: null, ownerSig: '',
+             playing: false, speed: 2, hour: 0, autoPause: true, armySel: null, timer: null, view: { s: 1, tx: 0, ty: 0 }, assign: null, ownerSig: '',
              fleetTab: 'designs', fleetSection: 'shipyard', prodTab: 'lines', newLine: null, calcDocks: 7, newFleet: null, mission: null, design: null, slotPick: null, produce: null, refit: null };
 
 const ICONS = {
@@ -5843,10 +5940,11 @@ function renderHud() {
     const d = inc[r.key] ? `<div class="inc">+${fmt1(inc[r.key])}/día</div>` : '';
     return `<div class="res" title="${r.label}" aria-label="${r.label}"><div class="lbl">${ICONS[r.icon]}${r.short}</div><div class="val">${v}</div>${d}</div>`;
   }).join('');
-  $('date').innerHTML = `<b>${formatDate(state.day)}</b><span>Día ${state.day}</span>`;
+  renderClock();
   $('btn-play').textContent = ui.playing ? '❚❚' : '▶';
   $('btn-play').classList.toggle('playing', ui.playing);
-  $('speed-ind').innerHTML = [1, 2, 3].map(i => `<i class="${i <= ui.speed ? 'on' : ''}"></i>`).join('');
+  $('speed-ind').innerHTML = [1, 2, 3, 4, 5].map(i => `<i class="${i <= ui.speed ? 'on' : ''}"></i>`).join('');
+  $('btn-autopause').textContent = ui.autoPause === false ? 'Auto ✕' : 'Auto ⏸'; $('btn-autopause').classList.toggle('on', ui.autoPause !== false);
   $('alert-count').textContent = alertCount(computeAlerts(state));
 }
 
@@ -6090,7 +6188,7 @@ function ownershipSignature() { return Object.values(state.regions).map(r => r.o
 
 function renderMapColors() {
   const view = $('view-map');
-  renderRail(); renderPlans(); renderPlanBar(); renderUnitBox(); renderProvFill();
+  renderRail(); renderPlans(); renderPlanBar(); renderUnitBox(); renderArmyBar(); renderProvFill();
   view.classList.toggle('mode-naval', ui.mode === 'naval');
   view.classList.toggle('mode-supply', ui.mode === 'supply');
   for (const id of Object.keys(regionPaths)) regionPaths[id].setAttribute('fill', regionFill(id));
@@ -6368,6 +6466,7 @@ function setupGestures() {
     const seaEl = target && target.closest('[data-sea]');
     const snap = g.stack;
     {   // v30: el toque responde al instante (el zoom es con dos dedos)
+      if (ui.mode === 'plans' && ui.planTool === 'assign' && state.armies && (snap || regionEl)) return planTap(snap || regionEl.dataset.id);   // v37
       // v24: tocar cerca de una figura propia la selecciona aunque el dedo caiga en el estado vecino
       if (snap && ui.mode === 'plans' && (ui.planTool || 'order') === 'order' && !(ui.planSel && ui.planSel !== snap && (attackTargets(state, ui.planSel, state.playerCountry).includes(snap) || moveTargets(state, ui.planSel, state.playerCountry).some(m => m.id === snap)))) { ui.planSel = ui.planSel === snap ? null : snap; buzz(8); return refresh(); }
       // v28: estilo HOI4: tocar una figura la selecciona (recuadro de la unidad) sin cambiar de modo ni abrir menús
@@ -7305,6 +7404,7 @@ function sheetHtml() {
     case 'empire': return empireHtml();
     case 'plans': return plansSheetHtml();
     case 'genpick': return genPickSheetHtml();
+    case 'armynew': return armyNewSheetHtml();
     case 'focus': return focusSheetHtml();
     case 'tech': return techSheetHtml();
     case 'outliner': return outlinerHtml();
@@ -7650,6 +7750,7 @@ function renderArmyLayer() {
     const shown = Object.entries(st).filter(([c, a]) => a.n > 0 && (c === P || warring.has(c))).sort((x, y) => (y[0] === P) - (x[0] === P)).slice(0, 2);
     shown.forEach(([c, a], i) => {
       const q = stackPos(id, c, i, shown.length);
+      if (c === P && ui.armySel != null && a.gen === ui.armySel) svgEl('circle', { cx: q.x, cy: q.y + 2, r: 12, class: 'army-hl' }, g);   // v37
       soldierMark(g, q.x, q.y, c, a, attacking.has(id + '|' + c) ? 'attack' : '', ui.planSel === id && c === P);
       if (c === P && generalAt(state, P, id)) svgEl('text', { x: q.x + 8.5, y: q.y + 13.6, class: 'sold-gen' }, g).textContent = '★';   // v33
       else if (c === P && commandMap(state)[id]?.army) svgEl('text', { x: q.x + 8.5, y: q.y + 13.6, class: 'sold-gen army' }, g).textContent = '☆';   // v34: parte de un ejército
@@ -7658,7 +7759,7 @@ function renderArmyLayer() {
   // tropas en marcha: la figura camina por el mapa entre los dos estados
   for (const m of state.moves) {
     if (m.owner !== P && !warring.has(m.owner)) continue;
-    const tot = (UI_MOVE_TOTAL[m.id] = Math.max(UI_MOVE_TOTAL[m.id] || 0, m.daysLeft + 1)), k = clamp(1 - m.daysLeft / tot, 0.08, 0.92);
+    const tot = (UI_MOVE_TOTAL[m.id] = Math.max(UI_MOVE_TOTAL[m.id] || 0, m.daysLeft + 1)), k = clamp(1 - (m.daysLeft - (ui.hour || 0) / 24) / tot, 0.08, 0.95);   // v37: la marcha avanza hora a hora
     const a = REGION_BY_ID[m.from].labelAt, b = REGION_BY_ID[m.to].labelAt;
     arrow(m.from, m.to, 'army-move', armyColor(m.owner));
     soldierMark(g, a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k + 8, m.owner, m, 'walk' + (b.x < a.x ? ' left' : ''), false);
@@ -7703,8 +7804,9 @@ const PLAN_TOOLS = [['order', 'Órdenes'], ['front', 'Frente'], ['offense', 'Ofe
 function planHint() {
   const tool = ui.planTool || 'order', a = ui.planSel;
   if (tool === 'order') return 'Toca una figura tuya para darle órdenes.';
-  if (tool === 'front') return 'Toca un estado del país enemigo.';
-  if (tool === 'offense') return a ? `Desde ${REGION_BY_ID[a].name}: toca el objetivo.` : 'Toca el estado de salida.';
+  if (tool === 'assign') return 'Toca tus pilas para añadirlas al ejército (o quitarlas). Máximo 24 divisiones.';
+  if (tool === 'front') return 'Toca un estado del país enemigo (o de un posible enemigo, para prepararte).';
+  if (tool === 'offense') return a ? `Desde ${REGION_BY_ID[a].name}: toca el objetivo (puede ser de un país con el que aún no estás en guerra).` : 'Toca el estado propio de salida.';
   return a ? `Desde ${REGION_BY_ID[a].name}: toca la costa enemiga.` : 'Toca un puerto propio con tropas.';
 }
 // v24: tarjeta de la pila seleccionada (divisiones, organización, cuántas mover)
@@ -7750,8 +7852,8 @@ function genChipsHtml(id, own) {
   const ids = own ? genArmy(state, P, own) : [], cm = commandMap(state)[id];
   const head = own ? `<div class="uarmy"><span><b>Ejército de ${own.name.split(' ').at(-1)}</b> · ${fmt1(armyDivs(state, P, ids))}/${ARMY_CAP} div. en ${ids.length} pila${ids.length > 1 ? 's' : ''}</span>
       <button class="uchip${ui.armyAll ? ' on' : ''}" data-act="armyall">${ui.armyAll ? '✓ ' : ''}Atacan todas</button></div>`
-    : cm?.army ? `<div class="mut">Estas tropas ya son parte del ejército de ${cm.g.name.split(' ').at(-1)} (pila vecina). Puedes darles su propio general:</div>` : '';
-  return head + `<div class="gen-row ugens">${gs.map(g => { const where = g.at ? REGION_BY_ID[g.at].name : plansOf(state).find(x => x.general === g.id) ? 'en un plan' : 'libre';
+    : '<div class="mut">Toca un general para meter estas tropas en su ejército:</div>';
+  return head + `<div class="gen-row ugens">${gs.map(g => { const nn = armyDivs(state, state.playerCountry, genArmy(state, state.playerCountry, g)), where = nn ? `${fmt1(nn)}/${ARMY_CAP} div.` : 'libre';
     return `<button class="gen-mini gen-pick${own === g ? ' on' : ''}" data-act="genstack" data-v="${g.id}">${generalPortrait(g)}<small><b>${g.name.split(' ').at(-1)}</b><br>${g.atk}/${g.def} · ${own === g ? 'aquí ✓' : where}</small></button>`; }).join('')}</div>`;
 }
 // v29: divisiones de la pila por plantilla (como los contadores de HOI4), con cuántas se mueven
@@ -7791,8 +7893,56 @@ function renderUnitBox() {
   if (!show) { if (ui.planSel && (ui.planTool || 'order') === 'order' && !(state.armies && armyAt(state, ui.planSel, state.playerCountry))) ui.planSel = null; el.style.display = 'none'; return; }
   el.style.display = ''; el.innerHTML = unitBoxHtml();
 }
+/* ---------- v37: ejércitos al estilo HOI4 ----------
+   Barra inferior con una carta por ejército (general). Al tocar una carta: su panel con las herramientas
+   Tropas (tocar pilas para añadirlas o quitarlas), Frente, Ofensiva e Invasión, y Ejecutar. */
+function armiesList() {
+  const P = state.playerCountry;
+  return generalsOf(state).filter(g => !g.marshal && (genArmy(state, P, g).length || plansOf(state).some(x => x.general === g.id) || ui.armySel === g.id));
+}
+function renderArmyBar() {
+  const el = $('army-bar'); if (!el) return;
+  if (!state.armies) { el.style.display = 'none'; return; }
+  el.style.display = '';
+  const P = state.playerCountry, list = armiesList();
+  const free = Object.values(state.armies).reduce((x, st) => x + (st[P] && st[P].gen == null ? st[P].n : 0), 0);
+  el.innerHTML = `<button class="acard add" data-act="armynew"><b>＋</b><span>Nuevo<small>ejército</small></span></button>` + list.map(g => {
+    const ids = genArmy(state, P, g), n = armyDivs(state, P, ids), pls = plansOf(state).filter(x => x.general === g.id);
+    const org = ids.length ? ids.reduce((x, id) => x + (state.armies[id][P].org ?? 1) * state.armies[id][P].n, 0) / Math.max(1e-9, n) : 0;
+    const st = pls.some(x => x.active && x.waiting) ? '⏳' : pls.some(x => x.active) ? '▶' : pls.length ? '■' : '';
+    return `<button class="acard${ui.armySel === g.id ? ' on' : ''}" data-act="armysel" data-v="${g.id}">${generalPortrait(g, 40)}<span><b>${g.name.split(' ').at(-1)} ${st}</b><small>${fmt1(n)}/${ARMY_CAP} div.</small><i><em style="width:${org * 100}%"></em></i></span></button>`;
+  }).join('') + (free > 0 ? `<div class="acard info"><span><b>${fmt1(free)} div.</b><small>sin ejército</small></span></div>` : '');
+}
+function armyPanelHtml() {
+  const P = state.playerCountry, g = generalsOf(state).find(x => x.id === ui.armySel); if (!g) return '';
+  const ids = genArmy(state, P, g), n = armyDivs(state, P, ids), pls = plansOf(state).filter(x => x.general === g.id), tool = ui.planTool || 'order';
+  const on = pls.filter(x => x.active).length;
+  // con una herramienta activa, el panel se reduce a una línea para no tapar el mapa
+  if (ui.mode === 'plans' && ['assign', 'front', 'offense', 'invasion'].includes(tool))
+    return `<div class="amini"><b>${{ assign: 'Tropas', front: 'Frente', offense: 'Ofensiva', invasion: 'Invasión' }[tool]} · ${g.name.split(' ').at(-1)} ${fmt1(n)}/${ARMY_CAP}</b><span>${planHint()}</span><button class="gold" data-act="armytool" data-v="done">Listo</button></div>`;
+  return `<div class="apanel-head"><div style="flex:1;min-width:0"><b>Ejército de ${g.name.split(' ').at(-1)}</b>
+      <small>${fmt1(n)}/${ARMY_CAP} div. · ${ids.length} pila${ids.length === 1 ? '' : 's'} · atq ${g.atk} · def ${g.def}${g.traits.length ? ' · ' + g.traits.map(x => GEN_TRAITS[x].name).join(', ') : ''}</small></div>
+      ${ids.length ? '<button data-act="armygo" aria-label="Ir a sus tropas">⌖</button>' : ''}<button data-act="armydisband" aria-label="Disolver ejército" title="Disolver">🗑</button><button data-act="armyclose" aria-label="Cerrar">✕</button></div>
+    <div class="plan-tools">${[['assign', 'Tropas ±'], ['front', 'Frente'], ['offense', 'Ofensiva'], ['invasion', 'Invasión']].map(([k, l]) => `<button class="${tool === k && ui.mode === 'plans' ? 'on' : ''}" data-act="armytool" data-v="${k}">${l}</button>`).join('')}
+      ${pls.length ? `<button class="${on ? 'danger' : 'gold'}" data-act="armyrun" data-v="${on ? 0 : 1}">${on ? '■ Detener' : '▶ Ejecutar'}</button>` : ''}</div>
+    <div class="aline">${pls.length ? `<div class="aplans">${pls.map(x => `<span class="aplan${x.active ? ' on' : ''}">${x.type === 'front' ? '▬' : x.type === 'offense' ? '➜' : '⚓'} ${x.type === 'front' ? countryName(x.enemy) : REGION_BY_ID[x.to].name}${x.waiting ? ' ⏳' : ''}<button data-act="planremove" data-id="${x.id}" aria-label="Borrar plan">✕</button></span>`).join('')}</div>` : ''}
+    <div class="plan-hint">${ui.mode === 'plans' && tool !== 'order' ? planHint() : ids.length ? (pls.length ? 'Pulsa Ejecutar para que el ejército cumpla sus planes.' : 'Dibuja un plan: Frente (línea de defensa/ataque) u Ofensiva (flecha hasta un objetivo). Se pueden preparar antes de la guerra.') : 'Pulsa «Tropas ±» y toca tus pilas en el mapa para añadirlas a este ejército.'}</div></div>`;
+}
+function armyNewSheetHtml() {
+  const P = state.playerCountry, gs = generalsOf(state).filter(g => !g.marshal);
+  return `<h2>Nuevo ejército</h2><div class="sub">Como en HOI4: elige un general y luego toca en el mapa las pilas que mandará (hasta ${ARMY_CAP} divisiones). Sus planes solo moverán a esas tropas.</div>
+    ${gs.map(g => { const n = armyDivs(state, P, genArmy(state, P, g));
+      return `<button class="opt gen-opt" data-act="armypick" data-v="${g.id}">${generalPortrait(g, 44)}<span><b>${generalLabel(g)} · nv. ${g.lvl}</b>
+        <small>ataque ${g.atk} · defensa ${g.def} · planif. ${g.plan} · logíst. ${g.log}${g.traits.length ? ' · ' + g.traits.map(tr => GEN_TRAITS[tr].name).join(', ') : ''}${n ? ` · ya manda ${fmt1(n)} div.` : ''}</small></span></button>`; }).join('')}
+    <button data-act="genhire"${state.nation.politicalPower >= GENERALS_CFG.hireCost ? '' : ' disabled'}>+ Ascender a un nuevo general (${GENERALS_CFG.hireCost} PP)</button>`;
+}
 function renderPlanBar() {
   const bar = $('plan-bar'); if (!bar) return;
+  if (ui.armySel != null && state.armies && !((ui.planTool || 'order') === 'order' && ui.planSel && armyAt(state, ui.planSel, state.playerCountry))) {
+    if (!generalsOf(state).some(g => g.id === ui.armySel && !g.marshal)) ui.armySel = null;
+    else { bar.style.display = ''; bar.classList.add('apanel'); bar.innerHTML = armyPanelHtml(); return; }
+  }
+  bar.classList.remove('apanel');
   if (ui.mode !== 'plans' || !state.armies) { bar.style.display = 'none'; return; }
   // v30: con una unidad seleccionada se ve su recuadro compacto en lugar de la barra
   if ((ui.planTool || 'order') === 'order' && ui.planSel && armyAt(state, ui.planSel, state.playerCountry)) { bar.style.display = 'none'; return; }
@@ -7852,7 +8002,18 @@ function renderPlans() {
 }
 function planTap(id) {
   const P = state.playerCountry, tool = ui.planTool || 'order', sel = ui.planSel, own = state.regions[id].ownerCountry === P;
-  const done = (next, msg) => { ui.planSel = null; if (msg) toast(msg, 'good'); commit(next); };
+  const done = (next, msg) => { ui.planSel = null; if (ui.armySel != null && next !== state) ui.planTool = 'order'; if (msg) toast(msg, 'good'); commit(next); };   // v37: tras dibujar el plan vuelve el panel del ejército (con Ejecutar)
+  if (tool === 'assign') {
+    const g = generalsOf(state).find(x => x.id === ui.armySel), a = armyAt(state, id, P);
+    if (!g) { ui.planTool = 'order'; return refresh(); }
+    if (!a) { toast('Ahí no tienes tropas', 'warn'); return; }
+    const who = g.name.split(' ').at(-1);
+    if (a.gen === g.id) { toast(`${fmt1(a.n)} div. de ${REGION_BY_ID[id].name} salen del ejército de ${who}`); buzz(8); return commit(setStackArmy(state, id, null)); }
+    const prev = a.gen != null ? generalsOf(state).find(x => x.id === a.gen) : null, next = setStackArmy(state, id, g.id);
+    if (next === state) { toast(`El ejército de ${who} no puede pasar de ${ARMY_CAP} divisiones`, 'warn'); return; }
+    toast(`${fmt1(a.n)} div. de ${REGION_BY_ID[id].name} → ejército de ${who}${prev ? ` (antes con ${prev.name.split(' ').at(-1)})` : ''}`, 'good'); buzz(12);
+    return commit(next);
+  }
   if (tool === 'order') {
     if (!sel) { if (own && armyAt(state, id, P)) { ui.planSel = id; return refresh(); } return openRegion(id); }
     if (id === sel) { ui.planSel = null; return refresh(); }
@@ -7865,21 +8026,21 @@ function planTap(id) {
     const enemy = state.regions[id].ownerCountry;
     if (enemy === P || friendly(state, P, enemy) && !isAtWar(state, P, enemy)) { toast('Toca un estado de otro país (enemigo o posible enemigo)', 'warn'); return; }
     if (!frontRegions(state, enemy).length) { toast(`No tienes frontera con ${countryName(enemy)}`, 'warn'); return; }
-    if (plansOf(state).some(x => x.type === 'front' && x.enemy === enemy)) { toast('Ya tienes un frente contra ese país', 'warn'); return; }
-    return done(addPlan(state, { type: 'front', enemy }), `Frente contra ${countryName(enemy)}`);
+    if (plansOf(state).some(x => x.type === 'front' && x.enemy === enemy && (x.general ?? null) === (ui.armySel ?? null))) { toast('Ya tienes un frente contra ese país', 'warn'); return; }
+    return done(addPlan(state, { type: 'front', enemy, general: ui.armySel ?? null }), `Frente contra ${countryName(enemy)}`);
   }
   if (tool === 'offense') {
     if (!sel) { if (own) { ui.planSel = id; return refresh(); } toast('Empieza en un estado propio', 'warn'); return; }
     if (own) { ui.planSel = id; return refresh(); }
-    if (!isAtWar(state, P, state.regions[id].ownerCountry)) { toast('El objetivo tiene que ser de un país en guerra contigo', 'warn'); return; }
+    const tgo = state.regions[id].ownerCountry; if (friendly(state, P, tgo) && !isAtWar(state, P, tgo)) { toast('El objetivo no puede ser de un aliado', 'warn'); return; }
     if (!landPath(sel, id)) { toast('No hay camino por tierra', 'warn'); return; }
-    return done(addPlan(state, { type: 'offense', from: sel, to: id }), `Ofensiva hacia ${REGION_BY_ID[id].name}`);
+    return done(addPlan(state, { type: 'offense', from: sel, to: id, general: ui.armySel ?? null }), `Ofensiva hacia ${REGION_BY_ID[id].name}${isAtWar(state, P, tgo) ? '' : ' (preparada: se lanzará cuando haya guerra)'}`);
   }
   // invasión
   if (!sel) { if (own && invasionSources(state).includes(id)) { ui.planSel = id; return refresh(); } toast('Empieza en un puerto propio (estado costero)', 'warn'); return; }
   if (own) { if (invasionSources(state).includes(id)) { ui.planSel = id; return refresh(); } return; }
   if (!invasionTargetsFrom(state, sel).includes(id)) { toast('Esa costa no está al alcance por mar desde aquí', 'warn'); return; }
-  return done(addPlan(state, { type: 'invasion', from: sel, to: id }), `Invasión naval hacia ${REGION_BY_ID[id].name}`);
+  return done(addPlan(state, { type: 'invasion', from: sel, to: id, general: ui.armySel ?? null }), `Invasión naval hacia ${REGION_BY_ID[id].name}`);
 }
 /* ---------- v23: interfaz de generales ---------- */
 // v24: retratos reales (Wikimedia Commons; solo dominio público, CC0 o CC BY, con su autor y enlace en los créditos).
@@ -7908,13 +8069,13 @@ function generalCardHtml(g, extra = '') {
     ${genStatsHtml(g)}
     <div class="bar"><i style="width:${g.lvl >= GENERALS_CFG.maxLevel ? 100 : g.xp / (g.lvl * GENERALS_CFG.xpPerLevel) * 100}%"></i></div>
     ${g.traits.length ? `<div class="rchips">${g.traits.map(tr => `<span class="rchip" title="${GEN_TRAITS[tr].desc}">${GEN_TRAITS[tr].name}</span>`).join('')}</div>` : ''}
-    <div class="mut">${g.marshal ? 'Mariscal de campo: +50% de sus puntos a tus generales y planes activos' : g.at ? `Ejército en ${REGION_BY_ID[g.at].name}: ${fmt1(armyDivs(state, state.playerCountry, genArmy(state, state.playerCountry, g)))}/${ARMY_CAP} div. en ${genArmy(state, state.playerCountry, g).length} pilas` : pl ? `Al mando de: ${planName(state, pl)}` : 'Sin destino: selecciona unas tropas en el mapa y toca ★+'}</div>
-    ${g.at ? `<button data-act="genfind" data-id="${g.id}">Ver sus tropas</button>` : ''}${extra}</div></div>`;
+    <div class="mut">${g.marshal ? 'Mariscal de campo: +50% de sus puntos a tus generales y planes activos' : genArmy(state, state.playerCountry, g).length ? `Ejército: ${fmt1(armyDivs(state, state.playerCountry, genArmy(state, state.playerCountry, g)))}/${ARMY_CAP} div. en ${genArmy(state, state.playerCountry, g).length} pilas` : pl ? `Al mando de: ${planName(state, pl)}` : 'Sin destino: selecciona unas tropas en el mapa y toca ★+'}</div>
+    ${genArmy(state, state.playerCountry, g).length ? `<button data-act="genfind" data-id="${g.id}">Ver su ejército</button>` : ''}${extra}</div></div>`;
 }
 function generalsSectionHtml() {
   const gs = generalsOf(state);
   return `<div class="section">Generales</div>
-    <div class="mut" style="margin-bottom:6px">Para dar un general a unas tropas: tócalas en el mapa y pulsa ★+ en su recuadro; el general se mueve con ellas y manda también las pilas vecinas, hasta ${ARMY_CAP} divisiones (su ejército, ☆ en el mapa). Cada punto da +${Math.round(GENERALS_CFG.perPoint * 100)}%: ataque y defensa en combate, planificación = recuperación de organización, logística = suministro. Ganan experiencia cuando sus tropas combaten.</div>
+    <div class="mut" style="margin-bottom:6px">Ejércitos como en HOI4: en la barra de abajo del mapa pulsa «＋ Nuevo ejército», elige un general y toca las pilas que mandará (hasta ${ARMY_CAP} divisiones, ★ en el mapa). Después dibújale un Frente u Ofensiva y pulsa Ejecutar: sus planes solo mueven a sus tropas. Cada punto da +${Math.round(GENERALS_CFG.perPoint * 100)}%: ataque y defensa en combate, planificación = recuperación de organización, logística = suministro. Ganan experiencia cuando sus tropas combaten.</div>
     ${gs.map(g => generalCardHtml(g, g.marshal ? '' : `<button data-act="genpromote" data-id="${g.id}"${state.nation.politicalPower >= GENERALS_CFG.promoteCost ? '' : ' disabled'}>Ascender a mariscal (${GENERALS_CFG.promoteCost} PP)</button>`)).join('')}
     <button data-act="genhire"${state.nation.politicalPower >= GENERALS_CFG.hireCost ? '' : ' disabled'}>+ Ascender a un nuevo general (${GENERALS_CFG.hireCost} PP)</button>`;
 }
@@ -7939,7 +8100,7 @@ function plansSheetHtml() {
       <div class="mut">${nx ? `Siguiente objetivo: ${REGION_BY_ID[nx].name}` : 'Tus tropas aún no tocan el camino'} · ${(landPath(x.from, x.to) || []).length - 1} saltos</div>`; }
     if (x.type === 'invasion') { const f = playerFleets(state).find(y => y.mission === 'invasion' && y.target === x.to); extra = `<div class="mut">${f ? `Flota «${f.name}»: ${navalInvasionReady(state, x.to) ? 'zona despejada, listo para desembarcar' : f.path.length ? 'en camino' : `despejando la zona (${f.clearDays}/${NAVAL.invasionClearDays} días)`}` : 'Sin flota asignada (se asigna una libre al ejecutar)'} · tropas en ${REGION_BY_ID[x.from].name}: ${armyAt(state, x.from, state.playerCountry)?.n || 0}</div>`; }
     const g = x.general != null ? generalsOf(state).find(y => y.id === x.general) : null;
-    return `<div class="card"><div class="row"><b>${planName(state, x)}</b><span class="tag ${x.active ? 'ok' : ''}">${x.active ? 'En ejecución' : 'En pausa'}</span></div>
+    return `<div class="card"><div class="row"><b>${planName(state, x)}</b><span class="tag ${x.active ? 'ok' : ''}">${x.waiting ? (x.active ? 'Preparado: espera la guerra' : 'Preparado · en pausa') : x.active ? 'En ejecución' : 'En pausa'}</span></div>
       <button class="gen-row" data-act="genpick" data-id="${x.id}">${g ? generalPortrait(g, 36) : '<span class="gen-empty">?</span>'}<span><b>${g ? generalLabel(g) : 'Sin general'}</b><small>${g ? `ataque ${g.atk} · defensa ${g.def} · planif. ${g.plan} · logíst. ${g.log}` : 'Toca para asignar uno'}</small></span></button>${extra}
       <div class="btns"><button class="${x.active ? '' : 'gold'}" data-act="planset" data-id="${x.id}" data-k="active" data-v="${x.active ? 0 : 1}">${x.active ? '■ Pausar' : '▶ Ejecutar'}</button><button class="danger" data-act="planremove" data-id="${x.id}">Borrar</button></div></div>`;
   }).join('');
@@ -8325,17 +8486,34 @@ function showNextEvent() {
   if (ui.playing) setPlaying(false);
   ui.eventId = e.id; openSheet('event', eventSheetHtml());
 }
+/* v37: reloj por horas como en HOI4. La simulación sigue siendo diaria (a las 00:00), pero el reloj avanza hora a hora,
+   las marchas se dibujan avanzando y hay 5 velocidades; con la pausa automática el juego se detiene ante lo importante. */
+const AUTO_PAUSE_RE = /declara la guerra|te declara|rodead|capitula|Has perdido|perdemos|pierdes|invade/i;
+function hourStep() {
+  if (!ui.playing || !state) return;
+  ui.hour = (ui.hour || 0) + 1;
+  if (ui.hour >= 24) {
+    ui.hour = 0;
+    const evs = tick(1);
+    if (state.day % CONFIG.autosaveEveryDays === 0) saveGame(state);
+    const stop = ui.autoPause !== false && evs.find(e => e.important && (e.type === 'bad' || AUTO_PAUSE_RE.test(e.text || '')));
+    if (stop && ui.playing) { setPlaying(false); toast('⏸ Pausa: ' + stop.text, 'warn'); }
+  } else {
+    renderClock();
+    if (ui.hour % 6 === 0 && state.moves?.length) renderArmyLayer();
+  }
+  if (ui.playing) ui.timer = setTimeout(hourStep, CONFIG.hourMs[ui.speed] || 40);
+}
 function setPlaying(on) {
   if (!state) return;
   ui.playing = on;
-  clearInterval(ui.timer); ui.timer = null;
-  if (on) ui.timer = setInterval(() => {
-    tick(1);
-    if (state.day % CONFIG.autosaveEveryDays === 0) saveGame(state);
-  }, CONFIG.speedMs[ui.speed]);
+  clearTimeout(ui.timer); clearInterval(ui.timer); ui.timer = null;
+  if (on) ui.timer = setTimeout(hourStep, CONFIG.hourMs[ui.speed] || 40);
   else saveGame(state);
   renderHud();
 }
+function setSpeed(v) { ui.speed = clamp(v, 1, 5); renderHud(); }
+function renderClock() { const d = $('date'); if (d) d.innerHTML = `<b>${String(ui.hour || 0).padStart(2, '0')}:00 · ${formatDate(state.day)}</b><span>Día ${state.day} · velocidad ${ui.speed}</span>`; }
 
 /* ---------- Pestañas ---------- */
 const TABS = [['map', 'Mapa'], ['army', 'Ejército'], ['research', 'Invest.'], ['production', 'Prod.'], ['fleet', 'Flota'], ['intel', 'Intel.'], ['empire', 'Imperio']];
@@ -8344,6 +8522,7 @@ function renderNav() {
 }
 function switchTab(tab) {
   ui.tab = tab; renderNav();
+  $('app').classList.toggle('panel-open', tab !== 'map');
   document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + tab));
   if (tab === 'empire') $('empire-view').innerHTML = empireHtml();
   if (tab === 'intel') $('intel-view').innerHTML = intelHtml();
@@ -8393,7 +8572,14 @@ function startGame(country, dateKey) {
   toast(`Juegas como ${countryName(country)} · ${formatDate(0)}`);
 }
 
-function renderAll() { $('battle-fx').innerHTML = ''; renderBattleFx(); ui.ownerSig = ''; renderHud(); renderNav(); renderMapColors(); setView(ui.view); if (ui.tab !== 'map') switchTab(ui.tab); }
+// v37: el juego está pensado para jugarse en horizontal
+function rotateHint() {
+  if (ui.rotateShown || !matchMedia('(orientation: portrait)').matches) return; ui.rotateShown = true;
+  const d = document.createElement('div'); d.className = 'rotate-hint';
+  d.innerHTML = '<span style="font-size:28px">📱↻</span><div style="flex:1"><b>Gira el teléfono</b><div class="mut">Frente 1939 está pensado para jugarse en horizontal, como un juego de estrategia de escritorio.</div></div><button>OK</button>';
+  d.querySelector('button').onclick = () => d.remove(); document.body.appendChild(d);
+}
+function renderAll() { rotateHint(); $('battle-fx').innerHTML = ''; renderBattleFx(); ui.ownerSig = ''; renderHud(); renderNav(); renderMapColors(); setView(ui.view); if (ui.tab !== 'map') switchTab(ui.tab); }
 
 /* ---------- Acciones (botones con data-act) ---------- */
 function onAct(el) {
@@ -8422,6 +8608,15 @@ function onAct(el) {
     case 'genpromote': return commit(promoteMarshal(state, parseInt(id, 10)));
     case 'genhire': return commit(hireGeneral(state));
     case 'plantool': ui.planTool = v; ui.planSel = null; return refresh();
+    case 'armysel': { const id2 = parseInt(v, 10); ui.armySel = ui.armySel === id2 ? null : id2; ui.planSel = null; if (ui.armySel == null && ui.planTool === 'assign') ui.planTool = 'order'; return refresh(); }
+    case 'armyclose': ui.armySel = null; if (ui.planTool === 'assign') ui.planTool = 'order'; ui.planSel = null; return refresh();
+    case 'armytool': ui.mode = 'plans'; ui.planTool = v === 'done' || (ui.planTool === v && v === 'assign') ? 'order' : v; ui.planSel = null; return refresh();
+    case 'armynew': return openSheet('armynew', armyNewSheetHtml());
+    case 'armypick': { ui.armySel = parseInt(v, 10); ui.mode = 'plans'; ui.planTool = 'assign'; ui.planSel = null; closeSheet(); if (ui.tab !== 'map') switchTab('map');
+      toast('Ahora toca en el mapa las pilas que mandará este general', 'good'); return refresh(); }
+    case 'armyrun': { let n = state; for (const x of plansOf(state).filter(y => y.general === ui.armySel)) n = updatePlan(n, x.id, { active: v === '1' }); toast(v === '1' ? 'El ejército ejecuta sus planes' : 'Planes del ejército detenidos', v === '1' ? 'good' : ''); return commit(n); }
+    case 'armygo': { const g = generalsOf(state).find(x => x.id === ui.armySel), hq = g && armyHQ(state, g); if (hq) { centerOnRegion(hq, Math.max(ui.view.s, CONFIG.labelZoom * 1.4)); refresh(); } return; }
+    case 'armydisband': { const id2 = ui.armySel; ui.armySel = null; if (ui.planTool === 'assign') ui.planTool = 'order'; toast('Ejército disuelto: sus tropas quedan sin general'); return commit(disbandArmy(state, id2)); }
     case 'planlist': return openSheet('plans', plansSheetHtml());
     case 'planrunall': { let n = state; for (const x of plansOf(state)) n = updatePlan(n, x.id, { active: v === '1' }); toast(v === '1' ? 'Planes en ejecución' : 'Planes detenidos', v === '1' ? 'good' : ''); return commit(n); }
     case 'planset': { const k = el.dataset.k; return commit(updatePlan(state, parseInt(id, 10), { [k]: k === 'active' ? v === '1' : v })); }
@@ -8441,11 +8636,12 @@ function onAct(el) {
     case 'genopen': ui.genOpen = !ui.genOpen; ui.divOpen = false; return refresh();
     case 'armyall': ui.armyAll = !ui.armyAll; return refresh();
     case 'genstack': { const gid = parseInt(v, 10), id = ui.planSel, cur = generalAt(state, state.playerCountry, id);
-      const next = assignGeneralStack(state, gid, cur?.id === gid ? null : id); const g = generalsOf(next).find(x => x.id === gid);
-      if (next !== state) { toast(g.at ? `${generalLabel(g)} al mando en ${REGION_BY_ID[id].name}` : `${generalLabel(g)} queda libre`, 'good'); buzz(10); }
+      const next = setStackArmy(state, id, cur?.id === gid ? null : gid), g = generalsOf(next).find(x => x.id === gid);
+      if (next === state && cur?.id !== gid) toast(`El ejército de ${g.name.split(' ').at(-1)} no puede pasar de ${ARMY_CAP} divisiones`, 'warn');
+      else if (next !== state) { toast(cur?.id === gid ? `Estas tropas salen del ejército de ${g.name.split(' ').at(-1)}` : `Tropas de ${REGION_BY_ID[id].name} → ejército de ${g.name.split(' ').at(-1)}`, 'good'); buzz(10); }
       ui.genOpen = false; return commit(next); }
-    case 'genfind': { const g = generalsOf(state).find(x => x.id === parseInt(id, 10)); if (!g?.at) return; closeSheet(); if (ui.tab !== 'map') switchTab('map');
-      ui.planTool = 'order'; ui.planSel = g.at; centerOnRegion(g.at, Math.max(ui.view.s, CONFIG.labelZoom * 1.6)); refresh(); return; }
+    case 'genfind': { const g = generalsOf(state).find(x => x.id === parseInt(id, 10)), hq = g && armyHQ(state, g); if (!hq) return; ui.armySel = g.id; closeSheet(); if (ui.tab !== 'map') switchTab('map');
+      ui.planTool = 'order'; ui.planSel = null; centerOnRegion(hq, Math.max(ui.view.s, CONFIG.labelZoom * 1.6)); refresh(); return; }
     case 'ustop': { const next = cancelAttack(state, +v); toast('Ataque detenido', 'warn'); return commit(next); }
     case 'uoffense': { const from = ui.planSel; ui.mode = 'plans'; ui.planTool = 'offense'; ui.planSel = from; return refresh(); }
     case 'uinfo': { const id = ui.planSel; return openRegion(id); }
@@ -8588,11 +8784,13 @@ function wireEvents() {
   audio.load();
   document.addEventListener('pointerdown', () => audio.unlock(), { capture: true });
   $('battle-fx').addEventListener('click', (e) => { const rg = e.target.closest('[data-region]'); if (rg) { centerOnRegion(rg.dataset.region); openRegion(rg.dataset.region); return; } const b = e.target.closest('[data-act="openbattle"]'); if (b) { ui.battleId = parseInt(b.dataset.id, 10); openSheet('battle', battleSheetHtml()); } });
-  $('btn-day1').addEventListener('click', () => manualAdvance(1));
-  $('btn-day7').addEventListener('click', () => manualAdvance(7));
-  $('btn-day30').addEventListener('click', () => manualAdvance(30));
+  $('btn-slow').addEventListener('click', () => setSpeed((ui.speed || 3) - 1));
+  $('panel-x').addEventListener('click', () => switchTab('map'));
+  $('btn-fast').addEventListener('click', () => setSpeed((ui.speed || 3) + 1));
+  $('btn-autopause').addEventListener('click', () => { ui.autoPause = ui.autoPause === false; toast(ui.autoPause ? 'Pausa automática activada: el juego se detiene ante guerras, cercos y estados perdidos' : 'Pausa automática desactivada'); renderHud(); });
+  document.addEventListener('keydown', (e) => { if (e.target.closest && e.target.closest('input,textarea')) return; if (e.code === 'Space') { e.preventDefault(); setPlaying(!ui.playing); } else if (e.key === '+') setSpeed(ui.speed + 1); else if (e.key === '-') setSpeed(ui.speed - 1); });
   $('btn-play').addEventListener('click', () => setPlaying(!ui.playing));
-  $('btn-speed').addEventListener('click', () => { ui.speed = ui.speed % 3 + 1; if (ui.playing) setPlaying(true); else renderHud(); });
+  $('btn-speed').addEventListener('click', () => setSpeed(ui.speed % 5 + 1));
   $('btn-menu').addEventListener('click', () => openSheet('menu', menuHtml()));
   const zoomBtn = (f) => { const bx = mapBox(); zoomAt(bx.w / 2, bx.h / 2, f); };
   $('btn-zin').addEventListener('click', () => zoomBtn(1.5));
@@ -8645,6 +8843,7 @@ function wireEvents() {
   $('research-view').addEventListener('click', handler);
   $('plan-bar').addEventListener('click', handler);   // v29: faltaba: los botones de la barra de planes no respondían
   $('unit-box').addEventListener('click', handler);
+  $('army-bar').addEventListener('click', handler);   // v37
   // v31: deslizar la hoja hacia abajo la arrastra con el dedo; más de 90 px (o un gesto rápido) la cierra
   const sheet = $('sheet'); let sy = null, st0 = 0, dy = 0;
   $('sheet-x').addEventListener('click', closeSheet);
