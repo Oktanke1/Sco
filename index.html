@@ -1074,7 +1074,7 @@ const EQUIP_MODELS = {
 const MODEL_COST_STEP = 0.15;
 // Árbol de investigación. year = año de la tecnología; cost × RESEARCH.daysPerCost = días. Años y costos [APROX.]; efectos de mejora [APROX.] / [DISEÑO].
 // Tipos de efecto: modelo de equipo (hay que producirlo), módulos navales (hay que diseñar y construir o reformar barcos), mejora directa.
-const TECH_CATS = { inf: 'Infantería', art: 'Artillería', arm: 'Blindados', doc: 'Doctrina terrestre', air: 'Aviación', ind: 'Industria', nav: 'Naval' };
+const TECH_CATS = { inf: 'Infantería', art: 'Artillería', arm: 'Blindados', doc: 'Doctrina terrestre', air: 'Aviación', ind: 'Industria', ele: 'Electrónica', nav: 'Naval' };
 const TECHS = {
   inf1:            { name: 'Equipo de infantería I',     cat: 'inf', year: 1936, cost: 1.5, req: [],             fx: {} },
   inf2:            { name: 'Equipo de infantería II',    cat: 'inf', year: 1939, cost: 1.5, req: ['inf1'],       fx: {} },
@@ -1099,6 +1099,19 @@ const TECHS = {
   doc1:            { name: 'Doctrina terrestre I',       cat: 'doc', year: 1936, cost: 1.5, req: [],             fx: { docOrg: 0.05, docAtk: 0.05 } },
   doc2:            { name: 'Doctrina terrestre II',      cat: 'doc', year: 1939, cost: 1.5, req: ['doc1'],       fx: { docOrg: 0.05, docAtk: 0.05 } },
   doc3:            { name: 'Doctrina terrestre III',     cat: 'doc', year: 1942, cost: 1.5, req: ['doc2'],       fx: { docOrg: 0.05, docAtk: 0.05 } },
+  // v36: cuatro escuelas excluyentes, como en HOI4 (nombres de HOI4; efectos [DISEÑO], más simples y suaves que los del juego)
+  mob1: { name: 'Guerra relámpago', cat: 'doc', year: 1936, cost: 1.5, req: ['doc1'], branch: 'mob', excl: ['sf1', 'gbp1', 'mass1'], fx: { docAtk: 0.03, docOrg: 0.02 } },
+  mob2: { name: 'Ataque en profundidad', cat: 'doc', year: 1939, cost: 1.5, req: ['mob1'], branch: 'mob', fx: { docAtk: 0.03, docOrg: 0.02 } },
+  mob3: { name: 'Guerra de maniobra', cat: 'doc', year: 1942, cost: 1.5, req: ['mob2'], branch: 'mob', fx: { docAtk: 0.02, docOrg: 0.01 } },
+  sf1:  { name: 'Potencia de fuego superior', cat: 'doc', year: 1936, cost: 1.5, req: ['doc1'], branch: 'sf', excl: ['mob1', 'gbp1', 'mass1'], fx: { docAtk: 0.05, docDef: 0.05 } },
+  sf2:  { name: 'Fuego concentrado', cat: 'doc', year: 1939, cost: 1.5, req: ['sf1'], branch: 'sf', fx: { docAtk: 0.05, docDef: 0.05 } },
+  sf3:  { name: 'Superioridad de fuego', cat: 'doc', year: 1942, cost: 1.5, req: ['sf2'], branch: 'sf', fx: { docAtk: 0.04, docDef: 0.04 } },
+  gbp1: { name: 'Gran plan de batalla', cat: 'doc', year: 1936, cost: 1.5, req: ['doc1'], branch: 'gbp', excl: ['mob1', 'sf1', 'mass1'], fx: { docDef: 0.03, docOrg: 0.03 } },
+  gbp2: { name: 'Defensa elástica', cat: 'doc', year: 1939, cost: 1.5, req: ['gbp1'], branch: 'gbp', fx: { docDef: 0.03, docOrg: 0.02 } },
+  gbp3: { name: 'Operaciones combinadas', cat: 'doc', year: 1942, cost: 1.5, req: ['gbp2'], branch: 'gbp', fx: { docAtk: 0.025, docDef: 0.02 } },
+  mass1: { name: 'Oleada humana', cat: 'doc', year: 1936, cost: 1.5, req: ['doc1'], branch: 'mass', excl: ['mob1', 'sf1', 'gbp1'], fx: { docDef: 0.025, docAtk: 0.015 } },
+  mass2: { name: 'Defensa en profundidad', cat: 'doc', year: 1939, cost: 1.5, req: ['mass1'], branch: 'mass', fx: { docDef: 0.04, docOrg: 0.015 } },
+  mass3: { name: 'Operaciones profundas', cat: 'doc', year: 1942, cost: 1.5, req: ['mass2'], branch: 'mass', fx: { docAtk: 0.05, docOrg: 0.02 } },
   ftr0:            { name: 'Caza de entreguerras',       cat: 'air', year: 1933, cost: 1,   req: [],             fx: {} },
   ftr1:            { name: 'Caza I',                     cat: 'air', year: 1936, cost: 1.5, req: ['ftr0'],       fx: {} },
   ftr2:            { name: 'Caza II',                    cat: 'air', year: 1940, cost: 1.5, req: ['ftr1'],       fx: {} },
@@ -1116,6 +1129,23 @@ const TECHS = {
   ind1:            { name: 'Máquinas herramientas básicas',    cat: 'ind', year: 1936, cost: 1.5, req: [],       fx: { production: 0.10 } },
   ind2:            { name: 'Máquinas herramientas mejoradas',  cat: 'ind', year: 1939, cost: 1.5, req: ['ind1'], fx: { production: 0.10 } },
   ind3:            { name: 'Máquinas herramientas avanzadas',  cat: 'ind', year: 1942, cost: 1.5, req: ['ind2'], fx: { production: 0.10 } },
+  // v36: más industria [DISEÑO] (ideas de HOI4, cifras propias)
+  ind_flex1: { name: 'Producción flexible',      cat: 'ind', year: 1937, cost: 1,   req: ['ind1'],      fx: { effGain: 0.25 } },
+  ind_line1: { name: 'Líneas de montaje',        cat: 'ind', year: 1940, cost: 1.5, req: ['ind_flex1'], fx: { effCap: 0.05 } },
+  ind_line2: { name: 'Producción en masa',       cat: 'ind', year: 1943, cost: 1.5, req: ['ind_line1'], fx: { effCap: 0.05 } },
+  exc1:      { name: 'Extracción de recursos I',   cat: 'ind', year: 1936, cost: 1,   req: [],       fx: { resources: 0.10 } },
+  exc2:      { name: 'Extracción de recursos II',  cat: 'ind', year: 1939, cost: 1.5, req: ['exc1'], fx: { resources: 0.10 } },
+  exc3:      { name: 'Extracción de recursos III', cat: 'ind', year: 1942, cost: 1.5, req: ['exc2'], fx: { resources: 0.10 } },
+  synth1:    { name: 'Refinerías sintéticas',      cat: 'ind', year: 1939, cost: 1.5, req: ['exc1'], fx: { fuel: 0.25 } },
+  // v36: electrónica e ingeniería [DISEÑO]
+  ele1:      { name: 'Ingeniería electrónica',     cat: 'ele', year: 1936, cost: 1,   req: [],          fx: { resSpeed: 0.03 } },
+  radio1:    { name: 'Radio de campaña',           cat: 'ele', year: 1938, cost: 1,   req: ['ele1'],    fx: { docOrg: 0.015 } },
+  radio2:    { name: 'Radio en cada vehículo',     cat: 'ele', year: 1941, cost: 1.5, req: ['radio1'],  fx: { docOrg: 0.015, docAtk: 0.01 } },
+  crypto1:   { name: 'Criptoanálisis',             cat: 'ele', year: 1938, cost: 1,   req: ['ele1'],    fx: { docDef: 0.015 } },
+  crypto2:   { name: 'Descifrado de códigos',      cat: 'ele', year: 1941, cost: 1.5, req: ['crypto1'], fx: { docDef: 0.015, docAtk: 0.01 } },
+  radar1:    { name: 'Radar de detección',         cat: 'ele', year: 1939, cost: 1.5, req: ['ele1'],    fx: { airDoc: 0.05 } },
+  comp1:     { name: 'Computación mecánica',       cat: 'ele', year: 1940, cost: 1.5, req: ['ele1'],    fx: { resSpeed: 0.05 } },
+  comp2:     { name: 'Computadoras electrónicas',  cat: 'ele', year: 1943, cost: 2,   req: ['comp1'],   fx: { resSpeed: 0.05 } },
   nav_aa2:         { name: 'Antiaéreo naval II',         cat: 'nav', year: 1939, cost: 1,   req: [],             fx: { modules: ['aa_2'] } },
   nav_light2:      { name: 'Baterías ligeras II',        cat: 'nav', year: 1940, cost: 1.5, req: [],             fx: { modules: ['light_battery_2', 'lc_battery_2'] } },
   nav_torp2:       { name: 'Torpedos II',                cat: 'nav', year: 1940, cost: 1,   req: [],             fx: { modules: ['torpedo_2'] } },
@@ -1133,8 +1163,15 @@ const RESEARCH = {
   // [DISEÑO] orden de la IA
   aiOrder: ['inf1', 'art0', 'ftr0', 'support_weapons', 'doc1', 'ind1', 'ftr1', 'lt0', 'tac1', 'motorized', 'at1', 'cas1', 'air_doc1', 'art1', 'inf2', 'doc2', 'ind2', 'aa1', 'navb1', 'lt1', 'mt0', 'ftr2', 'eng2', 'rec2',
     'cas2', 'air_doc2', 'lt2', 'aa2', 'tac2', 'at2', 'mt1', 'inf3', 'art2', 'doc3', 'navb2', 'ftr3', 'ind3', 'mt2', 'cas3', 'air_doc3',
-    'nav_aa2', 'nav_light2', 'nav_torp2', 'nav_engine2', 'nav_armor2', 'nav_heavy2', 'nav_radar2']
+    'nav_aa2', 'nav_light2', 'nav_torp2', 'nav_engine2', 'nav_armor2', 'nav_heavy2', 'nav_radar2'],
+  // v36: la IA intercala las tecnologías nuevas (cada una tras la indicada)
+  aiAfter: { ele1: 'doc1', mob1: 'ele1', sf1: 'ele1', gbp1: 'ele1', mass1: 'ele1', exc1: 'ind1', ind_flex1: 'exc1', radio1: 'art1', mob2: 'doc2', sf2: 'doc2', gbp2: 'doc2', mass2: 'doc2',
+    crypto1: 'eng2', radar1: 'ftr2', synth1: 'ind2', exc2: 'synth1', comp1: 'mt1', ind_line1: 'comp1', radio2: 'inf3', crypto2: 'radio2', mob3: 'doc3', sf3: 'doc3', gbp3: 'doc3', mass3: 'doc3',
+    exc3: 'ind3', ind_line2: 'exc3', comp2: 'mt2' }
 };
+for (const [k, after] of Object.entries(RESEARCH.aiAfter)) RESEARCH.aiOrder.splice(RESEARCH.aiOrder.indexOf(after) + 1, 0, k);
+// escuela de doctrina de cada potencia [APROX.] (la que usa la IA de HOI4 de forma habitual)
+const AI_DOCTRINE = { DEU: 'mob', SOV: 'mass', GBR: 'gbp', FRA: 'gbp', ITA: 'sf', USA: 'sf', JAP: 'gbp', default: 'sf' };
 const MAJORS = ['DEU', 'GBR', 'FRA', 'ITA', 'SOV'];
 // [APROX.] tecnologías ya investigadas al empezar
 const START_TECHS = {
@@ -1406,15 +1443,19 @@ function setupResearch(s) {
   const key = s.startDate === '1936' ? '1936' : '1939', st = START_TECHS[key];
   for (const c of Object.keys(COUNTRIES)) {
     const done = new Set([...st.all, ...(MAJORS.includes(c) ? st.majors : []), ...(st[c] || [])]);
+    if (key === '1939' && MAJORS.includes(c)) for (const x of [(AI_DOCTRINE[c] || AI_DOCTRINE.default) + '1', 'ele1', 'exc1']) done.add(x);   // v36: escuela histórica y técnicas básicas
     s.research[c] = { done: Object.keys(TECHS).filter(t => done.has(t)), slots: Array.from({ length: researchSlots(c) }, () => null) };
   }
 }
 function techYearsAhead(s, t) { return Math.max(0, (Date.UTC(TECHS[t].year, 0, 1) - (startDef(s).utc + s.day * 86400000)) / (365 * 86400000)); }
-function techDays(s, t, c = s.playerCountry) { return TECHS[t].cost * RESEARCH.daysPerCost * (1 + RESEARCH.aheadPerYear * techYearsAhead(s, t)) / (1 + countryFocusResearch(s, c, TECHS[t].cat)); }
+function techDays(s, t, c = s.playerCountry) { return TECHS[t].cost * RESEARCH.daysPerCost * (1 + RESEARCH.aheadPerYear * techYearsAhead(s, t)) / (1 + countryFocusResearch(s, c, TECHS[t].cat) + techBonus(s, c, 'resSpeed')); }
 function techAvailable(s, c, t) {
   const r = researchOf(s, c);
-  return !r.done.includes(t) && !r.slots.some(x => x && x.tech === t) && TECHS[t].req.every(q => r.done.includes(q));
+  return !r.done.includes(t) && !r.slots.some(x => x && x.tech === t) && TECHS[t].req.every(q => r.done.includes(q)) && !techExcluded(r, t);
 }
+// v36: escuelas excluyentes: si ya investigas (o investigaste) una, las otras quedan bloqueadas
+function techExcluded(r, t) { return (TECHS[t].excl || []).some(x => r.done.includes(x) || r.slots.some(sl => sl && sl.tech === x)); }
+function aiTechOk(c, t) { const b = TECHS[t].branch; return !b || b === (AI_DOCTRINE[c] || AI_DOCTRINE.default); }
 function techBonus(s, c, k) { return (s.research?.[c]?.done || []).reduce((t, x) => t + (TECHS[x].fx[k] || 0), 0); }
 function startResearch(s0, slot, t) {
   const P = s0.playerCountry, r0 = researchOf(s0, P);
@@ -1438,7 +1479,7 @@ function researchDay(s, ev) {
     let changed = false;
     r.slots.forEach((sl, i) => {
       if (!sl && c !== P) {
-        const t = RESEARCH.aiOrder.find(x => techAvailable(s, c, x) && techYearsAhead(s, x) < 0.5);
+        const t = RESEARCH.aiOrder.find(x => techAvailable(s, c, x) && aiTechOk(c, x) && techYearsAhead(s, x) < 0.5);
         if (t) r.slots[i] = sl = { tech: t, progress: 0 };
       }
       if (!sl) return;
@@ -1490,7 +1531,7 @@ function divStats(s, c, tpl) {
   for (const x of all) for (const [k, n] of Object.entries(x.eq)) eq[k] = (eq[k] || 0) + n;
   const nb = Math.max(1, bats.length);
   const maxOf = (f) => bats.reduce((t, x) => Math.max(t, x[f] || 0), 0);
-  const atkPct = sum(sups, 'atkPct') + techBonus(s, c, 'docAtk'), defPct = sum(sups, 'defPct'), orgPct = techBonus(s, c, 'docOrg');
+  const atkPct = sum(sups, 'atkPct') + techBonus(s, c, 'docAtk'), defPct = sum(sups, 'defPct') + techBonus(s, c, 'docDef'), orgPct = techBonus(s, c, 'docOrg');
   v = {
     bats: bats.length, sups: sups.length,
     width: sum(bats, 'width'), hp: sum(all, 'hp'), org: (all.length ? sum(all, 'org') / all.length : 0) * (1 + orgPct),   // [NO VERIFICADO] org = media de batallones y compañías
@@ -2581,7 +2622,8 @@ function regionIncome(state, id) {
   const r = getRegion(state, id);
   if (r.ownerCountry !== state.playerCountry) return out;
   const o = isOccupiedByPlayer(state, id) ? occupiedOutput(state, id) : { resources: 1, manpower: 1 };
-  for (const k of Object.keys(RESOURCES)) out[k] = (r.resources[k] || 0) * CONFIG.regionYieldPerDay * o.resources;
+  const ex = 1 + techBonus(state, state.playerCountry, 'resources');   // v36: extracción de recursos
+  for (const k of Object.keys(RESOURCES)) out[k] = (r.resources[k] || 0) * CONFIG.regionYieldPerDay * o.resources * ex;
   out.manpower = recruitablePop(r) / ECONOMY.manpowerDaysToFill * o.manpower;
   return out;
 }
@@ -2592,7 +2634,7 @@ function computeDailyIncome(state) {
     const i = regionIncome(state, id);
     for (const k of Object.keys(i)) inc[k] += i[k];
   }
-  inc.fuel = inc.oil * ECONOMY.fuelPerOil;
+  inc.fuel = inc.oil * ECONOMY.fuelPerOil * (1 + techBonus(state, state.playerCountry, 'fuel'));
   return inc;
 }
 // Lo que se suma a las reservas cada día (el petróleo va a combustible)
@@ -2647,7 +2689,7 @@ function moveLine(s, lineId, dir) {
   return n;
 }
 function lineGroup(l) { return l.kind !== 'equipment' ? 'naval' : EQUIPMENT[l.item].plane ? 'air' : 'land'; }
-function effCap(s) { return ECONOMY.effCap + focusFx(s, 'effCap'); }
+function effCap(s) { return ECONOMY.effCap + focusFx(s, 'effCap') + techBonus(s, s.playerCountry, 'effCap'); }
 function lineEff(l) { return l.eff ?? ECONOMY.effStart; }
 function lineRate(s, l, short) { return l.assigned * ECONOMY.productionPerBuilding * (1 + techBonus(s, s.playerCountry, 'production')) * lineEff(l) * (short ? ECONOMY.missingResourceFactor : 1); }
 function lineOutput(s, l) { return lineRate(s, l, lineShortage(s, l).length > 0); }
@@ -2703,7 +2745,7 @@ function productionDay(s, ev) {
       for (const [k, v] of Object.entries(it.needs)) if (!short.includes(k)) s.nation[k] -= v * l.assigned;
       l.progress += lineRate(s, l, short.length > 0);
       // la eficiencia sube mientras la línea trabaja
-      const cap = effCap(s); l.eff = Math.min(cap, lineEff(l) + ECONOMY.effGain * (1 + focusFx(s, 'effGain')) * Math.max(0, cap - lineEff(l)));
+      const cap = effCap(s); l.eff = Math.min(cap, lineEff(l) + ECONOMY.effGain * (1 + focusFx(s, 'effGain') + techBonus(s, s.playerCountry, 'effGain')) * Math.max(0, cap - lineEff(l)));
       while (l.progress >= it.cost - 1e-9 && (lineInfinite(l) || l.quantity > 0)) {
         // un barco no se bota sin su tripulación: la línea espera con el progreso lleno
         if (l.kind === 'ship' && s.nation.manpower < HULLS[it.tpl.hull].crew / 1000) {
@@ -7441,7 +7483,7 @@ const ICON_ART = {
   radar: (c, d) => `<path fill="${c}" d="M10 6c10 0 18 8 18 18H10z" transform="rotate(-20 10 24)"/><rect x="18" y="20" width="4" height="8" fill="${c}"/><path fill="${c}" d="M10 27h20v3H10z"/><path d="M31 9c3 2 5 5 5 9M35 5c5 3 8 8 8 14" stroke="${c}" stroke-width="1.8" fill="none"/>`,
   research: (c, d) => `<path fill="${c}" d="M18 4h12v3h-2v8l9 13H11l9-13V7h-2z"/><path fill="${d}" d="M15 24l6-8h6l6 8z" opacity=".6"/>`
 };
-const ICON_COLOR = { inf: '#c9b98a', art: '#d49a62', arm: '#9cbf6e', doc: '#d8c36a', air: '#8fbbe8', ind: '#b9a7d9', nav: '#6fb4d6' };
+const ICON_COLOR = { ele: '#7fd0c0', inf: '#c9b98a', art: '#d49a62', arm: '#9cbf6e', doc: '#d8c36a', air: '#8fbbe8', ind: '#b9a7d9', nav: '#6fb4d6' };
 // v23: fotografías reales de la época (Biblioteca del Congreso de EE. UU., colección FSA/OWI 1939–1945: dominio público,
 // «No known restrictions on publication»). Recortadas, con contraste, tono sepia en las de blanco y negro y viñeta.
 // Son fotos de material estadounidense o británico que ilustran el TIPO de equipo, no el modelo exacto de cada país.
@@ -7471,7 +7513,9 @@ function techArt(k) {
   if (u) return { eng: 'shovel', rec: 'binoculars', mot: 'truck', art: 'howitzer', at: 'at_gun', aa: 'aa_gun', lt: 'light_tank', mt: 'medium_tank' }[u] || 'support';
   if (/^eng/.test(k)) return 'shovel';
   if (/^rec/.test(k)) return 'binoculars';
-  if (/^doc/.test(k)) return 'doctrine';
+  if (/^(doc|mob|sf|gbp|mass)\d/.test(k)) return 'doctrine';
+  if (/^(ele|radio|crypto|radar|comp)\d/.test(k)) return 'radar';
+  if (/^(exc|synth)\d/.test(k)) return 'factory';
   if (/^air_doc/.test(k)) return 'air_doctrine';
   if (/^ind/.test(k)) return 'factory';
   if (fx.modules) { const m = k.replace('nav_', '').replace(/\d+$/, ''); return { aa: 'nav_aa', light: 'turret', heavy: 'heavy_turret', torp: 'torpedo', engine: 'engine', armor: 'armor', radar: 'radar' }[m] || 'cruiser'; }
@@ -7489,7 +7533,14 @@ function techEffectText(t) {
     else out.push(`modelo ${m.name}`);
   }
   for (const [k, m] of Object.entries(fx.supPct || {})) out.push(`${batName(k).toLowerCase()}: ${Object.entries(m).map(([st, v]) => `${st === 'defPct' ? 'defensa' : 'ataque'} de la división +${Math.round(v * 100)}%`).join(', ')}`);
-  if (fx.docOrg) out.push(`organización +${Math.round(fx.docOrg * 100)}% y ataque +${Math.round(fx.docAtk * 100)}% en todas las divisiones`);
+  const dv = [fx.docAtk ? `ataque +${Math.round(fx.docAtk * 100)}%` : '', fx.docDef ? `defensa +${Math.round(fx.docDef * 100)}%` : '', fx.docOrg ? `organización +${Math.round(fx.docOrg * 100)}%` : ''].filter(Boolean);
+  if (dv.length) out.push(dv.join(', ') + ' en todas las divisiones');
+  if (fx.resSpeed) out.push(`velocidad de investigación +${Math.round(fx.resSpeed * 100)}%`);
+  if (fx.resources) out.push(`recursos extraídos +${Math.round(fx.resources * 100)}%`);
+  if (fx.fuel) out.push(`combustible +${Math.round(fx.fuel * 100)}%`);
+  if (fx.effCap) out.push(`tope de eficiencia de producción +${Math.round(fx.effCap * 100)}%`);
+  if (fx.effGain) out.push(`la eficiencia de producción sube un ${Math.round(fx.effGain * 100)}% más rápido`);
+  if (TECHS[t].excl) out.push('excluyente con: ' + TECHS[t].excl.map(x => TECHS[x].name).join(', '));
   if (fx.airDoc) out.push(`ataque aéreo, a tierra y naval de todos tus aviones +${Math.round(fx.airDoc * 100)}%`);
   if (fx.production) out.push(`producción +${Math.round(fx.production * 100)}%`);
   if (fx.modules) out.push('módulos: ' + fx.modules.map(m => MODULES[m].name).join(', '));
@@ -7497,14 +7548,15 @@ function techEffectText(t) {
 }
 const TECH_KIND_TAG = { prod: '<span class="tag warn">Hay que producirlo</span>', ship: '<span class="tag warn">Diseñar y construir (o reformar)</span>', direct: '<span class="tag ok">Mejora directa</span>' };
 // v20: pantalla al estilo de HOI4 — ranuras arriba, pestañas de categoría con icono y árbol por años
-const TECH_CAT_ART = { inf: 'rifle', art: 'howitzer', arm: 'medium_tank', doc: 'doctrine', air: 'fighter', ind: 'factory', nav: 'carrier' };
-function techState(r, k) { return r.done.includes(k) ? 'done' : r.slots.some(x => x && x.tech === k) ? 'going' : TECHS[k].req.every(q => r.done.includes(q)) ? 'open' : 'locked'; }
+const TECH_CAT_ART = { inf: 'rifle', art: 'howitzer', arm: 'medium_tank', doc: 'doctrine', air: 'fighter', ind: 'factory', ele: 'radar', nav: 'carrier' };
+function techState(r, k) { return r.done.includes(k) ? 'done' : r.slots.some(x => x && x.tech === k) ? 'going' : techExcluded(r, k) ? 'blocked' : TECHS[k].req.every(q => r.done.includes(q)) ? 'open' : 'locked'; }
 function techCardHtml(k, r, free) {
   const t = TECHS[k], st = techState(r, k), ahead = techYearsAhead(state, k), days = Math.ceil(techDays(state, k));
   const going = r.slots.find(x => x && x.tech === k);
   const right = st === 'done' ? '<span class="tag ok">✓ Investigada</span>'
     : st === 'going' ? `<span class="tag gold">En curso · ${Math.round(going.progress * 100)}%</span>`
     : st === 'open' ? `<button class="gold" data-act="research" data-v="${k}"${free < 0 ? ' disabled' : ''}>${free < 0 ? 'Sin ranura libre' : `Investigar · ${days} d`}</button>`
+    : st === 'blocked' ? `<span class="tag bad">✕ Elegiste otra escuela</span>`
     : `<span class="tag">🔒 Requiere ${t.req.filter(q => !r.done.includes(q)).map(q => TECHS[q].name).join(', ')}</span>`;
   return `<div class="tnode ${st}">
     <div class="tnode-art">${pic(techArt(k), ICON_COLOR[t.cat], 84, 56)}</div>
@@ -7516,7 +7568,7 @@ function techCardHtml(k, r, free) {
 }
 /* v35: árbol de investigación por ramas, como el de focos. Filas = años (y dependencias), columnas = ramas:
    cada tecnología sigue la columna de su requisito; si ya está ocupada, abre una rama nueva a la derecha. */
-const TECH_LAYOUT = {};
+const TECH_LAYOUT = {}, TECH_UI = { colW: 118, rowH: 142, cardW: 108, cardH: 126 };
 function techLayout(cat) {
   if (TECH_LAYOUT[cat]) return TECH_LAYOUT[cat];
   const keys = Object.keys(TECHS).filter(k => TECHS[k].cat === cat);
@@ -7537,15 +7589,16 @@ function techLayout(cat) {
   return (TECH_LAYOUT[cat] = { pos, keys, cols: next, rows: Math.max(...Object.values(pos).map(x => x.row)) + 1 });
 }
 function techTreeHtml(cat, r) {
-  const L = techLayout(cat), U = FOCUS_UI, W = U.colW * L.cols, H = U.rowH * L.rows;
+  const L = techLayout(cat), U = TECH_UI, W = U.colW * L.cols, H = U.rowH * L.rows;
   const cx = (k) => L.pos[k].col * U.colW + U.colW / 2, top = (k) => L.pos[k].row * U.rowH, bot = (k) => top(k) + U.cardH;
   const lines = L.keys.flatMap(k => TECHS[k].req.filter(q => L.pos[q]).map(q => `<path d="M${cx(q)} ${bot(q)} V${(bot(q) + top(k)) / 2} H${cx(k)} V${top(k)}" class="fline${r.done.includes(q) ? ' ok' : ''}"/>`)).join('');
   const cards = L.keys.map(k => { const st = techState(r, k), go = r.slots.find(x => x && x.tech === k), ahead = st === 'open' && techYearsAhead(state, k) > 0.01;
     return `<button class="fnode tnode2 ${st}" style="left:${L.pos[k].col * U.colW + (U.colW - U.cardW) / 2}px;top:${top(k)}px;width:${U.cardW}px;height:${U.cardH}px" data-act="techopen" data-v="${k}">
       ${pic(techArt(k), ICON_COLOR[TECHS[k].cat], 56, 37)}<span>${TECHS[k].name}</span><small class="tyr${ahead ? ' ahead' : ''}">${TECHS[k].year}</small>
-      ${go ? `<i style="width:${go.progress * 100}%"></i>` : ''}${st === 'done' ? '<em>✓</em>' : ''}</button>`; }).join('');
-  return `<div class="ftree-wrap"><div class="ftree" style="width:${W}px;height:${H}px"><svg width="${W}" height="${H}">${lines}</svg>${cards}</div></div>
-    <div class="mut" style="margin-top:6px">Verde: investigada · dorado: en curso · azul: disponible · gris: bloqueada. Año en naranja: adelantarse cuesta más tiempo. Toca una tecnología para ver sus efectos e investigarla.${L.cols > 3 ? ' Desliza a los lados para ver todo el árbol.' : ''}</div>`;
+      ${go ? `<i style="width:${go.progress * 100}%"></i>` : ''}${st === 'done' ? '<em>✓</em>' : st === 'blocked' ? '<em>✕</em>' : ''}</button>`; }).join('');
+  const excl = L.keys.flatMap(k => (TECHS[k].excl || []).filter(x => L.pos[x] && L.pos[x].col === L.pos[k].col + 1).map(x => `<text x="${(L.pos[k].col + 1) * U.colW}" y="${top(k) + U.cardH / 2 + 5}" class="fexcl">⇄</text>`)).join('');
+  return `<div class="ftree-wrap"><div class="ftree" style="width:${W}px;height:${H}px"><svg width="${W}" height="${H}">${lines}${excl}</svg>${cards}</div></div>
+    <div class="mut" style="margin-top:6px">${cat === 'doc' ? '<b>Escuelas de doctrina:</b> ⇄ son excluyentes, solo puedes seguir una (como en HOI4). ' : ''}Verde: investigada · dorado: en curso · azul: disponible · gris: bloqueada. Año en naranja: adelantarse cuesta más tiempo. Toca una tecnología para ver sus efectos e investigarla.${L.cols > 3 ? ' Desliza a los lados para ver todo el árbol.' : ''}</div>`;
 }
 function techSheetHtml() {
   const k = ui.techSel; if (!TECHS[k]) return '';
