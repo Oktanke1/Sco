@@ -334,6 +334,8 @@
   .fnode { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 4px; padding: 8px 4px; font-size: 14px; line-height: 1.15; text-align: center; overflow: hidden;
     background: linear-gradient(180deg, #2b3542, #1e2630); border: 2px solid #4a5768; border-radius: 10px; }
   .fnode span { display: block; }
+  .tnode2 .tyr { font-size: 14px; color: var(--muted); margin-top: auto; } .tnode2 .tyr.ahead { color: var(--warn); }
+  .tnode2 img, .tnode2 svg { flex: 0 0 auto; border-radius: 4px; }
   .fnode.done { border-color: #6cbf6a; background: linear-gradient(180deg, #2a3d2c, #1e2a20); }
   .fnode.going { border-color: var(--gold); box-shadow: 0 0 10px rgba(201,162,74,.5); }
   .fnode.open { border-color: #5fa0e0; }
@@ -7262,6 +7264,7 @@ function sheetHtml() {
     case 'plans': return plansSheetHtml();
     case 'genpick': return genPickSheetHtml();
     case 'focus': return focusSheetHtml();
+    case 'tech': return techSheetHtml();
     case 'outliner': return outlinerHtml();
     case 'assign': return assignHtml();
     case 'module': return moduleSheetHtml();
@@ -7507,9 +7510,50 @@ function techCardHtml(k, r, free) {
     <div class="tnode-art">${pic(techArt(k), ICON_COLOR[t.cat], 84, 56)}</div>
     <div class="tnode-body"><div class="row"><b>${t.name}</b><span class="mut">${t.year}</span></div>
       <div>${TECH_KIND_TAG[techKind(k)]}</div>
-      <div class="mut">${techEffectText(k)}${st !== 'done' && ahead > 0.01 ? ` · <span style="color:var(--warn)">adelanto ${fmt1(ahead)} años: +${Math.round(RESEARCH.aheadPerYear * ahead * 100)}% de tiempo</span>` : ''}</div>
+      <div class="mut">${techEffectText(k)}${st !== 'done' && ahead > 0.01 ? ` · <span style="color:var(--warn)">adelanto ${fmt1(ahead)} ${fmt1(ahead) === '1' ? 'año' : 'años'}: +${Math.round(RESEARCH.aheadPerYear * ahead * 100)}% de tiempo</span>` : ''}</div>
       ${st === 'going' ? `<div class="bar"><i style="width:${going.progress * 100}%"></i></div>` : ''}
       <div class="row" style="justify-content:flex-end;margin-top:4px">${right}</div></div></div>`;
+}
+/* v35: árbol de investigación por ramas, como el de focos. Filas = años (y dependencias), columnas = ramas:
+   cada tecnología sigue la columna de su requisito; si ya está ocupada, abre una rama nueva a la derecha. */
+const TECH_LAYOUT = {};
+function techLayout(cat) {
+  if (TECH_LAYOUT[cat]) return TECH_LAYOUT[cat];
+  const keys = Object.keys(TECHS).filter(k => TECHS[k].cat === cat);
+  const pos = {};
+  const pending = [...keys].sort((a, b) => TECHS[a].year - TECHS[b].year || keys.indexOf(a) - keys.indexOf(b));
+  const order = [];   // orden topológico estable (los requisitos primero)
+  while (pending.length) { const i = pending.findIndex(k => TECHS[k].req.every(q => !keys.includes(q) || order.includes(q))); order.push(pending.splice(i < 0 ? 0 : i, 1)[0]); }
+  // heredero: el hijo de la misma serie (inf1 → inf2) sigue la columna del padre; si no hay, el primero por año
+  const series = (k) => k.replace(/\d+$/, ''), heir = {};
+  for (const q of keys) { const ch = order.filter(k => TECHS[k].req.includes(q)); heir[q] = ch.find(k => series(k) === series(q)) || ch[0]; }
+  let next = 0;
+  for (const k of order) {
+    const par = TECHS[k].req.filter(q => pos[q]);
+    const row = par.length ? Math.max(...par.map(q => pos[q].row + 1)) : 0;   // filas por profundidad (el año se ve en la carta)
+    const p0 = par.find(q => heir[q] === k);
+    pos[k] = { row, col: p0 ? pos[p0].col : next }; next = Math.max(next, pos[k].col + 1);
+  }
+  return (TECH_LAYOUT[cat] = { pos, keys, cols: next, rows: Math.max(...Object.values(pos).map(x => x.row)) + 1 });
+}
+function techTreeHtml(cat, r) {
+  const L = techLayout(cat), U = FOCUS_UI, W = U.colW * L.cols, H = U.rowH * L.rows;
+  const cx = (k) => L.pos[k].col * U.colW + U.colW / 2, top = (k) => L.pos[k].row * U.rowH, bot = (k) => top(k) + U.cardH;
+  const lines = L.keys.flatMap(k => TECHS[k].req.filter(q => L.pos[q]).map(q => `<path d="M${cx(q)} ${bot(q)} V${(bot(q) + top(k)) / 2} H${cx(k)} V${top(k)}" class="fline${r.done.includes(q) ? ' ok' : ''}"/>`)).join('');
+  const cards = L.keys.map(k => { const st = techState(r, k), go = r.slots.find(x => x && x.tech === k), ahead = st === 'open' && techYearsAhead(state, k) > 0.01;
+    return `<button class="fnode tnode2 ${st}" style="left:${L.pos[k].col * U.colW + (U.colW - U.cardW) / 2}px;top:${top(k)}px;width:${U.cardW}px;height:${U.cardH}px" data-act="techopen" data-v="${k}">
+      ${pic(techArt(k), ICON_COLOR[TECHS[k].cat], 56, 37)}<span>${TECHS[k].name}</span><small class="tyr${ahead ? ' ahead' : ''}">${TECHS[k].year}</small>
+      ${go ? `<i style="width:${go.progress * 100}%"></i>` : ''}${st === 'done' ? '<em>✓</em>' : ''}</button>`; }).join('');
+  return `<div class="ftree-wrap"><div class="ftree" style="width:${W}px;height:${H}px"><svg width="${W}" height="${H}">${lines}</svg>${cards}</div></div>
+    <div class="mut" style="margin-top:6px">Verde: investigada · dorado: en curso · azul: disponible · gris: bloqueada. Año en naranja: adelantarse cuesta más tiempo. Toca una tecnología para ver sus efectos e investigarla.${L.cols > 3 ? ' Desliza a los lados para ver todo el árbol.' : ''}</div>`;
+}
+function techSheetHtml() {
+  const k = ui.techSel; if (!TECHS[k]) return '';
+  const r = researchOf(state, state.playerCountry), free = r.slots.findIndex(x => !x), t = TECHS[k];
+  const next = Object.keys(TECHS).filter(x => TECHS[x].req.includes(k));
+  return `<h2>${t.name}</h2><div class="sub">${TECH_CATS[t.cat]} · ${t.year}</div>${techCardHtml(k, r, free)}
+    ${t.req.length ? `<div class="note">Requiere: ${t.req.map(q => `${r.done.includes(q) ? '✓' : '🔒'} ${TECHS[q].name}`).join(', ')}</div>` : ''}
+    ${next.length ? `<div class="note">Abre: ${next.map(x => TECHS[x].name).join(', ')}</div>` : ''}`;
 }
 function researchHtml() {
   const P = state.playerCountry, r = researchOf(state, P), free = r.slots.findIndex(x => !x);
@@ -7532,7 +7576,7 @@ function researchHtml() {
   const years = [...new Set(keys.map(k => TECHS[k].year))];
   h += `<div class="section">${TECH_CATS[cat]}</div>
     <div class="mut" style="margin-bottom:6px">${{ prod: 'Equipo nuevo: hay que producir el modelo nuevo; las tropas se modernizan al recibirlo.', ship: 'Módulos nuevos para diseños o reformas de barcos.', direct: 'Efecto inmediato al terminar.' }[techKind(keys[0])]} Cada punto de costo son ${RESEARCH.daysPerCost} días; adelantarse a su año cuesta +${RESEARCH.aheadPerYear * 100}% por año.</div>`;
-  h += years.map(y => `<div class="tyear"><span>${y}</span></div>${keys.filter(k => TECHS[k].year === y).map(k => techCardHtml(k, r, free)).join('')}`).join('');
+  h += techTreeHtml(cat, r);
   return h;
 }
 
@@ -8318,7 +8362,8 @@ function onAct(el) {
     case 'ddset': { const pk = ui.dd.pick; (pk.kind === 'sup' ? ui.dd.sup : ui.dd.bats)[pk.i] = v || null; ui.dd.pick = null; return refreshSheet(); }
     case 'ddsave': { ui.dd.name = $('dd-name')?.value ?? ui.dd.name; const next = saveDivTemplate(state, ui.dd); if (next !== state) { toast(`Plantilla «${ui.dd.name}» guardada`, 'good'); closeSheet(); } return commit(next); }
     case 'dddelete': { const next = deleteDivTemplate(state, ui.dd.id); if (next !== state) closeSheet(); return commit(next); }
-    case 'research': { const r = researchOf(state, state.playerCountry), slot = r.slots.findIndex(x => !x); return commit(startResearch(state, slot, v)); }
+    case 'research': { const r = researchOf(state, state.playerCountry), slot = r.slots.findIndex(x => !x); const next = startResearch(state, slot, v); if (sheetKind === 'tech' && next !== state) { closeSheet(); toast(`Investigando: ${TECHS[v].name}`, 'good'); } return commit(next); }
+    case 'techopen': ui.techSel = v; return openSheet('tech', techSheetHtml());
     case 'genpick': ui.genPlan = parseInt(id, 10); return openSheet('genpick', genPickSheetHtml());
     case 'genassign': { const next = assignGeneral(state, ui.genPlan, v === '' ? null : parseInt(v, 10)); commit(next); return openSheet('plans', plansSheetHtml()); }
     case 'genpromote': return commit(promoteMarshal(state, parseInt(id, 10)));
