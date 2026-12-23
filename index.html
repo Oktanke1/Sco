@@ -346,6 +346,7 @@
   .drag-tip { fill: #e8d27a; } .drag-tip.go { fill: #6fd36b; } .drag-tip.hit { fill: #ff5a4a; } .drag-tip.no { fill: #888; }
   .drag-over { fill: rgba(255,255,255,.12); stroke-width: 2; vector-effect: non-scaling-stroke; } .drag-over.go { stroke: #6fd36b; } .drag-over.hit { stroke: #ff5a4a; fill: rgba(255,80,60,.18); } .drag-over.no { stroke: #888; }
   .soldier.own.sel .sold-fig { filter: drop-shadow(0 0 2px #ffe27a) drop-shadow(0 0 3px #ffe27a); }
+  .sold-gen { font-size: 7px; fill: #f0c75a; stroke: #111; stroke-width: .5; paint-order: stroke; font-weight: 800; pointer-events: none; }
   .unit-box { position: absolute; z-index: 6; left: 6px; right: 66px; bottom: 6px; background: rgba(18,22,28,.94); border: 2px solid var(--gold); border-radius: 6px; padding: 4px; pointer-events: auto; box-shadow: 0 4px 14px rgba(0,0,0,.5); }
   .ubox-top { display: flex; align-items: center; gap: 8px; }
   .ucounter { min-width: 46px; height: 40px; border: 2px solid #111; border-left: 8px solid var(--c); background: #e9e3cf; color: #1b1f22; border-radius: 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; }
@@ -353,7 +354,11 @@
   .ubox-main { flex: 1; min-width: 0; } .ubox-name { font-weight: 700; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ubar { height: 5px; background: #2b333c; border-radius: 2px; margin: 3px 0; overflow: hidden; } .ubar i { display: block; height: 100%; }
   .ubox-main small { font-size: 14px; color: var(--muted); display: block; }
-  .ubox-acts { display: flex; gap: 3px; margin-top: 4px; } .ux { width: 44px; min-height: 40px; padding: 0; } .ubox-acts button { flex: 1; min-height: 44px; min-width: 0; padding: 2px; font-size: 14px; white-space: nowrap; }
+  .ubox-acts { display: flex; gap: 3px; margin-top: 4px; } .ux { width: 44px; min-height: 40px; padding: 0; }
+  .ugen { width: 48px; min-height: 44px; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 8px; color: var(--gold); }
+  .ugen.on { border-color: var(--gold); } .ugen .gen-stars { display: none; }
+  .ugens { margin-top: 4px; } .gen-pick { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 4px 2px; min-height: 44px; }
+  .gen-pick.on { border-color: var(--gold); background: #3a3420; } .ubox-acts button { flex: 1; min-height: 44px; min-width: 0; padding: 2px; font-size: 14px; white-space: nowrap; }
   .ubox-acts button.on { background: var(--gold); color: #1b1f22; }
   .udivs { margin-top: 4px; max-height: 100px; overflow-y: auto; }
   .udiv { display: flex; align-items: center; gap: 6px; padding: 2px 0; }
@@ -570,7 +575,7 @@
 const CONFIG = {
   saveKey: 'frente1939_save',
   legacySaveKeys: ['mareas_de_ceniza_save'],  // guardado de la v1 (mapa ficticio)
-  schemaVersion: 28,
+  schemaVersion: 29,
   defaultSeed: 19390901,
   startDateUTC: Date.UTC(1939, 8, 1),          // escenario de prueba (y guardados anteriores a la v14)
   politicalPowerPerDay: 2,                     // [DISEÑO]
@@ -4142,7 +4147,9 @@ function orderMove(s0, c, from, to, frac, pick) {
   if (pick && pickN < 1) return s0;
   const n = pick ? pickN : frac >= 1 ? st.n : Math.max(1, Math.floor(st.n * frac));
   const pc = pick && pickN < st.n ? splitArmyPick(st, pick) : splitArmy(st, n);
-  s.moves.push({ id: s.nextId++, owner: c, from, to, ...pc, daysLeft: t.days });
+  const gens = pc.n >= st.n ? genListOf(s, c).filter(g => !g.marshal && g.at === from) : [];
+  for (const g of gens) g.at = null;
+  s.moves.push({ id: s.nextId++, owner: c, from, to, ...pc, daysLeft: t.days, ...(gens.length ? { gens: gens.map(g => g.id) } : {}) });
   if (st.n <= 0) removeArmy(s, from, c);
   if (c === s.playerCountry) addLog(s, `${divsText(n)} en marcha de ${REGION_BY_ID[from].name} a ${REGION_BY_ID[to].name}${t.sea ? ' por mar' : ''} (${t.days} días).`);
   return s;
@@ -4248,11 +4255,13 @@ function landBattleCore(s, b, ev, att, real) {
   const advance = (org) => {
     if (real) {   // avanzan las divisiones comprometidas
       const pc = splitArmyPick(real, pickOfStack(att));
+      genFollow(s, b.owner, b.from, b.to, 1, 0);   // el general avanza con la punta de lanza
       if (real.n <= 0) removeArmy(s, b.from, b.owner);
       addArmy(s, b.to, b.owner, pc.n, pc.hp, org ?? att.org, pc.t);
       captureRegion(s, b.to, b.owner, ev); return;
     }
     const pc = splitArmy(att, Math.max(1, Math.ceil(att.n * LAND.advanceShare)));
+    genFollow(s, b.owner, b.from, b.to, 1, 0);
     if (att.n <= 0) removeArmy(s, b.from, b.owner);
     addArmy(s, b.to, b.owner, pc.n, pc.hp, org ?? pc.org, pc.t);
     captureRegion(s, b.to, b.owner, ev);
@@ -4669,7 +4678,8 @@ const GEN_TRAITS = {
 // [nombre, mariscal?, ataque, defensa, planificación, logística, rasgos]
 const GENERAL_ROSTER = {
   DEU: [['Gerd von Rundstedt', 1, 3, 4, 4, 3, ['defensor']], ['Heinz Guderian', 0, 5, 2, 3, 3, ['panzer']], ['Erwin Rommel', 0, 5, 2, 2, 2, ['panzer', 'ofensivo']],
-        ['Erich von Manstein', 0, 4, 3, 5, 3, ['organizador']], ['Walter Model', 0, 3, 5, 3, 3, ['defensor']]],
+        ['Erich von Manstein', 0, 4, 3, 5, 3, ['organizador']], ['Walter Model', 0, 3, 5, 3, 3, ['defensor']],
+        ['Fedor von Bock', 0, 4, 3, 3, 3, ['ofensivo']], ['Wilhelm von Leeb', 0, 2, 4, 3, 3, ['defensor']]],
   GBR: [['Alan Brooke', 1, 3, 4, 4, 4, []], ['Bernard Montgomery', 0, 3, 3, 5, 4, ['organizador']], ['Harold Alexander', 0, 3, 3, 3, 4, []],
         ['Archibald Wavell', 0, 3, 3, 3, 3, ['ofensivo']], ['Claude Auchinleck', 0, 3, 4, 3, 3, ['defensor']]],
   FRA: [['Maurice Gamelin', 1, 2, 3, 2, 3, ['defensor']], ['Charles de Gaulle', 0, 4, 2, 3, 2, ['panzer']], ['Alphonse Georges', 0, 2, 4, 3, 3, ['defensor']],
@@ -4677,7 +4687,8 @@ const GENERAL_ROSTER = {
   ITA: [['Pietro Badoglio', 1, 2, 3, 3, 3, []], ['Giovanni Messe', 0, 3, 4, 3, 3, ['defensor']], ['Rodolfo Graziani', 0, 2, 3, 2, 2, []],
         ['Ettore Bastico', 0, 2, 2, 2, 3, []], ['Italo Gariboldi', 0, 2, 3, 2, 2, []]],
   SOV: [['Borís Sháposhnikov', 1, 2, 4, 5, 3, ['organizador']], ['Gueorgui Zhúkov', 0, 5, 4, 4, 3, ['ofensivo']], ['Konstantín Rokossovski', 0, 4, 4, 3, 3, ['invierno']],
-        ['Iván Kónev', 0, 4, 3, 3, 3, ['invierno']], ['Semión Timoshenko', 0, 3, 3, 3, 3, []]]
+        ['Iván Kónev', 0, 4, 3, 3, 3, ['invierno']], ['Semión Timoshenko', 0, 3, 3, 3, 3, []],
+        ['Aleksandr Vasilevski', 0, 4, 4, 5, 4, ['organizador']], ['Vasili Chuikov', 0, 3, 5, 3, 3, ['defensor']]]
 };
 const GENERIC_SURNAMES = ['Álvarez', 'Novak', 'Kovács', 'Lindqvist', 'Petrescu', 'Jansen', 'Horvat', 'Dimitrov', 'Virtanen', 'Kowalski'];
 function newGeneral(s, name, marshal, atk, def, plan, log, traits) {
@@ -4692,6 +4703,39 @@ function setupGenerals(s) {
   return s;
 }
 function generalsOf(s) { return s.generals ||= []; }
+/* ---------- v33: generales al mando de una pila (como los ejércitos de HOI4) ----------
+   g.at = estado donde está su pila. El general se mueve con ella (marchas y avances tras una victoria);
+   si la pila desaparece, pasa a la pila propia más cercana (hasta 2 saltos) o queda sin destino. */
+function genListOf(s, c) { return c === s.playerCountry ? generalsOf(s) : (s.aiGen?.[c] || []); }
+function generalAt(s, c, id) { return genListOf(s, c).find(g => !g.marshal && g.at === id) || null; }
+function genFollow(s, c, from, to, moverN, restN) {   // el general va con la parte mayor
+  if (moverN < restN) return; for (const g of genListOf(s, c)) if (!g.marshal && g.at === from) g.at = to;
+}
+function genRelocateDay(s) {
+  const fix = (c, gens) => {
+    for (const g of gens) {
+      if (g.marshal || !g.at || s.armies[g.at]?.[c]?.n > 0) continue;
+      if (s.moves.some(m => m.owner === c && m.gens?.includes(g.id))) continue;   // en marcha
+      let best = null;
+      const near = [...REGION_BY_ID[g.at].neighbors, ...REGION_BY_ID[g.at].neighbors.flatMap(nb => REGION_BY_ID[nb].neighbors)];
+      for (const id of near) { const a = s.armies[id]?.[c]; if (a?.n > 0 && !generalAt(s, c, id) && (!best || a.n > best.n)) best = { id, n: a.n }; }
+      g.at = best?.id || null;
+    }
+  };
+  fix(s.playerCountry, generalsOf(s));
+  for (const [c, gens] of Object.entries(s.aiGen || {})) fix(c, gens);
+}
+function assignGeneralStack(s0, genId, id) {
+  const P = s0.playerCountry;
+  if (id && !armyAt(s0, id, P)) return s0;
+  const s = clone(s0), gens = generalsOf(s), g = gens.find(x => x.id === genId);
+  if (!g || g.marshal) return s0;
+  const prev = id ? generalAt(s, P, id) : null; if (prev && prev !== g) prev.at = null;   // uno por pila
+  g.at = id || null;
+  for (const pl of plansOf(s)) if (pl.general === genId) pl.general = null;   // deja su plan
+  addLog(s, id ? `${generalLabel(g)} toma el mando de las tropas de ${REGION_BY_ID[id].name}.` : `${generalLabel(g)} queda sin destino.`);
+  return s;
+}
 function marshalOf(s) { return generalsOf(s).find(g => g.marshal) || null; }
 function planZone(s, pl) {
   const P = s.playerCountry;
@@ -4705,7 +4749,8 @@ const CMD_CACHE = new WeakMap();
 function commandMap(s) {
   const c = CMD_CACHE.get(s);
   if (c && c.day === s.day) return c.map;
-  const map = {}, mar = marshalOf(s);
+  const map = {}, mar = marshalOf(s), P = s.playerCountry;
+  for (const g of generalsOf(s)) if (!g.marshal && g.at && s.armies[g.at]?.[P]?.n > 0) map[g.at] = { g, mar };   // v33: general con su pila
   const order = { offense: 0, invasion: 1, front: 2 };   // la punta de lanza manda sobre el frente
   for (const pl of (s.plans || []).filter(x => x.active).sort((x, y) => order[x.type] - order[y.type])) {
     const g = pl.general != null ? generalsOf(s).find(x => x.id === pl.general) : null;
@@ -4731,7 +4776,11 @@ const GEN_SERVICE = {
   'Erwin Rommel': [null, [1941, 1, 6]],               // a África, febrero de 1941
   'Heinz Guderian': [null, [1941, 11, 26]],           // destituido el 26 de diciembre de 1941
   'Konstantín Rokossovski': [[1940, 2, 22], null],    // liberado de prisión en marzo de 1940
-  'Erich von Manstein': [null, [1944, 2, 30]]         // destituido el 30 de marzo de 1944
+  'Erich von Manstein': [null, [1944, 2, 30]],        // destituido el 30 de marzo de 1944
+  'Fedor von Bock': [null, [1942, 6, 15]],            // relevado el 15 de julio de 1942
+  'Wilhelm von Leeb': [null, [1942, 0, 16]],          // dimite el 16 de enero de 1942
+  'Aleksandr Vasilevski': [[1942, 5, 26], null],      // jefe del Estado Mayor desde junio de 1942
+  'Vasili Chuikov': [[1942, 8, 12], null]             // 62.º Ejército en Stalingrado, septiembre de 1942
 };
 function genInService(s, g) { const w = GEN_SERVICE[g.name]; if (!w) return true; return (!w[0] || s.day >= dayOf(s, w[0])) && (!w[1] || s.day < dayOf(s, w[1])); }
 function setupAiGenerals(s) {
@@ -4747,9 +4796,12 @@ function aiGeneralsDay(s) {
     const stacks = Object.keys(s.armies).filter(id => s.armies[id][c]?.n >= AI_GEN.minStack)
       .map(id => ({ id, n: s.armies[id][c].n, front: REGION_BY_ID[id].neighbors.some(nb => enemies.includes(s.regions[nb].ownerCountry)) || s.landBattles.some(b => b.owner === c && b.from === id) }))
       .sort((x, y) => (y.front - x.front) || (y.n - x.n));
-    for (const g of gens) g.at = null;
-    const field = gens.filter(g => !g.marshal && genInService(s, g));
-    field.forEach((g, i) => { g.at = stacks[i]?.id || null; });
+    // v33: el general sigue con su pila; solo los libres (o fuera de servicio) se reasignan, a la pila grande sin general
+    const frontSet = new Set(stacks.filter(x => x.front).map(x => x.id)), freeFront = stacks.filter(x => x.front && !gens.some(g => g.at === x.id)).length;
+    let pull = freeFront;   // en guerra, los generales de retaguardia van a las pilas del frente sin general
+    for (const g of gens) if (!g.marshal && (!genInService(s, g) || (g.at && !(s.armies[g.at]?.[c]?.n >= AI_GEN.minStack)) || (g.at && pull > 0 && !frontSet.has(g.at) && pull--))) g.at = null;
+    const used = new Set(gens.filter(g => g.at).map(g => g.at));
+    for (const g of gens.filter(g => !g.marshal && !g.at && genInService(s, g))) { const st = stacks.find(x => !used.has(x.id)); if (!st) break; g.at = st.id; used.add(st.id); }
     const mar = gens.find(g => g.marshal); if (mar) mar.at = null;
   }
 }
@@ -4760,17 +4812,18 @@ function aiCmd(s, c, id) {
   if (!map) { map = m.by[c] = {}; const gens = s.aiGen?.[c] || [], mar = gens.find(g => g.marshal); for (const g of gens) if (!g.marshal && g.at) map[g.at] = { g, mar }; }
   return map[id] || null;
 }
-function aiCmdPoints(x, k) { return x ? (x.g[k] || 0) + (x.mar ? x.mar[k] * GENERALS_CFG.marshalShare : 0) : 0; }
+// [DISEÑO] la Gran Purga (1937–38) dejó al mando soviético mermado: sus generales valen la mitad hasta la contraofensiva de Moscú (5-12-1941)
+const SOV_PURGE = { until: [1941, 11, 5], mult: 0.5 };
+function aiCmdPoints(x, k, s, c) { const p = x ? (x.g[k] || 0) + (x.mar ? x.mar[k] * GENERALS_CFG.marshalShare : 0) : 0; return c === 'SOV' && s.day < dayOf(s, SOV_PURGE.until) ? p * SOV_PURGE.mult : p; }
 function anyCmdTrait(s, c, id, tr) { return c === s.playerCountry ? cmdTrait(s, id, tr) : !!aiCmd(s, c, id)?.g.traits.includes(tr); }
 function cmdAtk(s, c, id, a) {
   if (c !== s.playerCountry) {
     const x = aiCmd(s, c, id); if (!x) return 1;
-    let f = 1 + GENERALS_CFG.perPoint * aiCmdPoints(x, 'atk');
+    let f = 1 + GENERALS_CFG.perPoint * aiCmdPoints(x, 'atk', s, c);
     if (x.g.traits.includes('ofensivo')) f += 0.05;
     if (x.g.traits.includes('panzer') && a && stackArmorShare(c, a) >= 0.3) f += 0.1;
     return f;
   }
-  if (!s.plans?.length) return 1;
   let f = 1 + GENERALS_CFG.perPoint * cmdPoints(s, id, 'atk');
   if (cmdTrait(s, id, 'ofensivo')) f += 0.05;
   if (cmdTrait(s, id, 'panzer') && a && stackArmorShare(c, a) >= 0.3) f += 0.1;
@@ -4779,11 +4832,10 @@ function cmdAtk(s, c, id, a) {
 function cmdDef(s, c, id) {
   if (c !== s.playerCountry) {
     const x = aiCmd(s, c, id); if (!x) return 1;
-    let f = 1 + GENERALS_CFG.perPoint * aiCmdPoints(x, 'def');
+    let f = 1 + GENERALS_CFG.perPoint * aiCmdPoints(x, 'def', s, c);
     if (x.g.traits.includes('defensor') && s.regions[id].coreOf === c) f += 0.1;
     return f;
   }
-  if (!s.plans?.length) return 1;
   let f = 1 + GENERALS_CFG.perPoint * cmdPoints(s, id, 'def');
   if (cmdTrait(s, id, 'defensor') && s.regions[id].coreOf === c) f += 0.1;
   return f;
@@ -4791,7 +4843,7 @@ function cmdDef(s, c, id) {
 function generalLabel(g) { return `${g.marshal ? 'Mariscal' : 'Gral.'} ${g.name}`; }
 // experiencia: cada día que sus tropas combaten
 function generalsDay(s, ev) {
-  const P = s.playerCountry; if (!s.generals?.length || !s.plans?.length) return;
+  const P = s.playerCountry; if (!s.generals?.length) return;
   const map = commandMap(s), fighting = new Set();
   for (const b of s.landBattles) { if (b.owner === P) fighting.add(b.from); else if (s.armies[b.to]?.[P]) fighting.add(b.to); }
   const gain = new Set();
@@ -4810,6 +4862,7 @@ function assignGeneral(s0, planId, genId) {
   if (!pl) return s0;
   for (const x of plansOf(s)) if (genId != null && x.general === genId) x.general = null;
   pl.general = genId;
+  const g = genId != null && generalsOf(s).find(x => x.id === genId); if (g) g.at = null;   // v33: deja su pila
   return s;
 }
 function promoteMarshal(s0, genId) {
@@ -4903,7 +4956,9 @@ function landDay(s, ev) {
     const o = s.regions[m.to].ownerCountry;
     const dest = (o === m.owner || (friendly(s, m.owner, o) && !isAtWar(s, m.owner, o))) ? m.to : (s.regions[m.from].ownerCountry === m.owner ? m.from : capitalOf(s, m.owner));
     if (dest) addArmy(s, dest, m.owner, m.n, m.hp, m.org, m.t);
+    if (m.gens) for (const g of genListOf(s, m.owner)) if (m.gens.includes(g.id)) g.at = dest && !generalAt(s, m.owner, dest) ? dest : null;
   }
+  genRelocateDay(s);
   s.moves = s.moves.filter(m => m.daysLeft > 0);
   supplyDay(s, ev);
   planDay(s, ev);
@@ -5617,6 +5672,13 @@ function migrate(saved) {
     s.version = 27;
   }
   if (s.version === 27) { setupAiGenerals(s); s.version = 28; }   // v28: generales de la IA
+  if (s.version === 28) {   // v29: generales con pila; nuevos generales históricos (Bock, Leeb, Vasilevski, Chuikov)
+    for (const g of s.generals || []) g.at ??= null;
+    const P = s.playerCountry, have = new Set((s.generals || []).map(g => g.name));
+    for (const g of GENERAL_ROSTER[P] || []) if (!have.has(g[0])) s.generals.push(newGeneral(s, ...g));
+    for (const [c, gens] of Object.entries(s.aiGen || {})) { const hv = new Set(gens.map(g => g.name)); for (const g of GENERAL_ROSTER[c] || []) if (!hv.has(g[0])) gens.push({ ...newGeneral(s, ...g), at: null }); }
+    s.version = 29;
+  }
   return s.version === CONFIG.schemaVersion ? { state: s, migratedFrom: v < CONFIG.schemaVersion ? v : null } : { state: null };
 }
 
@@ -7445,6 +7507,7 @@ function renderArmyLayer() {
     shown.forEach(([c, a], i) => {
       const q = stackPos(id, c, i, shown.length);
       soldierMark(g, q.x, q.y, c, a, attacking.has(id + '|' + c) ? 'attack' : '', ui.planSel === id && c === P);
+      if (c === P && generalAt(state, P, id)) svgEl('text', { x: q.x + 8.5, y: q.y + 13.6, class: 'sold-gen' }, g).textContent = '★';   // v33
     });
   }
   // tropas en marcha: la figura camina por el mapa entre los dos estados
@@ -7519,18 +7582,28 @@ function unitBoxHtml() {
   const bat = (state.landBattles || []).find(b => b.owner === P && b.from === id);
   const moving = (state.moves || []).filter(m => m.owner === P && m.from === id).length;
   const col = COUNTRIES[P].color;
+  const own = generalAt(state, P, id);
   const nTypes = stackComp(state, P, a).length, pk = curPick(), picked = pk ? Object.values(pk).reduce((x, y) => x + y, 0) : null;
   // v30: recuadro compacto en dos filas; la lista de divisiones solo se abre si se pide
   return `<div class="ubox-top">
       <div class="ucounter" style="--c:${col}"><b>${fmt1(a.n)}</b></div>
       <div class="ubox-main"><div class="ubox-name">${REGION_BY_ID[id].name}${gg ? ` · ★ ${gg.name.split(' ').at(-1)}` : ''}${bat ? ' · ⚔' : ''}${moving ? ' · ➜' : ''}</div>
         <div class="ubar"><i style="width:${org * 100}%;background:#7fd36b"></i></div><div class="ubar"><i style="width:${str * 100}%;background:#d9c36a"></i></div></div>
+      <button class="ugen${own ? ' on' : ''}" data-act="genopen" aria-label="General al mando">${own ? generalPortrait(own, 34) : '<b>★+</b>'}</button>
       <button class="ux" data-act="selnone" aria-label="Deseleccionar">✕</button></div>
+    ${ui.genOpen ? genChipsHtml(id, own) : ''}
     ${ui.divOpen ? divRowsHtml(a) : ''}
     <div class="ubox-acts">${[[1, 'Todas'], [0.5, '½'], [0.25, '¼']].map(([v, l]) => `<button data-act="selfrac" data-v="${v}" class="${!pk && (ui.moveFrac ?? 1) === v ? 'on' : ''}">${l}</button>`).join('')}
       <button data-act="divopen" class="${pk ? 'on' : ''}">${pk ? picked + '/' + Math.floor(a.n) : 'Tipos'} ${ui.divOpen ? '▴' : '▾'}</button>
       ${bat ? `<button class="danger" data-act="ustop" data-v="${bat.id}">■</button>` : `<button data-act="uoffense" aria-label="Plan de ofensiva">➜</button>`}
       <button data-act="uinfo" aria-label="Información del estado">ℹ</button></div>`;
+}
+// v33: elegir general para la pila seleccionada (un toque asigna; tocar el suyo lo quita)
+function genChipsHtml(id, own) {
+  const gs = generalsOf(state).filter(g => !g.marshal);
+  if (!gs.length) return '<div class="mut">No tienes generales.</div>';
+  return `<div class="gen-row ugens">${gs.map(g => { const where = g.at ? REGION_BY_ID[g.at].name : plansOf(state).find(x => x.general === g.id) ? 'en un plan' : 'libre';
+    return `<button class="gen-mini gen-pick${own === g ? ' on' : ''}" data-act="genstack" data-v="${g.id}">${generalPortrait(g)}<small><b>${g.name.split(' ').at(-1)}</b><br>${g.atk}/${g.def} · ${own === g ? 'aquí ✓' : where}</small></button>`; }).join('')}</div>`;
 }
 // v29: divisiones de la pila por plantilla (como los contadores de HOI4), con cuántas se mueven
 function tplShort(s, k) {
@@ -7686,12 +7759,13 @@ function generalCardHtml(g, extra = '') {
     ${genStatsHtml(g)}
     <div class="bar"><i style="width:${g.lvl >= GENERALS_CFG.maxLevel ? 100 : g.xp / (g.lvl * GENERALS_CFG.xpPerLevel) * 100}%"></i></div>
     ${g.traits.length ? `<div class="rchips">${g.traits.map(tr => `<span class="rchip" title="${GEN_TRAITS[tr].desc}">${GEN_TRAITS[tr].name}</span>`).join('')}</div>` : ''}
-    <div class="mut">${g.marshal ? 'Mariscal de campo: +50% de sus puntos a todos tus planes activos' : pl ? `Al mando de: ${planName(state, pl)}` : 'Sin destino'}</div>${extra}</div></div>`;
+    <div class="mut">${g.marshal ? 'Mariscal de campo: +50% de sus puntos a tus generales y planes activos' : g.at ? `Al mando de ${fmt1(armyAt(state, g.at, state.playerCountry)?.n || 0)} div. en ${REGION_BY_ID[g.at].name}` : pl ? `Al mando de: ${planName(state, pl)}` : 'Sin destino: selecciona unas tropas en el mapa y toca ★+'}</div>
+    ${g.at ? `<button data-act="genfind" data-id="${g.id}">Ver sus tropas</button>` : ''}${extra}</div></div>`;
 }
 function generalsSectionHtml() {
   const gs = generalsOf(state);
   return `<div class="section">Generales</div>
-    <div class="mut" style="margin-bottom:6px">Cada punto da +${Math.round(GENERALS_CFG.perPoint * 100)}%: ataque y defensa en combate, planificación = recuperación de organización, logística = suministro. Ganan experiencia cuando sus tropas combaten.</div>
+    <div class="mut" style="margin-bottom:6px">Para dar un general a unas tropas: tócalas en el mapa y pulsa ★+ en su recuadro; el general se mueve con ellas. Cada punto da +${Math.round(GENERALS_CFG.perPoint * 100)}%: ataque y defensa en combate, planificación = recuperación de organización, logística = suministro. Ganan experiencia cuando sus tropas combaten.</div>
     ${gs.map(g => generalCardHtml(g, g.marshal ? '' : `<button data-act="genpromote" data-id="${g.id}"${state.nation.politicalPower >= GENERALS_CFG.promoteCost ? '' : ' disabled'}>Ascender a mariscal (${GENERALS_CFG.promoteCost} PP)</button>`)).join('')}
     <button data-act="genhire"${state.nation.politicalPower >= GENERALS_CFG.hireCost ? '' : ' disabled'}>+ Ascender a un nuevo general (${GENERALS_CFG.hireCost} PP)</button>`;
 }
@@ -8212,8 +8286,15 @@ function onAct(el) {
     case 'selfrac': ui.moveFrac = parseFloat(v); ui.divPick = null; return refresh();
     case 'divstep': case 'divtoggle': { const r = ensurePick(); if (!r) return; const [ar, pk] = r, [tk, d] = v.split('|'), q = (stackComp(state, state.playerCountry, ar).find(x => x[0] === tk) || [tk, 0])[1];
       pk[tk] = el.dataset.act === 'divtoggle' ? ((pk[tk] || 0) > 0 ? 0 : q) : clamp((pk[tk] || 0) + +d, 0, q); buzz(5); return refresh(); }
-    case 'selnone': ui.planSel = null; ui.divPick = null; ui.divOpen = false; return refresh();
-    case 'divopen': ui.divOpen = !ui.divOpen; return refresh();
+    case 'selnone': ui.planSel = null; ui.divPick = null; ui.divOpen = false; ui.genOpen = false; return refresh();
+    case 'divopen': ui.divOpen = !ui.divOpen; ui.genOpen = false; return refresh();
+    case 'genopen': ui.genOpen = !ui.genOpen; ui.divOpen = false; return refresh();
+    case 'genstack': { const gid = parseInt(v, 10), id = ui.planSel, cur = generalAt(state, state.playerCountry, id);
+      const next = assignGeneralStack(state, gid, cur?.id === gid ? null : id); const g = generalsOf(next).find(x => x.id === gid);
+      if (next !== state) { toast(g.at ? `${generalLabel(g)} al mando en ${REGION_BY_ID[id].name}` : `${generalLabel(g)} queda libre`, 'good'); buzz(10); }
+      ui.genOpen = false; return commit(next); }
+    case 'genfind': { const g = generalsOf(state).find(x => x.id === parseInt(id, 10)); if (!g?.at) return; closeSheet(); if (ui.tab !== 'map') switchTab('map');
+      ui.planTool = 'order'; ui.planSel = g.at; centerOnRegion(g.at, Math.max(ui.view.s, CONFIG.labelZoom * 1.6)); refresh(); return; }
     case 'ustop': { const next = cancelAttack(state, +v); toast('Ataque detenido', 'warn'); return commit(next); }
     case 'uoffense': { const from = ui.planSel; ui.mode = 'plans'; ui.planTool = 'offense'; ui.planSel = from; return refresh(); }
     case 'uinfo': { const id = ui.planSel; return openRegion(id); }
