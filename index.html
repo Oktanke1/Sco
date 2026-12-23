@@ -309,6 +309,7 @@
   .pline-main { flex: 1; min-width: 0; }
   .pline-head { display: flex; gap: 8px; align-items: center; }
   .pline-art { background: radial-gradient(circle at 50% 40%, rgba(255,255,255,.08), rgba(0,0,0,.15)); border-radius: 8px; padding: 2px; flex: none; }
+  .prate { font-size: 16px; margin: 2px 0; } .prate b { color: var(--gold); font-size: 18px; }
   .effrow { display: flex; align-items: center; gap: 6px; font-size: 14px; }
   .effrow .bar { flex: 1; margin: 0; }
   .bar.eff i { background: #6fb4d6; }
@@ -346,6 +347,7 @@
   .drag-tip { fill: #e8d27a; } .drag-tip.go { fill: #6fd36b; } .drag-tip.hit { fill: #ff5a4a; } .drag-tip.no { fill: #888; }
   .drag-over { fill: rgba(255,255,255,.12); stroke-width: 2; vector-effect: non-scaling-stroke; } .drag-over.go { stroke: #6fd36b; } .drag-over.hit { stroke: #ff5a4a; fill: rgba(255,80,60,.18); } .drag-over.no { stroke: #888; }
   .soldier.own.sel .sold-fig { filter: drop-shadow(0 0 2px #ffe27a) drop-shadow(0 0 3px #ffe27a); }
+  .sold-gen.army { fill: #e8d9a8; font-weight: 400; }
   .sold-gen { font-size: 7px; fill: #f0c75a; stroke: #111; stroke-width: .5; paint-order: stroke; font-weight: 800; pointer-events: none; }
   .unit-box { position: absolute; z-index: 6; left: 6px; right: 66px; bottom: 6px; background: rgba(18,22,28,.94); border: 2px solid var(--gold); border-radius: 6px; padding: 4px; pointer-events: auto; box-shadow: 0 4px 14px rgba(0,0,0,.5); }
   .ubox-top { display: flex; align-items: center; gap: 8px; }
@@ -356,8 +358,8 @@
   .ubox-main small { font-size: 14px; color: var(--muted); display: block; }
   .ubox-acts { display: flex; gap: 3px; margin-top: 4px; } .ux { width: 44px; min-height: 40px; padding: 0; }
   .ugen { width: 48px; min-height: 44px; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 8px; color: var(--gold); }
-  .ugen.on { border-color: var(--gold); } .ugen .gen-stars { display: none; }
-  .ugens { margin-top: 4px; } .gen-pick { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 4px 2px; min-height: 44px; }
+  .ugen.on { border-color: var(--gold); } .ugen.army { opacity: .6; border-style: dashed; } .ugen .gen-stars { display: none; }
+  .ugens { margin-top: 4px; } .uarmy { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 4px; font-size: 14px; } .uarmy .uchip { flex: 0 0 auto; white-space: nowrap; min-height: 44px; padding: 0 10px; } .gen-pick { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 4px 2px; min-height: 44px; }
   .gen-pick.on { border-color: var(--gold); background: #3a3420; } .ubox-acts button { flex: 1; min-height: 44px; min-width: 0; padding: 2px; font-size: 14px; white-space: nowrap; }
   .ubox-acts button.on { background: var(--gold); color: #1b1f22; }
   .udivs { margin-top: 4px; max-height: 100px; overflow-y: auto; }
@@ -575,7 +577,7 @@
 const CONFIG = {
   saveKey: 'frente1939_save',
   legacySaveKeys: ['mareas_de_ceniza_save'],  // guardado de la v1 (mapa ficticio)
-  schemaVersion: 29,
+  schemaVersion: 30,
   defaultSeed: 19390901,
   startDateUTC: Date.UTC(1939, 8, 1),          // escenario de prueba (y guardados anteriores a la v14)
   politicalPowerPerDay: 2,                     // [DISEÑO]
@@ -699,7 +701,8 @@ const ECONOMY = {
   maxPlaneQuantity: 990, planeStep: 10,  // [DISEÑO] las líneas de aviones cuentan aviones (de 10 en 10)
   // v21: eficiencia de producción [DISEÑO] (idea de HOI4; cifras propias): cada línea nueva empieza al 30% y se acerca a su tope
   // ganando 1.2% × (tope − eficiencia) al día (≈ 80% a los 100 días). Cambiar al modelo nuevo conserva el 70%.
-  effStart: 0.3, effCap: 1, effGain: 0.012, effRetain: 0.7
+  effStart: 0.3, effCap: 1, effGain: 0.012, effRetain: 0.7,
+  effStartLines: 0.6          // [DISEÑO] las líneas que ya existen al empezar la partida llevan tiempo trabajando
 };
 // [SUPUESTO] Lista de los seis recursos (no verificada). [DISEÑO] Sin comercio ni sectores civiles: el saldo mensual se acumula en reservas.
 const RESOURCES = {
@@ -2414,7 +2417,8 @@ function createInitialState(playerCountry, seed, startDate = '1939') {
   for (const id of occupiedRegionIds(s)) reinforceGarrison(s, id);
   s.aiFocus = {}; aiFocusPrecomplete(s);
   setupAiGenerals(s);
-  return syncBuildings(s);
+  syncBuildings(s); setupStartLines(s);
+  return s;
 }
 
 // Vista completa de una región: datos estáticos de la tabla + dinámicos del estado.
@@ -2596,6 +2600,23 @@ function applyDailyIncome(n, inc) {
 }
 
 /* ---------- Líneas de producción (1C) ---------- */
+// v34: como en HOI4, las líneas de equipo y de convoyes producen sin fin; solo las de barcos tienen cantidad
+function lineInfinite(l) { return l.kind !== 'ship'; }
+// [REAL] un batallón de infantería de HOI4 usa 100 unidades de equipo de infantería: 1 lote = 100 fusiles (solo para mostrar)
+const LOT_UNITS = { infantry: [100, 'fusiles'] };
+function linePerDay(s, l, short) { const it = lineItem(s, l); return isFinite(it.cost) ? lineRate(s, l, short) / it.cost : 0; }
+function fmtRate(x) { return x >= 10 ? String(Math.round(x)) : x >= 1 ? fmt1(x) : x.toFixed(2).replace('.', ','); }
+// líneas al empezar la partida [DISEÑO]: reparte las fábricas militares (infantería 50%, apoyo 10%, artillería 20%, cazas 20%)
+function setupStartLines(s) {
+  let free = s.nation.milFactories; if (free <= 0) return s;
+  const want = [['infantry', 0.5], ['support', 0.1], ['artillery', 0.2], ['fighter', 0.2]].filter(([k]) => !EQUIPMENT[k].tech || hasTech(s, s.playerCountry, EQUIPMENT[k].tech));
+  const tot = want.reduce((x, [, w]) => x + w, 0);
+  want.forEach(([k, w], i) => {
+    let n = i === want.length - 1 ? free : Math.max(1, Math.round(s.nation.milFactories * w / tot)); n = Math.min(n, free);
+    while (n > 0) { const a = Math.min(n, ECONOMY.maxAssignedPerLine); s.productionLines.push({ id: s.nextId++, kind: 'equipment', item: k, assigned: a, progress: 0, made: 0, eff: ECONOMY.effStartLines, ...(EQUIP_MODELS[k] ? { tier: researchedModel(s, s.playerCountry, k) } : {}) }); n -= a; free -= a; }
+  });
+  return s;
+}
 function lineMaxQty(kind, item) { return kind === 'equipment' && EQUIPMENT[item]?.plane ? ECONOMY.maxPlaneQuantity : ECONOMY.maxLineQuantity; }
 function qtyStep(kind, item) { return kind === 'equipment' && EQUIPMENT[item]?.plane ? ECONOMY.planeStep : 1; }
 function lineItem(s, l) {
@@ -2634,8 +2655,8 @@ function addLine(s, kind, item, quantity, assigned) {
   const q = clamp(Math.floor(quantity), 1, lineMaxQty(kind, item)), a = clamp(Math.floor(assigned), 0, Math.min(free, ECONOMY.maxAssignedPerLine));
   if (kind === 'equipment' && !EQUIPMENT[item]) return s;
   if (kind === 'ship' && !getTemplate(n, item)) return s;
-  n.productionLines.push({ id: n.nextId++, kind, item, quantity: q, assigned: a, progress: 0, eff: ECONOMY.effStart, ...(kind === 'equipment' && EQUIP_MODELS[item] ? { tier: researchedModel(n, n.playerCountry, item) } : {}) });
-  addLog(n, `nueva línea de producción: ${q} × ${lineItem(n, n.productionLines[n.productionLines.length - 1]).name}.`);
+  n.productionLines.push({ id: n.nextId++, kind, item, ...(kind === 'ship' ? { quantity: q } : { made: 0 }), assigned: a, progress: 0, eff: ECONOMY.effStart, ...(kind === 'equipment' && EQUIP_MODELS[item] ? { tier: researchedModel(n, n.playerCountry, item) } : {}) });
+  addLog(n, `nueva línea de producción: ${kind === 'ship' ? q + ' × ' : ''}${lineItem(n, n.productionLines[n.productionLines.length - 1]).name}${kind === 'ship' ? '' : ' (continua)'}.`);
   return n;
 }
 function setLineAssigned(s, lineId, assigned) {
@@ -2681,7 +2702,7 @@ function productionDay(s, ev) {
       l.progress += lineRate(s, l, short.length > 0);
       // la eficiencia sube mientras la línea trabaja
       const cap = effCap(s); l.eff = Math.min(cap, lineEff(l) + ECONOMY.effGain * (1 + focusFx(s, 'effGain')) * Math.max(0, cap - lineEff(l)));
-      while (l.progress >= it.cost - 1e-9 && l.quantity > 0) {
+      while (l.progress >= it.cost - 1e-9 && (lineInfinite(l) || l.quantity > 0)) {
         // un barco no se bota sin su tripulación: la línea espera con el progreso lleno
         if (l.kind === 'ship' && s.nation.manpower < HULLS[it.tpl.hull].crew / 1000) {
           l.progress = it.cost;
@@ -2689,13 +2710,12 @@ function productionDay(s, ev) {
           l.waitingCrew = true; break;
         }
         l.waitingCrew = false;
-        l.progress -= it.cost; l.quantity--;
-        if (l.kind === 'ship') launchShip(s, it.tpl, ev);
-        else if (l.kind === 'convoy') { s.nation.convoys++; ev.push({ type: 'good', text: 'Producción: +1 convoy.' }); }
-        else { addEquip(s, l.item, 1, l.tier || 0); if (!EQUIPMENT[l.item].plane) ev.push({ type: 'good', text: `Producción: +1 lote de ${it.name.toLowerCase()}.` }); }
+        l.progress -= it.cost;
+        if (l.kind === 'ship') { l.quantity--; launchShip(s, it.tpl, ev); }
+        else { l.made = (l.made || 0) + 1; if (l.kind === 'convoy') s.nation.convoys++; else addEquip(s, l.item, 1, l.tier || 0); }   // continua: sin avisos por unidad
       }
     }
-    if (l.quantity > 0) keep.push(l);
+    if (lineInfinite(l) || l.quantity > 0) keep.push(l);
     else ev.push({ type: 'good', text: `Línea terminada: ${it.name}.` });
   }
   s.productionLines = keep;
@@ -4725,6 +4745,23 @@ function genRelocateDay(s) {
   fix(s.playerCountry, generalsOf(s));
   for (const [c, gens] of Object.entries(s.aiGen || {})) fix(c, gens);
 }
+// v34: ejército del general = su pila + pilas propias vecinas sin general, hasta 24 divisiones [REAL: tope de un ejército en HOI4]
+const ARMY_CAP = 24;
+function genArmy(s, c, g) {
+  const own = g?.at && s.armies[g.at]?.[c]; if (!own || own.n <= 0) return [];
+  const ids = [g.at]; let n = own.n;
+  const nbs = REGION_BY_ID[g.at].neighbors.filter(nb => s.armies[nb]?.[c]?.n > 0 && !generalAt(s, c, nb)).sort((x, y) => s.armies[y][c].n - s.armies[x][c].n);
+  for (const nb of nbs) { const k = s.armies[nb][c].n; if (n + k <= ARMY_CAP + 1e-9) { ids.push(nb); n += k; } }
+  return ids;
+}
+function armyDivs(s, c, ids) { return ids.reduce((x, id) => x + (s.armies[id]?.[c]?.n || 0), 0); }
+// ataque de todo el ejército: cada pila del ejército vecina del objetivo ataca también
+function orderArmyAttack(s0, c, from, to, pick) {
+  let s = orderAttack(s0, c, from, to, pick);
+  const g = generalAt(s0, c, from); if (!g) return s;
+  for (const id of genArmy(s0, c, g)) if (id !== from && attackTargets(s, id, c).includes(to)) s = orderAttack(s, c, id, to);
+  return s;
+}
 function assignGeneralStack(s0, genId, id) {
   const P = s0.playerCountry;
   if (id && !armyAt(s0, id, P)) return s0;
@@ -4751,6 +4788,7 @@ function commandMap(s) {
   if (c && c.day === s.day) return c.map;
   const map = {}, mar = marshalOf(s), P = s.playerCountry;
   for (const g of generalsOf(s)) if (!g.marshal && g.at && s.armies[g.at]?.[P]?.n > 0) map[g.at] = { g, mar };   // v33: general con su pila
+  for (const g of generalsOf(s)) if (!g.marshal) for (const id of genArmy(s, P, g)) if (!map[id]) map[id] = { g, mar, army: true };   // v34: resto de su ejército
   const order = { offense: 0, invasion: 1, front: 2 };   // la punta de lanza manda sobre el frente
   for (const pl of (s.plans || []).filter(x => x.active).sort((x, y) => order[x.type] - order[y.type])) {
     const g = pl.general != null ? generalsOf(s).find(x => x.id === pl.general) : null;
@@ -4809,7 +4847,7 @@ const AI_CMD_CACHE = new WeakMap();
 function aiCmd(s, c, id) {
   let m = AI_CMD_CACHE.get(s); if (!m || m.day !== s.day) { m = { day: s.day, by: {} }; AI_CMD_CACHE.set(s, m); }
   let map = m.by[c];
-  if (!map) { map = m.by[c] = {}; const gens = s.aiGen?.[c] || [], mar = gens.find(g => g.marshal); for (const g of gens) if (!g.marshal && g.at) map[g.at] = { g, mar }; }
+  if (!map) { map = m.by[c] = {}; const gens = s.aiGen?.[c] || [], mar = gens.find(g => g.marshal); for (const g of gens) if (!g.marshal && g.at) map[g.at] = { g, mar }; for (const g of gens) if (!g.marshal) for (const x of genArmy(s, c, g)) if (!map[x]) map[x] = { g, mar }; }
   return map[id] || null;
 }
 // [DISEÑO] la Gran Purga (1937–38) dejó al mando soviético mermado: sus generales valen la mitad hasta la contraofensiva de Moscú (5-12-1941)
@@ -5679,6 +5717,10 @@ function migrate(saved) {
     for (const [c, gens] of Object.entries(s.aiGen || {})) { const hv = new Set(gens.map(g => g.name)); for (const g of GENERAL_ROSTER[c] || []) if (!hv.has(g[0])) gens.push({ ...newGeneral(s, ...g), at: null }); }
     s.version = 29;
   }
+  if (s.version === 29) {   // v30: líneas de equipo y convoyes continuas (sin cantidad)
+    for (const l of s.productionLines || []) if (l.kind !== 'ship') { delete l.quantity; l.made ??= 0; }
+    s.version = 30;
+  }
   return s.version === CONFIG.schemaVersion ? { state: s, migratedFrom: v < CONFIG.schemaVersion ? v : null } : { state: null };
 }
 
@@ -6219,7 +6261,7 @@ function finishDrag(drag) {
   renderDrag(null);
   const P = state.playerCountry, from = drag.from, to = drag.over;
   if (!to || to === from) { ui.planTool = 'order'; ui.planSel = from; buzz(8); return refresh(); }
-  if (attackTargets(state, from, P).includes(to)) { const next = orderAttack(state, P, from, to, curPick()); ui.planSel = null; ui.divPick = null; buzz(15); if (next !== state) toast(`Ataque contra ${REGION_BY_ID[to].name}`, 'good'); return commit(next); }
+  if (attackTargets(state, from, P).includes(to)) { const next = (ui.armyAll ? orderArmyAttack : orderAttack)(state, P, from, to, curPick()); ui.planSel = null; ui.divPick = null; buzz(15); if (next !== state) toast(`Ataque contra ${REGION_BY_ID[to].name}`, 'good'); return commit(next); }
   if (moveTargets(state, from, P).some(m => m.id === to)) { ui.planSel = null; buzz(15); toast(`Tropas en marcha a ${REGION_BY_ID[to].name}`, 'good'); const next = orderMove(state, P, from, to, ui.moveFrac ?? 1, curPick()); ui.divPick = null; return commit(next); }
   toast('Ese estado no está al alcance de estas tropas', 'warn'); refresh();
 }
@@ -6959,25 +7001,27 @@ function lineArt(l) { return l.kind === 'equipment' ? pic(EQUIP_ART[l.item], ICO
 function lineCard(l, idx, total, shorts) {
   const it = lineItem(state, l), short = shorts.get(l.id) || [];
   const out = lineRate(state, l, short.length > 0);
-  const eta = out > 0 ? Math.ceil((it.cost - l.progress) / out) : null, perMonth = isFinite(it.cost) && out > 0 ? out * 30 / it.cost : 0;
+  const eta = out > 0 ? Math.ceil((it.cost - l.progress) / out) : null, perDay = linePerDay(state, l, short.length > 0), perMonth = perDay * 30;
+  const lu = l.kind === 'equipment' && LOT_UNITS[l.item];
   const free = (lineBuilding(l) === 'mil' ? freeMil(state) : freeDock(state));
   const bName = lineBuilding(l) === 'mil' ? 'Fábricas' : 'Astilleros';
   const newer = l.kind === 'equipment' && EQUIP_MODELS[l.item] && researchedModel(state, state.playerCountry, l.item) > (l.tier || 0);
   const unit = l.kind === 'equipment' ? (EQUIPMENT[l.item].plane ? 'aviones' : 'lotes') : l.kind === 'convoy' ? 'convoyes' : 'barcos';
   const chips = Object.entries(it.needs).map(([k, v]) => `<span class="rchip ${short.includes(k) ? 'bad' : ''}">${RESOURCES[k].name} ${fmt1(v * l.assigned)}</span>`).join('');
-  const kind = l.kind === 'equipment' ? EQUIPMENT[l.item].name : l.kind === 'ship' ? HULLS[it.tpl?.hull]?.name || '' : '';
+  const kind0 = l.kind === 'equipment' ? EQUIPMENT[l.item].name : l.kind === 'ship' ? HULLS[it.tpl?.hull]?.name || '' : '', kind = it.name.startsWith(kind0) ? '' : kind0;
   return `<div class="pline${short.length ? ' short' : ''}">
     <div class="pline-prio"><button data-act="lineprio" data-id="${l.id}" data-d="-1"${idx === 0 ? ' disabled' : ''} aria-label="Subir prioridad">▲</button><b>${idx + 1}</b><button data-act="lineprio" data-id="${l.id}" data-d="1"${idx === total - 1 ? ' disabled' : ''} aria-label="Bajar prioridad">▼</button></div>
     <div class="pline-main">
-      <div class="pline-head"><div class="pline-art">${lineArt(l)}</div><div style="flex:1;min-width:0"><b>${it.name}</b><div class="mut">${kind}${kind ? ' · ' : ''}${l.quantity} ${unit} pendientes</div></div></div>
+      <div class="pline-head"><div class="pline-art">${lineArt(l)}</div><div style="flex:1;min-width:0"><b>${it.name}</b><div class="mut">${kind}${kind ? ' · ' : ''}${lineInfinite(l) ? `producción continua · ${l.made || 0} ${unit} hechos` : `${l.quantity} ${unit} pendientes`}</div></div></div>
       ${newer ? `<button class="gold" style="width:100%;margin:4px 0" data-act="lineupgrade" data-id="${l.id}">Producir el modelo nuevo: ${modelName(l.item, researchedModel(state, state.playerCountry, l.item))} (+${Math.round(MODEL_COST_STEP * 100 * (researchedModel(state, state.playerCountry, l.item) - (l.tier || 0)))}% costo)</button>` : ''}
       <div class="bar"><i style="width:${Math.min(100, l.progress / it.cost * 100)}%"></i></div>
       <div class="effrow"><span class="mut">Eficiencia</span><div class="bar eff"><i style="width:${lineEff(l) / effCap(state) * 100}%"></i></div><b>${Math.round(lineEff(l) * 100)}%</b><span class="mut">/ ${Math.round(effCap(state) * 100)}%</span></div>
-      <div class="mut">${perMonth ? `${perMonth >= 10 ? Math.round(perMonth) : fmt1(perMonth)} ${unit}/mes · siguiente en ${eta} d` : 'sin fábricas asignadas'} · ${fmt1(out)} pts/día${short.length ? ' · <span style="color:var(--warn)">falta recurso: producción al 50%</span>' : ''}</div>
+      ${perDay ? `<div class="prate"><b>${fmtRate(perDay)}</b> ${unit} al día${lu ? ` <span class="mut">(≈ ${Math.round(perDay * lu[0])} ${lu[1]})</span>` : ''}<span class="mut"> · ${fmtRate(perMonth)} al mes</span></div>` : ''}
+      <div class="mut">${perDay ? `siguiente en ${eta} d · ${fmt1(out)} pts/día` : 'sin fábricas asignadas: la línea está parada'}${short.length ? ' · <span style="color:var(--warn)">falta recurso: producción al 50%</span>' : ''}</div>
       <div class="rchips">${chips}</div>
       <div class="pline-ctl">
         <span class="mut">${bName}</span><div class="step mini"><button data-act="lineassign" data-id="${l.id}" data-d="-1"${l.assigned <= 0 ? ' disabled' : ''}>−</button><b>${l.assigned}</b><button data-act="lineassign" data-id="${l.id}" data-d="1"${free <= 0 || l.assigned >= ECONOMY.maxAssignedPerLine ? ' disabled' : ''}>+</button></div>
-        <span class="mut">Cant.</span><div class="step mini"><button data-act="lineqty" data-id="${l.id}" data-d="-1"${l.quantity <= 1 ? ' disabled' : ''}>−</button><b>${l.quantity}</b><button data-act="lineqty" data-id="${l.id}" data-d="1">+</button></div>
+        ${lineInfinite(l) ? '' : `<span class="mut">Cant.</span><div class="step mini"><button data-act="lineqty" data-id="${l.id}" data-d="-1"${l.quantity <= 1 ? ' disabled' : ''}>−</button><b>${l.quantity}</b><button data-act="lineqty" data-id="${l.id}" data-d="1">+</button></div>`}
         <button class="danger" data-act="lineremove" data-id="${l.id}" aria-label="Quitar línea">✕</button></div>
     </div></div>`;
 }
@@ -6993,12 +7037,15 @@ function newLineSheetHtml() {
   const free = nl.kind === 'equipment' ? freeMil(state) : freeDock(state);
   if (valid) {
     const it = lineItem(state, draft), out = lineRate(state, { ...draft, eff: ECONOMY.effStart }, false);
-    h += `<div class="row" style="margin-top:8px"><span>Cantidad</span><div class="step mini"><button data-act="nlqty" data-d="-1"${nl.qty <= 1 ? ' disabled' : ''}>−</button><b>${nl.qty}</b><button data-act="nlqty" data-d="1">+</button></div></div>
+    const pd0 = isFinite(it.cost) ? out / it.cost : 0, pdMax = pd0 / ECONOMY.effStart * effCap(state), un = nl.kind === 'equipment' ? (EQUIPMENT[nl.item]?.plane ? 'aviones' : 'lotes') : nl.kind === 'convoy' ? 'convoyes' : 'barcos';
+    h += (nl.kind === 'ship' ? `<div class="row" style="margin-top:8px"><span>Cantidad</span><div class="step mini"><button data-act="nlqty" data-d="-1"${nl.qty <= 1 ? ' disabled' : ''}>−</button><b>${nl.qty}</b><button data-act="nlqty" data-d="1">+</button></div></div>`
+        : `<div class="mut" style="margin-top:8px">Producción continua, como en HOI4: la línea fabrica sin parar hasta que la quites. Empieza con eficiencia baja y mejora con el tiempo.</div>`) + `
       <div class="row"><span>${nl.kind === 'equipment' ? 'Fábricas militares' : 'Astilleros'} (libres ${free})</span><div class="step mini"><button data-act="nlassign" data-d="-1"${nl.assigned <= 0 ? ' disabled' : ''}>−</button><b>${nl.assigned}</b><button data-act="nlassign" data-d="1"${nl.assigned >= Math.min(free, ECONOMY.maxAssignedPerLine) ? ' disabled' : ''}>+</button></div></div>
       <div class="card"><div class="kv"><span>Costo por unidad</span><span>${fmt1(it.cost)} puntos</span></div>
         <div class="kv"><span>Producción al empezar</span><span>${fmt1(out)} puntos/día (eficiencia ${Math.round(ECONOMY.effStart * 100)}%)</span></div>
         <div class="kv"><span>Con eficiencia máxima</span><span>${fmt1(out / ECONOMY.effStart * effCap(state))} puntos/día</span></div>
-        <div class="kv"><span>Primera unidad</span><span>${out ? Math.ceil(it.cost / out) + ' días' : '—'}</span></div></div>
+        <div class="kv"><span>Primera unidad</span><span>${out ? Math.ceil(it.cost / out) + ' días' : '—'}</span></div>
+        ${nl.kind !== 'ship' && pd0 ? `<div class="kv"><span>Ritmo</span><span>${fmtRate(pd0)} → ${fmtRate(pdMax)} ${un}/día</span></div>` : ''}</div>
       <button class="big" data-act="createline">Crear línea</button>`;
   }
   return h;
@@ -7508,6 +7555,7 @@ function renderArmyLayer() {
       const q = stackPos(id, c, i, shown.length);
       soldierMark(g, q.x, q.y, c, a, attacking.has(id + '|' + c) ? 'attack' : '', ui.planSel === id && c === P);
       if (c === P && generalAt(state, P, id)) svgEl('text', { x: q.x + 8.5, y: q.y + 13.6, class: 'sold-gen' }, g).textContent = '★';   // v33
+      else if (c === P && commandMap(state)[id]?.army) svgEl('text', { x: q.x + 8.5, y: q.y + 13.6, class: 'sold-gen army' }, g).textContent = '☆';   // v34: parte de un ejército
     });
   }
   // tropas en marcha: la figura camina por el mapa entre los dos estados
@@ -7589,7 +7637,7 @@ function unitBoxHtml() {
       <div class="ucounter" style="--c:${col}"><b>${fmt1(a.n)}</b></div>
       <div class="ubox-main"><div class="ubox-name">${REGION_BY_ID[id].name}${gg ? ` · ★ ${gg.name.split(' ').at(-1)}` : ''}${bat ? ' · ⚔' : ''}${moving ? ' · ➜' : ''}</div>
         <div class="ubar"><i style="width:${org * 100}%;background:#7fd36b"></i></div><div class="ubar"><i style="width:${str * 100}%;background:#d9c36a"></i></div></div>
-      <button class="ugen${own ? ' on' : ''}" data-act="genopen" aria-label="General al mando">${own ? generalPortrait(own, 34) : '<b>★+</b>'}</button>
+      <button class="ugen${own ? ' on' : ''}${!own && commandMap(state)[id]?.army ? ' army' : ''}" data-act="genopen" aria-label="General al mando">${own ? generalPortrait(own, 34) : commandMap(state)[id]?.army ? generalPortrait(commandMap(state)[id].g, 34) : '<b>★+</b>'}</button>
       <button class="ux" data-act="selnone" aria-label="Deseleccionar">✕</button></div>
     ${ui.genOpen ? genChipsHtml(id, own) : ''}
     ${ui.divOpen ? divRowsHtml(a) : ''}
@@ -7600,9 +7648,13 @@ function unitBoxHtml() {
 }
 // v33: elegir general para la pila seleccionada (un toque asigna; tocar el suyo lo quita)
 function genChipsHtml(id, own) {
-  const gs = generalsOf(state).filter(g => !g.marshal);
+  const gs = generalsOf(state).filter(g => !g.marshal), P = state.playerCountry;
   if (!gs.length) return '<div class="mut">No tienes generales.</div>';
-  return `<div class="gen-row ugens">${gs.map(g => { const where = g.at ? REGION_BY_ID[g.at].name : plansOf(state).find(x => x.general === g.id) ? 'en un plan' : 'libre';
+  const ids = own ? genArmy(state, P, own) : [], cm = commandMap(state)[id];
+  const head = own ? `<div class="uarmy"><span><b>Ejército de ${own.name.split(' ').at(-1)}</b> · ${fmt1(armyDivs(state, P, ids))}/${ARMY_CAP} div. en ${ids.length} pila${ids.length > 1 ? 's' : ''}</span>
+      <button class="uchip${ui.armyAll ? ' on' : ''}" data-act="armyall">${ui.armyAll ? '✓ ' : ''}Atacan todas</button></div>`
+    : cm?.army ? `<div class="mut">Estas tropas ya son parte del ejército de ${cm.g.name.split(' ').at(-1)} (pila vecina). Puedes darles su propio general:</div>` : '';
+  return head + `<div class="gen-row ugens">${gs.map(g => { const where = g.at ? REGION_BY_ID[g.at].name : plansOf(state).find(x => x.general === g.id) ? 'en un plan' : 'libre';
     return `<button class="gen-mini gen-pick${own === g ? ' on' : ''}" data-act="genstack" data-v="${g.id}">${generalPortrait(g)}<small><b>${g.name.split(' ').at(-1)}</b><br>${g.atk}/${g.def} · ${own === g ? 'aquí ✓' : where}</small></button>`; }).join('')}</div>`;
 }
 // v29: divisiones de la pila por plantilla (como los contadores de HOI4), con cuántas se mueven
@@ -7707,7 +7759,7 @@ function planTap(id) {
   if (tool === 'order') {
     if (!sel) { if (own && armyAt(state, id, P)) { ui.planSel = id; return refresh(); } return openRegion(id); }
     if (id === sel) { ui.planSel = null; return refresh(); }
-    if (attackTargets(state, sel, P).includes(id)) { const pick = curPick(); const next = orderAttack(state, P, sel, id, pick); ui.divPick = null; if (next === state && pick) { toast('Elige al menos una división', 'warn'); return; } return done(next, next !== state ? `Ataque contra ${REGION_BY_ID[id].name}${pick ? ` con ${Object.values(pick).reduce((x, y) => x + y, 0)} div.` : ''}` : null); }
+    if (attackTargets(state, sel, P).includes(id)) { const pick = curPick(); const next = (ui.armyAll && generalAt(state, P, sel) ? orderArmyAttack : orderAttack)(state, P, sel, id, pick); ui.divPick = null; if (next === state && pick) { toast('Elige al menos una división', 'warn'); return; } return done(next, next !== state ? `Ataque contra ${REGION_BY_ID[id].name}${pick ? ` con ${Object.values(pick).reduce((x, y) => x + y, 0)} div.` : ''}` : null); }
     if (moveTargets(state, sel, P).some(m => m.id === id)) { const pick = curPick(); const next = orderMove(state, P, sel, id, ui.moveFrac ?? 1, pick); ui.divPick = null; if (next === state) { toast('Elige al menos una división', 'warn'); return; } return done(next, `Tropas en marcha a ${REGION_BY_ID[id].name}`); }
     if (own && armyAt(state, id, P)) { ui.planSel = id; return refresh(); }
     toast('Ese estado no está al alcance de estas tropas', 'warn'); return;
@@ -7759,13 +7811,13 @@ function generalCardHtml(g, extra = '') {
     ${genStatsHtml(g)}
     <div class="bar"><i style="width:${g.lvl >= GENERALS_CFG.maxLevel ? 100 : g.xp / (g.lvl * GENERALS_CFG.xpPerLevel) * 100}%"></i></div>
     ${g.traits.length ? `<div class="rchips">${g.traits.map(tr => `<span class="rchip" title="${GEN_TRAITS[tr].desc}">${GEN_TRAITS[tr].name}</span>`).join('')}</div>` : ''}
-    <div class="mut">${g.marshal ? 'Mariscal de campo: +50% de sus puntos a tus generales y planes activos' : g.at ? `Al mando de ${fmt1(armyAt(state, g.at, state.playerCountry)?.n || 0)} div. en ${REGION_BY_ID[g.at].name}` : pl ? `Al mando de: ${planName(state, pl)}` : 'Sin destino: selecciona unas tropas en el mapa y toca ★+'}</div>
+    <div class="mut">${g.marshal ? 'Mariscal de campo: +50% de sus puntos a tus generales y planes activos' : g.at ? `Ejército en ${REGION_BY_ID[g.at].name}: ${fmt1(armyDivs(state, state.playerCountry, genArmy(state, state.playerCountry, g)))}/${ARMY_CAP} div. en ${genArmy(state, state.playerCountry, g).length} pilas` : pl ? `Al mando de: ${planName(state, pl)}` : 'Sin destino: selecciona unas tropas en el mapa y toca ★+'}</div>
     ${g.at ? `<button data-act="genfind" data-id="${g.id}">Ver sus tropas</button>` : ''}${extra}</div></div>`;
 }
 function generalsSectionHtml() {
   const gs = generalsOf(state);
   return `<div class="section">Generales</div>
-    <div class="mut" style="margin-bottom:6px">Para dar un general a unas tropas: tócalas en el mapa y pulsa ★+ en su recuadro; el general se mueve con ellas. Cada punto da +${Math.round(GENERALS_CFG.perPoint * 100)}%: ataque y defensa en combate, planificación = recuperación de organización, logística = suministro. Ganan experiencia cuando sus tropas combaten.</div>
+    <div class="mut" style="margin-bottom:6px">Para dar un general a unas tropas: tócalas en el mapa y pulsa ★+ en su recuadro; el general se mueve con ellas y manda también las pilas vecinas, hasta ${ARMY_CAP} divisiones (su ejército, ☆ en el mapa). Cada punto da +${Math.round(GENERALS_CFG.perPoint * 100)}%: ataque y defensa en combate, planificación = recuperación de organización, logística = suministro. Ganan experiencia cuando sus tropas combaten.</div>
     ${gs.map(g => generalCardHtml(g, g.marshal ? '' : `<button data-act="genpromote" data-id="${g.id}"${state.nation.politicalPower >= GENERALS_CFG.promoteCost ? '' : ' disabled'}>Ascender a mariscal (${GENERALS_CFG.promoteCost} PP)</button>`)).join('')}
     <button data-act="genhire"${state.nation.politicalPower >= GENERALS_CFG.hireCost ? '' : ' disabled'}>+ Ascender a un nuevo general (${GENERALS_CFG.hireCost} PP)</button>`;
 }
@@ -8289,6 +8341,7 @@ function onAct(el) {
     case 'selnone': ui.planSel = null; ui.divPick = null; ui.divOpen = false; ui.genOpen = false; return refresh();
     case 'divopen': ui.divOpen = !ui.divOpen; ui.genOpen = false; return refresh();
     case 'genopen': ui.genOpen = !ui.genOpen; ui.divOpen = false; return refresh();
+    case 'armyall': ui.armyAll = !ui.armyAll; return refresh();
     case 'genstack': { const gid = parseInt(v, 10), id = ui.planSel, cur = generalAt(state, state.playerCountry, id);
       const next = assignGeneralStack(state, gid, cur?.id === gid ? null : id); const g = generalsOf(next).find(x => x.id === gid);
       if (next !== state) { toast(g.at ? `${generalLabel(g)} al mando en ${REGION_BY_ID[id].name}` : `${generalLabel(g)} queda libre`, 'good'); buzz(10); }
