@@ -140,6 +140,12 @@
   .legend-bar .ends { display: flex; justify-content: space-between; }
   .zoom-btns { position: absolute; right: 6px; top: 116px; display: flex; flex-direction: column; gap: 6px; z-index: 5; }
   .bgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 4px; } .bgrid button { display: flex; flex-direction: column; padding: 4px; font-size: 14px; } .bgrid small { font-size: 14px; color: var(--muted); font-weight: 400; }
+  .ugroups { display: flex; flex-direction: column; gap: 3px; margin-top: 4px; }
+  .ugrp { display: flex; align-items: center; gap: 6px; padding: 2px 4px; border: 1px solid var(--line); border-radius: 8px; }
+  .ugrp.on { border-color: var(--gold); background: rgba(201,162,74,.12); }
+  .ugrp .ugn { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.1; } .ugrp .ugn small { font-size: 14px; color: var(--muted); }
+  .ugrp button { min-height: 40px; padding: 0 8px; font-size: 14px; } .ugrp button.on { border-color: var(--gold); color: var(--gold); }
+  .ugrp .gen-empty { width: 28px; height: 28px; }
   .line-card { border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; margin: 4px 0; background: var(--panel); }
   .seg.wrap { flex-wrap: wrap; } .seg.wrap button { flex: 1 0 30%; }
   #btn-box.on { background: var(--gold); color: #111; }
@@ -1695,11 +1701,65 @@ function trimComp(a) {   // ajusta la composición a a.n
   if (tot > a.n) takeComp(a.t, tot - a.n);
 }
 // Separa n divisiones de una pila (con su parte de fuerza y composición)
-function splitArmy(a, n) {
-  n = Math.min(n, a.n);
-  const hp = a.hp * n / a.n, t = takeComp(a.t ||= {}, n);
-  a.n -= n; a.hp -= hp;
-  return { n, hp, org: a.org, t, gen: a.gen };
+/* v42: cada pila guarda de qué ejército es cada división: a.g = { clave: { plantilla: n } }
+   (clave = id del general, '_' = sin ejército). a.t sigue siendo la composición total; grp() las mantiene cuadradas.
+   a.gen = general principal de la pila (el del grupo más grande), para las bonificaciones de mando. */
+function GK(gen) { return gen == null ? '_' : String(gen); }
+function sumC(x) { let n = 0; for (const v of Object.values(x || {})) n += v; return n; }
+function primaryOf(g) { let best = null, bn = 0; for (const [q, x] of Object.entries(g || {})) { if (q === '_') continue; const n = sumC(x); if (n > bn + 1e-9) { bn = n; best = q; } } return best == null ? undefined : Number(best); }
+function grp(a) {
+  if (!a) return {};
+  const t = a.t || (a.t = {});
+  if (!a.g) a.g = { [GK(a.gen)]: { ...t } };
+  const g = a.g, prim = GK(a.gen) in g ? GK(a.gen) : ('_' in g ? '_' : Object.keys(g)[0] || '_');
+  const tpls = new Set([...Object.keys(t), ...Object.values(g).flatMap(x => Object.keys(x))]);
+  for (const k of tpls) {
+    const want = t[k] || 0; let have = 0; for (const x of Object.values(g)) have += x[k] || 0;
+    if (have > want + 1e-9) {   // sobran: se quitan primero de las sin ejército y luego del grupo más grande
+      let ex = have - want;
+      const keys = Object.keys(g).filter(q => g[q][k] > 0).sort((p, q) => (p === '_' ? -1 : q === '_' ? 1 : g[q][k] - g[p][k]));
+      for (const q of keys) { const d = Math.min(ex, g[q][k]); g[q][k] -= d; ex -= d; if (g[q][k] <= 1e-9) delete g[q][k]; if (ex <= 1e-9) break; }
+    } else if (have < want - 1e-9) (g[prim] ||= {})[k] = (g[prim][k] || 0) + want - have;
+  }
+  for (const q of Object.keys(g)) if (!(sumC(g[q]) > 1e-9)) delete g[q];
+  const pg = primaryOf(g); if (pg == null) delete a.gen; else a.gen = pg;
+  return g;
+}
+function grpN(a, key) { return a ? sumC(grp(a)[key]) : 0; }
+// quita la composición t de los grupos (primero del grupo pref, luego de los sin ejército, luego del mayor) y devuelve lo quitado por grupo
+function takeGroups(a, t, pref) {   // ojo: a.g ya debe estar cuadrado (grp) ANTES de cambiar a.t
+  const g = a.g || grp(a), out = {};
+  for (const [k, q0] of Object.entries(t)) {
+    let q = q0;
+    const keys = Object.keys(g).filter(x => g[x][k] > 0).sort((p, r) => (p === pref ? -1 : r === pref ? 1 : p === '_' ? -1 : r === '_' ? 1 : g[r][k] - g[p][k]));
+    for (const x of keys) { const d = Math.min(q, g[x][k]); if (d <= 0) continue; g[x][k] -= d; if (g[x][k] <= 1e-9) delete g[x][k]; (out[x] ||= {})[k] = (out[x][k] || 0) + d; q -= d; if (q <= 1e-9) break; }
+  }
+  for (const x of Object.keys(g)) if (!(sumC(g[x]) > 1e-9)) delete g[x];
+  return out;
+}
+function splitArmy(a, n, pref) {
+  n = Math.min(n, a.n); grp(a);
+  const hp = a.hp * n / a.n, t = takeComp(a.t ||= {}, n), g = takeGroups(a, t, pref);
+  a.n -= n; a.hp -= hp; grp(a);
+  return { n, hp, org: a.org, t, gen: primaryOf(g), g };
+}
+// todas (o hasta n) las divisiones del ejército key de la pila
+function splitArmyGroup(a, key, n) {
+  const want = { ...(grp(a)[key] || {}) }; let tot = sumC(want);
+  if (n != null && n < tot) { takeComp(want, tot - Math.floor(n)); tot = sumC(want); }
+  if (tot <= 0) return { n: 0, hp: 0, org: a.org, t: {}, g: {} };
+  const hp = a.hp * tot / Math.max(1e-9, a.n);
+  for (const [k, q] of Object.entries(want)) { a.t[k] -= q; if (a.t[k] <= 1e-9) delete a.t[k]; }
+  const g = takeGroups(a, want, key);
+  a.n -= tot; a.hp -= hp; grp(a);
+  return { n: tot, hp, org: a.org, t: want, gen: primaryOf(g), g };
+}
+// pasa divisiones de un ejército a otro dentro de la pila (t = composición; sin t, todo el grupo)
+function moveDivsGroup(a, fromKey, toKey, t) {
+  const g = grp(a), src = g[fromKey]; if (!src || fromKey === toKey) return 0;
+  const want = t || { ...src }; let n = 0;
+  for (const [k, q0] of Object.entries(want)) { const q = Math.min(q0, src[k] || 0); if (q <= 0) continue; src[k] -= q; if (src[k] <= 1e-9) delete src[k]; (g[toKey] ||= {})[k] = (g[toKey][k] || 0) + q; n += q; }
+  grp(a); return n;
 }
 
 const TIMELINE = [
@@ -4152,16 +4212,20 @@ function armyAt(s, id, c) { return (s.armies[id] || {})[c] || null; }
 function addArmy(s, id, c, n, hp, org, t, gen) {
   if (n <= 0) return;
   const a = ((s.armies[id] ||= {})[c] ||= { n: 0, hp: 0, org: 1, t: {} });
-  // v37: a.gen = ejército (general) al que pertenece la pila; al juntarse, la pila de destino conserva el suyo
-  if (gen != null && (a.n <= 0 || a.gen == null)) a.gen = gen;
+  // v42: al juntarse dos pilas cada división conserva su ejército (gen = id de general o reparto por grupos {clave: comp})
+  if (a.n <= 0) { a.g = {}; delete a.gen; } else grp(a);
   const tot = a.hp + hp;
   a.org = tot > 0 ? (a.org * a.hp + org * hp) / tot : 1;
   a.dig = tot > 0 ? ((a.dig || 0) * a.hp) / tot : 0;   // v25: los recién llegados no están atrincherados
   a.n += n; a.hp = Math.min(a.n, tot);
   const comp = t && Object.keys(t).length ? t : { [lineTplId(c)]: n };
-  addComp(a.t ||= {}, comp); trimComp(a);
+  addComp(a.t ||= {}, comp);
+  const G = gen && typeof gen === 'object' && Object.keys(gen).length ? gen : { [GK(gen && typeof gen === 'object' ? null : gen)]: comp };
+  for (const [q, x] of Object.entries(G)) for (const [k, v] of Object.entries(x)) (a.g[q] ||= {})[k] = (a.g[q][k] || 0) + v;
+  trimComp(a);
   const tot2 = Object.values(a.t).reduce((x, y) => x + y, 0);
   if (tot2 < a.n) a.t[lineTplId(c)] = (a.t[lineTplId(c)] || 0) + a.n - tot2;
+  grp(a);
 }
 function removeArmy(s, id, c) { if (s.armies[id]) { delete s.armies[id][c]; if (!Object.keys(s.armies[id]).length) delete s.armies[id]; } }
 function countryDivisions(s, c) {
@@ -4384,7 +4448,8 @@ function moveTargets(s, from, c) {
 function attackTargets(s, from, c) { return REGION_BY_ID[from].neighbors.filter(nb => isAtWar(s, c, s.regions[nb].ownerCountry)); }
 function inBattleFrom(s, id, c) { return s.landBattles.find(b => b.from === id && b.owner === c) || null; }
 // v29: pick = { plantilla: cuántas } para mover divisiones concretas ('_' = sin plantilla registrada)
-function splitArmyPick(a, pick) {
+function splitArmyPick(a, pick, pref) {
+  grp(a);
   const t = a.t ||= {}, out = {}; let n = 0;
   for (const [k, q0] of Object.entries(pick)) {
     const q = Math.floor(Math.min(q0, k === '_' ? a.n - Object.values(t).reduce((x, y) => x + y, 0) : (t[k] || 0)));
@@ -4392,8 +4457,9 @@ function splitArmyPick(a, pick) {
     if (k !== '_') { out[k] = q; t[k] -= q; if (t[k] <= 0) delete t[k]; }
   }
   n = Math.min(n, a.n); const hp = a.hp * n / Math.max(1e-9, a.n);
-  a.n -= n; a.hp -= hp;
-  return { n, hp, org: a.org, t: out, gen: a.gen };
+  const g = takeGroups(a, out, pref);
+  a.n -= n; a.hp -= hp; grp(a);
+  return { n, hp, org: a.org, t: out, gen: primaryOf(g), g };
 }
 function stackComp(s, c, a) {   // filas para la interfaz: [plantilla, cuántas]
   const rows = Object.entries(a.t || {}).filter(([, q]) => q > 0).map(([k, q]) => [k, q]);
@@ -4401,14 +4467,14 @@ function stackComp(s, c, a) {   // filas para la interfaz: [plantilla, cuántas]
   if (rest > 0) rows.push(['_', rest]);
   return rows;
 }
-function orderMove(s0, c, from, to, frac, pick) {
+function orderMove(s0, c, from, to, frac, pick, pref) {
   const a = armyAt(s0, from, c), t = moveTargets(s0, from, c).find(x => x.id === to);
   if (!a || !t || inBattleFrom(s0, from, c)) return s0;
   const s = clone(s0), st = s.armies[from][c];
   const pickN = pick ? Object.values(pick).reduce((x, y) => x + y, 0) : 0;
   if (pick && pickN < 1) return s0;
   const n = pick ? pickN : frac >= 1 ? st.n : Math.max(1, Math.floor(st.n * frac));
-  const pc = pick && pickN < st.n ? splitArmyPick(st, pick) : splitArmy(st, n);
+  const pc = pick && pickN < st.n ? splitArmyPick(st, pick, pref) : splitArmy(st, n, pref);
   const gens = pc.n >= st.n && c !== s.playerCountry ? genListOf(s, c).filter(g => !g.marshal && g.at === from) : [];
   for (const g of gens) g.at = null;
   s.moves.push({ id: s.nextId++, owner: c, from, to, ...pc, daysLeft: t.days, ...(gens.length ? { gens: gens.map(g => g.id) } : {}) });
@@ -4416,13 +4482,13 @@ function orderMove(s0, c, from, to, frac, pick) {
   if (c === s.playerCountry) addLog(s, `${divsText(n)} en marcha de ${REGION_BY_ID[from].name} a ${REGION_BY_ID[to].name}${t.sea ? ' por mar' : ''} (${t.days} días).`);
   return s;
 }
-function orderAttack(s0, c, from, to, pick) {
+function orderAttack(s0, c, from, to, pick, pref) {
   const a = armyAt(s0, from, c);
   if (!a || a.n < 1 || inBattleFrom(s0, from, c) || !attackTargets(s0, from, c).includes(to)) return s0;
   const pk = pick ? clampPick(a, pick) : null, pn = pk ? Object.values(pk).reduce((x, y) => x + y, 0) : 0;
   if (pick && pn < 1) return s0;
   const s = clone(s0);
-  s.landBattles.push({ id: s.nextId++, owner: c, from, to, startDay: s.day, days: 0, dmgA: 0, dmgD: 0, ...(pk && pn < a.n ? { pick: pk, org: a.org } : {}) });
+  s.landBattles.push({ id: s.nextId++, owner: c, from, to, startDay: s.day, days: 0, dmgA: 0, dmgD: 0, ...(pk && pn < a.n ? { pick: pk, org: a.org, ...(pref ? { gk: pref } : {}) } : {}) });
   if (c === s.playerCountry) addLog(s, `ataque desde ${REGION_BY_ID[from].name} contra ${REGION_BY_ID[to].name}.`);
   return s;
 }
@@ -4490,7 +4556,7 @@ function retreatStack(s, id, c, ev) {
     const n = i === dests.length - 1 ? left : Math.ceil(a.n / dests.length);
     if (n <= 0) return;
     const pc = i === dests.length - 1 ? a : splitArmy(a, n);
-    addArmy(s, d.nb, c, pc.n, pc.hp, 0, pc.t, pc.gen); left -= n;
+    addArmy(s, d.nb, c, pc.n, pc.hp, 0, pc.t, pc.g ?? pc.gen); left -= n;
   });
 }
 // v31: ataque con divisiones elegidas. b.pick = { plantilla: cuántas } comprometidas; solo ellas combaten
@@ -4516,16 +4582,16 @@ function landBattleCore(s, b, ev, att, real, f = 1) {
   const P = s.playerCountry;
   const advance = (org) => {
     if (real) {   // avanzan las divisiones comprometidas
-      const pc = splitArmyPick(real, pickOfStack(att));
+      const pc = splitArmyPick(real, pickOfStack(att), b.gk);
       genFollow(s, b.owner, b.from, b.to, 1, 0);   // el general avanza con la punta de lanza
       if (real.n <= 0) removeArmy(s, b.from, b.owner);
-      addArmy(s, b.to, b.owner, pc.n, pc.hp, org ?? att.org, pc.t, pc.gen);
+      addArmy(s, b.to, b.owner, pc.n, pc.hp, org ?? att.org, pc.t, pc.g ?? pc.gen);
       captureRegion(s, b.to, b.owner, ev); return;
     }
     const pc = splitArmy(att, Math.max(1, Math.ceil(att.n * LAND.advanceShare)));
     genFollow(s, b.owner, b.from, b.to, 1, 0);
     if (att.n <= 0) removeArmy(s, b.from, b.owner);
-    addArmy(s, b.to, b.owner, pc.n, pc.hp, org ?? pc.org, pc.t, pc.gen);
+    addArmy(s, b.to, b.owner, pc.n, pc.hp, org ?? pc.org, pc.t, pc.g ?? pc.gen);
     captureRegion(s, b.to, b.owner, ev);
   };
   // con divisiones elegidas: pasar las bajas de la pila virtual a la real
@@ -4534,7 +4600,7 @@ function landBattleCore(s, b, ev, att, real, f = 1) {
     if (!real) return;
     real.hp = Math.max(0, real.hp - (hp0 - att.hp));
     const lost = n0 - att.n;
-    if (lost > 0) { for (const [k, q] of Object.entries(t0)) { const d = q - (att.t[k] || 0); if (d > 0 && real.t?.[k]) { real.t[k] -= d; if (real.t[k] <= 0) delete real.t[k]; } } real.n -= lost; }
+    if (lost > 0) { grp(real); for (const [k, q] of Object.entries(t0)) { const d = q - (att.t[k] || 0); if (d > 0 && real.t?.[k]) { real.t[k] -= d; if (real.t[k] <= 0) delete real.t[k]; if (b.gk && real.g[b.gk]?.[k]) { real.g[b.gk][k] = Math.max(0, real.g[b.gk][k] - d); } } } real.n -= lost; grp(real); }
     real.hp = Math.min(real.hp, real.n);
     b.pick = pickOfStack(att); b.org = att.org;
   };
@@ -4705,12 +4771,15 @@ function timelineDay(s, ev) {
 // weights: región del frente → peso. Las demás regiones guardan 1 división (si alcanza). Los sobrantes avanzan un salto hacia el déficit.
 function aiDeploy(s, c, own, weights, only) {
   // v37: only (definido) = solo las pilas de ese ejército (null = pilas sin ejército)
-  const mine = (a) => a && (only === undefined || (a.gen ?? null) === only);
-  if (only !== undefined) weights = Object.fromEntries(Object.entries(weights).filter(([id]) => { const a = armyAt(s, id, c); return !a || mine(a); }));   // no meterse en pilas de otro ejército
+  // v42: con only, cuenta y mueve solo las divisiones de ese ejército aunque compartan casilla con otro
+  // (antes se descartaban las casillas ocupadas por otro ejército y el segundo general no se movía)
+  const key = only === undefined ? null : GK(only);
+  const part = (a) => !a ? 0 : key == null ? a.n : grpN(a, key);
+  const partM = (m) => key == null ? m.n : m.g ? sumC(m.g[key]) : (GK(m.gen) === key ? m.n : 0);
   const front = Object.keys(weights); if (!front.length) return;
-  const busy = new Set(s.landBattles.filter(b => b.owner === c).map(b => b.from));
-  const have = {}; for (const id of own) { const a = armyAt(s, id, c); have[id] = mine(a) ? a.n : 0; }
-  for (const m of s.moves) if (m.owner === c && have[m.to] != null && mine(m)) have[m.to] += m.n;
+  const busy = new Set(s.landBattles.filter(b => b.owner === c && (key == null || !b.gk || b.gk === key)).map(b => b.from));
+  const have = {}; for (const id of own) have[id] = part(armyAt(s, id, c));
+  for (const m of s.moves) if (m.owner === c && have[m.to] != null) have[m.to] += partM(m);
   const total = Object.values(have).reduce((a, b) => a + b, 0);
   const rear = own.filter(id => weights[id] == null);
   const rearKeep = total > rear.length * 3 ? Math.max(1, Math.floor(total * LAND.aiRearShare / Math.max(1, rear.length))) : 0;   // v19: defensa en profundidad
@@ -4723,12 +4792,12 @@ function aiDeploy(s, c, own, weights, only) {
   while (q.length) { const id = q.shift(); for (const nb of REGION_BY_ID[id].neighbors) if (dist[nb] == null && s.regions[nb].ownerCountry === c) { dist[nb] = dist[id] + 1; q.push(nb); } }
   for (const id of own) {
     const a = armyAt(s, id, c);
-    if (!mine(a) || busy.has(id) || !dist[id]) continue;
-    const n = Math.min(a.n, Math.floor(have[id] - want[id]));
+    if (!part(a) || busy.has(id) || !dist[id]) continue;
+    const n = Math.min(part(a), Math.floor(have[id] - want[id]));
     if (n < 1) continue;
     const next = REGION_BY_ID[id].neighbors.filter(nb => dist[nb] === dist[id] - 1)[0];
     if (!next) continue;
-    const pc = splitArmy(a, n); if (a.n <= 0) removeArmy(s, id, c);
+    const pc = key == null ? splitArmy(a, n) : splitArmyGroup(a, key, n); if (a.n <= 0) removeArmy(s, id, c);
     have[id] -= n;
     s.moves.push({ id: s.nextId++, owner: c, from: id, to: next, ...pc, daysLeft: moveDaysFor(s, c, pc, next) });
   }
@@ -4970,10 +5039,15 @@ function planDay(s, ev, quick) {
   }
   // 3) ofensivas: atacar el siguiente estado del camino desde todas las pilas listas vecinas
   for (const { pl, t: tg } of offTargets) {
-    const froms = REGION_BY_ID[tg].neighbors.filter(id => { const a = armyAt(s, id, P); return s.regions[id].ownerCountry === P && a && a.n >= 1 && a.org >= PLANS.minOrg && !inBattleFrom(s, id, P) && (pl.general == null || a.gen === pl.general); });
+    // v42: cada ejército ataca solo con sus divisiones (pueden compartir casilla con otro ejército)
+    const anyArmy = generalsOf(s).some(g => genDivs(s, g) > 0), gk = pl.general != null ? GK(pl.general) : anyArmy ? '_' : null;
+    const froms = REGION_BY_ID[tg].neighbors.filter(id => { const a = armyAt(s, id, P); if (s.regions[id].ownerCountry !== P || !a || a.org < PLANS.minOrg) return false;
+      if ((gk == null ? a.n : grpN(a, gk)) < 1) return false;
+      return !s.landBattles.some(b => b.owner === P && b.from === id && (gk == null || !b.gk || b.gk === gk)); });
     if (!froms.length) continue;
     if (battleOddsMulti(s, P, froms, tg) < PLANS.need[pl.need]) continue;
-    for (const f of froms) s.landBattles.push({ id: s.nextId++, owner: P, from: f, to: tg, startDay: s.day, days: 0, dmgA: 0, dmgD: 0 });
+    for (const f of froms) { const a = armyAt(s, f, P), part = gk == null ? null : grp(a)[gk];
+      s.landBattles.push({ id: s.nextId++, owner: P, from: f, to: tg, startDay: s.day, days: 0, dmgA: 0, dmgD: 0, ...(part && sumC(part) < a.n - 1e-9 ? { gk, pick: { ...part } } : gk ? { gk } : {}) }); }
     ev.push({ type: '', quiet: true, region: tg, text: `${planName(s, pl)}: ${froms.length > 1 ? `${froms.length} pilas atacan` : 'ataque contra'} ${REGION_BY_ID[tg].name}.` });
   }
   // 4) invasiones: asignar una flota libre y desembarcar cuando la zona esté despejada
@@ -5044,7 +5118,7 @@ function generalsOf(s) { return s.generals ||= []; }
    si la pila desaparece, pasa a la pila propia más cercana (hasta 2 saltos) o queda sin destino. */
 function genListOf(s, c) { return c === s.playerCountry ? generalsOf(s) : (s.aiGen?.[c] || []); }
 function generalAt(s, c, id) {
-  if (c === s.playerCountry) { const gid = s.armies[id]?.[c]?.gen; return gid == null ? null : generalsOf(s).find(g => g.id === gid && !g.marshal) || null; }
+  if (c === s.playerCountry) { const a = s.armies[id]?.[c]; if (a) grp(a); const gid = a?.gen; return gid == null ? null : generalsOf(s).find(g => g.id === gid && !g.marshal) || null; }
   return genListOf(s, c).find(g => !g.marshal && g.at === id) || null;
 }
 function genFollow(s, c, from, to, moverN, restN) {   // IA: el general va con la parte mayor (el jugador usa las etiquetas de las pilas)
@@ -5066,7 +5140,7 @@ function genRelocateDay(s) {
 // v34: ejército del general = su pila + pilas propias vecinas sin general, hasta 24 divisiones [REAL: tope de un ejército en HOI4]
 const ARMY_CAP = 24;
 function genArmy(s, c, g) {
-  if (c === s.playerCountry) return g ? Object.keys(s.armies).filter(id => s.armies[id][c]?.gen === g.id && s.armies[id][c].n > 0) : [];
+  if (c === s.playerCountry) return g ? Object.keys(s.armies).filter(id => s.armies[id][c]?.n > 0 && grpN(s.armies[id][c], GK(g.id)) > 0) : [];
   const own = g?.at && s.armies[g.at]?.[c]; if (!own || own.n <= 0) return [];
   const ids = [g.at]; let n = own.n;
   const nbs = REGION_BY_ID[g.at].neighbors.filter(nb => s.armies[nb]?.[c]?.n > 0 && !generalAt(s, c, nb)).sort((x, y) => s.armies[y][c].n - s.armies[x][c].n);
@@ -5074,30 +5148,42 @@ function genArmy(s, c, g) {
   return ids;
 }
 function armyDivs(s, c, ids) { return ids.reduce((x, id) => x + (s.armies[id]?.[c]?.n || 0), 0); }
+// v42: divisiones de un ejército (solo las suyas, aunque compartan casilla con otro)
+function genDivs(s, g) { const P = s.playerCountry, k = GK(g.id); return Object.values(s.armies).reduce((x, st) => x + (st[P] ? grpN(st[P], k) : 0), 0); }
 // ataque de todo el ejército: cada pila del ejército vecina del objetivo ataca también
-function orderArmyAttack(s0, c, from, to, pick) {
-  let s = orderAttack(s0, c, from, to, pick);
+function orderArmyAttack(s0, c, from, to, pick, pref) {
+  let s = orderAttack(s0, c, from, to, pick, pref);
   const g = generalAt(s0, c, from); if (!g) return s;
-  for (const id of genArmy(s0, c, g)) if (id !== from && attackTargets(s, id, c).includes(to)) s = orderAttack(s, c, id, to);
+  // v42: las demás pilas del ejército atacan solo con las divisiones de ese ejército
+  for (const id of genArmy(s0, c, g)) if (id !== from && attackTargets(s, id, c).includes(to)) s = orderAttack(s, c, id, to, { ...grp(armyAt(s0, id, c))[GK(g.id)] }, GK(g.id));
   return s;
 }
 /* v37: ejércitos como en HOI4. Un ejército = un general + las pilas que le asignas (etiqueta a.gen), hasta 24 divisiones.
    Las pilas siguen siéndolo al marchar, avanzar o retirarse. Los planes de un ejército solo mueven a sus divisiones. */
-function armyHQ(s, g) { const ids = genArmy(s, s.playerCountry, g); return ids.sort((x, y) => s.armies[y][s.playerCountry].n - s.armies[x][s.playerCountry].n)[0] || null; }
-function armyCanTake(s, g, id) { return armyDivs(s, s.playerCountry, genArmy(s, s.playerCountry, g)) + (armyAt(s, id, s.playerCountry)?.n || 0) <= ARMY_CAP + 1e-9; }
+function armyHQ(s, g) { const P = s.playerCountry, k = GK(g.id), ids = genArmy(s, P, g); return ids.sort((x, y) => grpN(s.armies[y][P], k) - grpN(s.armies[x][P], k))[0] || null; }
+function armyCanTake(s, g, id, n) { const a = armyAt(s, id, s.playerCountry); return genDivs(s, g) + (n ?? ((a?.n || 0) - grpN(a, GK(g.id)))) <= ARMY_CAP + 1e-9; }
 function setStackArmy(s0, id, genId) {
   const P = s0.playerCountry, a0 = armyAt(s0, id, P); if (!a0) return s0;
   const g = genId != null ? generalsOf(s0).find(x => x.id === genId && !x.marshal) : null;
-  if (genId != null && (!g || (a0.gen !== genId && !armyCanTake(s0, g, id)))) return s0;
-  const s = clone(s0), a = armyAt(s, id, P);
-  if (g) a.gen = g.id; else delete a.gen;
+  if (genId != null && (!g || !armyCanTake(s0, g, id))) return s0;
+  const s = clone(s0), a = armyAt(s, id, P), to = GK(g ? g.id : null);
+  for (const k of Object.keys(grp(a))) moveDivsGroup(a, k, to);
   return s;
+}
+// v42: pasa divisiones concretas (t = composición; sin t, todas las del ejército fromGen) a otro ejército dentro de la casilla
+function setDivsArmy(s0, id, fromGen, toGen, t) {
+  const P = s0.playerCountry, a0 = armyAt(s0, id, P); if (!a0) return s0;
+  const fk = GK(fromGen), tk = GK(toGen), src = grp(a0)[fk]; if (!src || fk === tk) return s0;
+  const n = t ? Object.entries(t).reduce((x, [k, q]) => x + Math.min(q, src[k] || 0), 0) : sumC(src);
+  const g = toGen != null ? generalsOf(s0).find(x => x.id === toGen && !x.marshal) : null;
+  if (toGen != null && (!g || !armyCanTake(s0, g, id, n))) return s0;
+  const s = clone(s0); moveDivsGroup(armyAt(s, id, P), fk, tk, t); return s;
 }
 function assignGeneralStack(s0, genId, id) { return id ? setStackArmy(s0, id, genId) : s0; }
 function disbandArmy(s0, genId) {
   const s = clone(s0), P = s.playerCountry;
-  for (const st of Object.values(s.armies)) if (st[P]?.gen === genId) delete st[P].gen;
-  for (const m of s.moves) if (m.owner === P && m.gen === genId) delete m.gen;
+  for (const st of Object.values(s.armies)) if (st[P]) moveDivsGroup(st[P], GK(genId), '_');
+  for (const m of s.moves) if (m.owner === P) { if (m.g?.[GK(genId)]) { const x = m.g[GK(genId)]; delete m.g[GK(genId)]; for (const [k, v] of Object.entries(x)) (m.g._ ||= {})[k] = (m.g._[k] || 0) + v; } if (m.gen === genId) delete m.gen; }
   for (const pl of plansOf(s)) if (pl.general === genId) pl.general = null;
   return s;
 }
@@ -5234,7 +5320,7 @@ function promoteMarshal(s0, genId) {
   const g0 = generalsOf(s0).find(x => x.id === genId);
   if (!g0 || g0.marshal || s0.nation.politicalPower < GENERALS_CFG.promoteCost) return s0;
   const s = clone(s0);
-  for (const st of Object.values(s.armies)) if (st[s.playerCountry]?.gen === genId) delete st[s.playerCountry].gen;
+  for (const st of Object.values(s.armies)) if (st[s.playerCountry]) moveDivsGroup(st[s.playerCountry], GK(genId), '_');
   for (const g of generalsOf(s)) g.marshal = g.id === genId;
   for (const pl of plansOf(s)) if (pl.general === genId) pl.general = null;
   s.nation.politicalPower -= GENERALS_CFG.promoteCost;
@@ -5312,7 +5398,7 @@ function landStep(s, ev, f) {
   for (const m of s.moves.filter(m => m.daysLeft <= 1e-6)) {
     const o = s.regions[m.to].ownerCountry;
     const dest = (o === m.owner || (friendly(s, m.owner, o) && !isAtWar(s, m.owner, o))) ? m.to : (s.regions[m.from].ownerCountry === m.owner ? m.from : capitalOf(s, m.owner));
-    if (dest) addArmy(s, dest, m.owner, m.n, m.hp, m.org, m.t, m.gen);
+    if (dest) addArmy(s, dest, m.owner, m.n, m.hp, m.org, m.t, m.g ?? m.gen);
     if (m.gens) for (const g of genListOf(s, m.owner)) if (m.gens.includes(g.id)) g.at = dest && !generalAt(s, m.owner, dest) ? dest : null;
   }
   s.moves = s.moves.filter(m => m.daysLeft > 1e-6);
@@ -6638,8 +6724,8 @@ function finishDrag(drag) {
   renderDrag(null);
   const P = state.playerCountry, from = drag.from, to = drag.over;
   if (!to || to === from) { ui.planTool = 'order'; ui.planSel = from; buzz(8); return refresh(); }
-  if (attackTargets(state, from, P).includes(to)) { const next = (ui.armyAll ? orderArmyAttack : orderAttack)(state, P, from, to, curPick()); ui.planSel = null; ui.divPick = null; buzz(15); if (next !== state) toast(`Ataque contra ${REGION_BY_ID[to].name}`, 'good'); return commit(next); }
-  if (moveTargets(state, from, P).some(m => m.id === to)) { ui.planSel = null; buzz(15); toast(`Tropas en marcha a ${REGION_BY_ID[to].name}`, 'good'); const next = orderMove(state, P, from, to, ui.moveFrac ?? 1, curPick()); ui.divPick = null; return commit(next); }
+  if (attackTargets(state, from, P).includes(to)) { const next = (ui.armyAll ? orderArmyAttack : orderAttack)(state, P, from, to, curPick(), curGk()); ui.planSel = null; ui.divPick = null; buzz(15); if (next !== state) toast(`Ataque contra ${REGION_BY_ID[to].name}`, 'good'); return commit(next); }
+  if (moveTargets(state, from, P).some(m => m.id === to)) { ui.planSel = null; buzz(15); toast(`Tropas en marcha a ${REGION_BY_ID[to].name}`, 'good'); const next = orderMove(state, P, from, to, ui.moveFrac ?? 1, curPick(), curGk()); ui.divPick = null; return commit(next); }
   toast('Ese estado no está al alcance de estas tropas', 'warn'); refresh();
 }
 /* ---------- v38: selección de varias pilas con un rectángulo (como en HOI4) ---------- */
@@ -6660,7 +6746,7 @@ function stacksInBox(r) {
 // Mete varias pilas en un ejército (respeta el tope de 24 divisiones). Devuelve { s, added, full }
 function addStacksToArmy(s0, ids, gid) {
   let s = s0, added = 0, full = 0; const P = s0.playerCountry;
-  for (const id of ids) { const a = armyAt(s, id, P); if (!a || a.gen === gid) continue; const n = setStackArmy(s, id, gid); if (n === s) full++; else { s = n; added++; } }
+  for (const id of ids) { const a = armyAt(s, id, P); if (!a || grpN(a, GK(gid)) >= a.n - 1e-9) continue; const n = setStackArmy(s, id, gid); if (n === s) full++; else { s = n; added++; } }
   return { s, added, full };
 }
 function finishBox(r) {
@@ -7736,6 +7822,7 @@ function sheetHtml() {
     case 'plans': return plansSheetHtml();
     case 'genpick': return genPickSheetHtml();
     case 'trade': return tradeSheetHtml();
+    case 'grpsend': return grpSendSheetHtml();
     case 'build': return buildSheetHtml();
     case 'armynew': return armyNewSheetHtml();
     case 'focus': return focusSheetHtml();
@@ -8083,7 +8170,7 @@ function renderArmyLayer() {
     const shown = Object.entries(st).filter(([c, a]) => a.n > 0 && (c === P || warring.has(c))).sort((x, y) => (y[0] === P) - (x[0] === P)).slice(0, 2);
     shown.forEach(([c, a], i) => {
       const q = stackPos(id, c, i, shown.length);
-      if (c === P && ui.armySel != null && a.gen === ui.armySel) svgEl('circle', { cx: q.x, cy: q.y + 2, r: 12, class: 'army-hl' }, g);   // v37
+      if (c === P && ui.armySel != null && grpN(a, GK(ui.armySel)) > 0) svgEl('circle', { cx: q.x, cy: q.y + 2, r: 12, class: 'army-hl' }, g);   // v37
       soldierMark(g, q.x, q.y, c, a, attacking.has(id + '|' + c) ? 'attack' : '', ui.planSel === id && c === P);
       if (c === P && generalAt(state, P, id)) svgEl('text', { x: q.x + 8.5, y: q.y + 13.6, class: 'sold-gen' }, g).textContent = '★';   // v33
       else if (c === P && commandMap(state)[id]?.army) svgEl('text', { x: q.x + 8.5, y: q.y + 13.6, class: 'sold-gen army' }, g).textContent = '☆';   // v34: parte de un ejército
@@ -8171,6 +8258,7 @@ function unitBoxHtml() {
         <div class="ubar"><i style="width:${org * 100}%;background:#7fd36b"></i></div><div class="ubar"><i style="width:${str * 100}%;background:#d9c36a"></i></div></div>
       <button class="ugen${own ? ' on' : ''}${!own && commandMap(state)[id]?.army ? ' army' : ''}" data-act="genopen" aria-label="General al mando">${own ? generalPortrait(own, 34) : commandMap(state)[id]?.army ? generalPortrait(commandMap(state)[id].g, 34) : '<b>★+</b>'}</button>
       <button class="ux" data-act="selnone" aria-label="Deseleccionar">✕</button></div>
+    ${stackGroupsHtml(id, a)}
     ${ui.genOpen ? genChipsHtml(id, own) : ''}
     ${ui.divOpen ? divRowsHtml(a) : ''}
     <div class="ubox-acts">${[[1, 'Todas'], [0.5, '½'], [0.25, '¼']].map(([v, l]) => `<button data-act="selfrac" data-v="${v}" class="${!pk && (ui.moveFrac ?? 1) === v ? 'on' : ''}">${l}</button>`).join('')}
@@ -8183,10 +8271,10 @@ function genChipsHtml(id, own) {
   const gs = generalsOf(state).filter(g => !g.marshal), P = state.playerCountry;
   if (!gs.length) return '<div class="mut">No tienes generales.</div>';
   const ids = own ? genArmy(state, P, own) : [], cm = commandMap(state)[id];
-  const head = own ? `<div class="uarmy"><span><b>Ejército de ${own.name.split(' ').at(-1)}</b> · ${fmt1(armyDivs(state, P, ids))}/${ARMY_CAP} div. en ${ids.length} pila${ids.length > 1 ? 's' : ''}</span>
+  const head = own ? `<div class="uarmy"><span><b>Ejército de ${own.name.split(' ').at(-1)}</b> · ${fmt1(genDivs(state, own))}/${ARMY_CAP} div. en ${ids.length} pila${ids.length > 1 ? 's' : ''}</span>
       <button class="uchip${ui.armyAll ? ' on' : ''}" data-act="armyall">${ui.armyAll ? '✓ ' : ''}Atacan todas</button></div>`
     : '<div class="mut">Toca un general para meter estas tropas en su ejército:</div>';
-  return head + `<div class="gen-row ugens">${gs.map(g => { const nn = armyDivs(state, state.playerCountry, genArmy(state, state.playerCountry, g)), where = nn ? `${fmt1(nn)}/${ARMY_CAP} div.` : 'libre';
+  return head + `<div class="gen-row ugens">${gs.map(g => { const nn = genDivs(state, g), where = nn ? `${fmt1(nn)}/${ARMY_CAP} div.` : 'libre';
     return `<button class="gen-mini gen-pick${own === g ? ' on' : ''}" data-act="genstack" data-v="${g.id}">${generalPortrait(g)}<small><b>${g.name.split(' ').at(-1)}</b><br>${g.atk}/${g.def} · ${own === g ? 'aquí ✓' : where}</small></button>`; }).join('')}</div>`;
 }
 // v29: divisiones de la pila por plantilla (como los contadores de HOI4), con cuántas se mueven
@@ -8195,6 +8283,26 @@ function tplShort(s, k) {
   const arm = k === armorTplId(s.playerCountry) || /blind|acoraz|tanque|panzer/i.test(tpl.name), mot = /motor|mecan/i.test(tpl.name);
   return [arm ? 'BLI' : mot ? 'MOT' : 'INF', tpl.name, arm ? '#7d8c99' : mot ? '#a08a5a' : '#8a8a5c'];
 }
+/* v42: divisiones de la casilla agrupadas por ejército: elegir un grupo (para moverlo o atacar con él) o pasarlo a otro general */
+function genByKey(k) { return k === '_' ? null : generalsOf(state).find(x => GK(x.id) === k) || null; }
+function stackGroupsHtml(id, a) {
+  if (!generalsOf(state).some(x => !x.marshal)) return '';
+  const g = grp(a), keys = Object.keys(g).sort((x, y) => (x === '_') - (y === '_') || sumC(g[y]) - sumC(g[x]));
+  return `<div class="ugroups">${keys.map(k => { const gen = genByKey(k), n = sumC(g[k]), sel = ui.divPick?.id === id && ui.divPick.gk === k;
+    return `<div class="ugrp${sel ? ' on' : ''}">${gen ? generalPortrait(gen, 28) : '<span class="gen-empty">–</span>'}<span class="ugn"><b>${gen ? gen.name.split(' ').at(-1) : 'Sin ejército'}</b><small>${fmt1(n)} div.</small></span>
+      <button data-act="grppick" data-v="${k}" class="${sel ? 'on' : ''}">${sel ? '✓ Elegidas' : 'Elegir'}</button><button data-act="grpsend" data-v="${k}">Pasar a…</button></div>`; }).join('')}</div>`;
+}
+function grpSendSheetHtml() {
+  const gs = ui.grpSend, a = armyAt(state, gs.id, state.playerCountry); if (!a) return '<div class="empty">Ya no hay tropas ahí.</div>';
+  const src = grp(a)[gs.from] || {}, n = sumC(src), from = genByKey(gs.from), amt = gs.amt || 'all';
+  const amts = [['all', `Todas (${fmt1(n)})`]]; if (n >= 2) amts.push(['half', `La mitad (${Math.floor(n / 2)})`]); if (n >= 2) amts.push(['one', '1 división']);
+  const gens = generalsOf(state).filter(g => !g.marshal && GK(g.id) !== gs.from);
+  return `<h2>Pasar divisiones</h2><div class="sub">${REGION_BY_ID[gs.id].name}: ${fmt1(n)} div. ${from ? 'del ejército de ' + from.name.split(' ').at(-1) : 'sin ejército'}. Se quedan en la misma casilla, pero desde ahora obedecen al ejército que elijas.</div>
+    <div class="seg">${amts.map(([k, l]) => `<button class="${amt === k ? 'on' : ''}" data-act="grpamt" data-v="${k}">${l}</button>`).join('')}</div>
+    ${gens.map(g => { const nn = genDivs(state, g); return `<button class="opt gen-opt" data-act="grpto" data-v="${g.id}">${generalPortrait(g, 40)}<span><b>Ejército de ${g.name.split(' ').at(-1)}</b><small>${fmt1(nn)}/${ARMY_CAP} div. · ataque ${g.atk} · defensa ${g.def}</small></span></button>`; }).join('')}
+    ${gs.from !== '_' ? '<button class="opt" data-act="grpto" data-v="_"><span><b>Sin ejército</b><small>quedan libres (siguen los planes sin general)</small></span></button>' : ''}`;
+}
+function curGk() { return ui.divPick && ui.divPick.id === ui.planSel ? ui.divPick.gk : undefined; }
 function curPick() {
   const id = ui.planSel, P = state.playerCountry, a = id && armyAt(state, id, P); if (!a || !ui.divPick || ui.divPick.id !== id) return null;
   return ui.divPick.t;
@@ -8239,9 +8347,9 @@ function renderArmyBar() {
   if (!state.armies) { el.style.display = 'none'; return; }
   el.style.display = '';
   const P = state.playerCountry, list = armiesList();
-  const free = Object.values(state.armies).reduce((x, st) => x + (st[P] && st[P].gen == null ? st[P].n : 0), 0);
+  const free = Object.values(state.armies).reduce((x, st) => x + (st[P] ? grpN(st[P], '_') : 0), 0);
   el.innerHTML = `<button class="acard add" data-act="armynew"><b>＋</b><span>Nuevo<small>ejército</small></span></button>` + list.map(g => {
-    const ids = genArmy(state, P, g), n = armyDivs(state, P, ids), pls = plansOf(state).filter(x => x.general === g.id);
+    const ids = genArmy(state, P, g), n = genDivs(state, g), pls = plansOf(state).filter(x => x.general === g.id);
     const org = ids.length ? ids.reduce((x, id) => x + (state.armies[id][P].org ?? 1) * state.armies[id][P].n, 0) / Math.max(1e-9, n) : 0;
     const st = pls.some(x => x.active && x.waiting) ? '⏳' : pls.some(x => x.active) ? '▶' : pls.length ? '■' : '';
     return `<button class="acard${ui.armySel === g.id ? ' on' : ''}" data-act="armysel" data-v="${g.id}">${generalPortrait(g, 40)}<span><b>${g.name.split(' ').at(-1)} ${st}</b><small>${fmt1(n)}/${ARMY_CAP} div.</small><i><em style="width:${org * 100}%"></em></i></span></button>`;
@@ -8249,7 +8357,7 @@ function renderArmyBar() {
 }
 function armyPanelHtml() {
   const P = state.playerCountry, g = generalsOf(state).find(x => x.id === ui.armySel); if (!g) return '';
-  const ids = genArmy(state, P, g), n = armyDivs(state, P, ids), pls = plansOf(state).filter(x => x.general === g.id), tool = ui.planTool || 'order';
+  const ids = genArmy(state, P, g), n = genDivs(state, g), pls = plansOf(state).filter(x => x.general === g.id), tool = ui.planTool || 'order';
   const on = pls.filter(x => x.active).length;
   // con una herramienta activa, el panel se reduce a una línea para no tapar el mapa
   if (ui.mode === 'plans' && ['assign', 'front', 'offense', 'invasion'].includes(tool))
@@ -8266,7 +8374,7 @@ function armyNewSheetHtml() {
   const P = state.playerCountry, gs = generalsOf(state).filter(g => !g.marshal);
   const pick = ui.boxPick?.filter(id => armyAt(state, id, P)) || null, pn = pick ? pick.reduce((x, id) => x + armyAt(state, id, P).n, 0) : 0;
   return `<h2>Nuevo ejército</h2><div class="sub">${pick ? `Has seleccionado ${pick.length} pila${pick.length > 1 ? 's' : ''} (${fmt1(pn)} div.${pn > ARMY_CAP ? `; caben ${ARMY_CAP}` : ''}). Elige el general que las mandará.` : `Como en HOI4: elige un general y luego toca en el mapa las pilas que mandará (o arrástrales un rectángulo), hasta ${ARMY_CAP} divisiones. Sus planes solo moverán a esas tropas.`}</div>
-    ${gs.map(g => { const n = armyDivs(state, P, genArmy(state, P, g));
+    ${gs.map(g => { const n = genDivs(state, g);
       return `<button class="opt gen-opt" data-act="armypick" data-v="${g.id}">${generalPortrait(g, 44)}<span><b>${generalLabel(g)} · nv. ${g.lvl}</b>
         <small>ataque ${g.atk} · defensa ${g.def} · planif. ${g.plan} · logíst. ${g.log}${g.traits.length ? ' · ' + g.traits.map(tr => GEN_TRAITS[tr].name).join(', ') : ''}${n ? ` · ya manda ${fmt1(n)} div.` : ''}</small></span></button>`; }).join('')}
     <button data-act="genhire"${state.nation.politicalPower >= GENERALS_CFG.hireCost ? '' : ' disabled'}>+ Ascender a un nuevo general (${GENERALS_CFG.hireCost} PP)</button>`;
@@ -8408,8 +8516,9 @@ function planTap(id) {
     if (!g) { ui.planTool = 'order'; return refresh(); }
     if (!a) { toast('Ahí no tienes tropas', 'warn'); return; }
     const who = g.name.split(' ').at(-1);
-    if (a.gen === g.id) { toast(`${fmt1(a.n)} div. de ${REGION_BY_ID[id].name} salen del ejército de ${who}`); buzz(8); return commit(setStackArmy(state, id, null)); }
-    const prev = a.gen != null ? generalsOf(state).find(x => x.id === a.gen) : null, next = setStackArmy(state, id, g.id);
+    const mineN = grpN(a, GK(g.id));
+    if (mineN >= a.n - 1e-9) { toast(`${fmt1(a.n)} div. de ${REGION_BY_ID[id].name} salen del ejército de ${who}`); buzz(8); return commit(setStackArmy(state, id, null)); }
+    const others = Object.keys(grp(a)).filter(k => k !== '_' && k !== GK(g.id)), prev = others.length ? generalsOf(state).find(x => GK(x.id) === others[0]) : null, next = setStackArmy(state, id, g.id);
     if (next === state) { toast(`El ejército de ${who} no puede pasar de ${ARMY_CAP} divisiones`, 'warn'); return; }
     toast(`${fmt1(a.n)} div. de ${REGION_BY_ID[id].name} → ejército de ${who}${prev ? ` (antes con ${prev.name.split(' ').at(-1)})` : ''}`, 'good'); buzz(12);
     return commit(next);
@@ -8417,8 +8526,8 @@ function planTap(id) {
   if (tool === 'order') {
     if (!sel) { if (own && armyAt(state, id, P)) { ui.planSel = id; return refresh(); } return openRegion(id); }
     if (id === sel) { ui.planSel = null; return refresh(); }
-    if (attackTargets(state, sel, P).includes(id)) { const pick = curPick(); const next = (ui.armyAll && generalAt(state, P, sel) ? orderArmyAttack : orderAttack)(state, P, sel, id, pick); ui.divPick = null; if (next === state && pick) { toast('Elige al menos una división', 'warn'); return; } return done(next, next !== state ? `Ataque contra ${REGION_BY_ID[id].name}${pick ? ` con ${Object.values(pick).reduce((x, y) => x + y, 0)} div.` : ''}` : null); }
-    if (moveTargets(state, sel, P).some(m => m.id === id)) { const pick = curPick(); const next = orderMove(state, P, sel, id, ui.moveFrac ?? 1, pick); ui.divPick = null; if (next === state) { toast('Elige al menos una división', 'warn'); return; } return done(next, `Tropas en marcha a ${REGION_BY_ID[id].name}`); }
+    if (attackTargets(state, sel, P).includes(id)) { const pick = curPick(); const next = (ui.armyAll && generalAt(state, P, sel) ? orderArmyAttack : orderAttack)(state, P, sel, id, pick, curGk()); ui.divPick = null; if (next === state && pick) { toast('Elige al menos una división', 'warn'); return; } return done(next, next !== state ? `Ataque contra ${REGION_BY_ID[id].name}${pick ? ` con ${Object.values(pick).reduce((x, y) => x + y, 0)} div.` : ''}` : null); }
+    if (moveTargets(state, sel, P).some(m => m.id === id)) { const pick = curPick(); const next = orderMove(state, P, sel, id, ui.moveFrac ?? 1, pick, curGk()); ui.divPick = null; if (next === state) { toast('Elige al menos una división', 'warn'); return; } return done(next, `Tropas en marcha a ${REGION_BY_ID[id].name}`); }
     if (own && armyAt(state, id, P)) { ui.planSel = id; return refresh(); }
     toast('Ese estado no está al alcance de estas tropas', 'warn'); return;
   }
@@ -8469,7 +8578,7 @@ function generalCardHtml(g, extra = '') {
     ${genStatsHtml(g)}
     <div class="bar"><i style="width:${g.lvl >= GENERALS_CFG.maxLevel ? 100 : g.xp / (g.lvl * GENERALS_CFG.xpPerLevel) * 100}%"></i></div>
     ${g.traits.length ? `<div class="rchips">${g.traits.map(tr => `<span class="rchip" title="${GEN_TRAITS[tr].desc}">${GEN_TRAITS[tr].name}</span>`).join('')}</div>` : ''}
-    <div class="mut">${g.marshal ? 'Mariscal de campo: +50% de sus puntos a tus generales y planes activos' : genArmy(state, state.playerCountry, g).length ? `Ejército: ${fmt1(armyDivs(state, state.playerCountry, genArmy(state, state.playerCountry, g)))}/${ARMY_CAP} div. en ${genArmy(state, state.playerCountry, g).length} pilas` : pl ? `Al mando de: ${planName(state, pl)}` : 'Sin destino: selecciona unas tropas en el mapa y toca ★+'}</div>
+    <div class="mut">${g.marshal ? 'Mariscal de campo: +50% de sus puntos a tus generales y planes activos' : genArmy(state, state.playerCountry, g).length ? `Ejército: ${fmt1(genDivs(state, g))}/${ARMY_CAP} div. en ${genArmy(state, state.playerCountry, g).length} pilas` : pl ? `Al mando de: ${planName(state, pl)}` : 'Sin destino: selecciona unas tropas en el mapa y toca ★+'}</div>
     ${genArmy(state, state.playerCountry, g).length ? `<button data-act="genfind" data-id="${g.id}">Ver su ejército</button>` : ''}${extra}</div></div>`;
 }
 function generalsSectionHtml() {
@@ -9158,6 +9267,19 @@ function onAct(el) {
     /* --- Producción (1C) --- */
     case 'prodtab': ui.prodTab = v; return renderProduction();
     case 'tradeopen': return openSheet('trade', tradeSheetHtml());
+    case 'grppick': { const id2 = ui.planSel, a = armyAt(state, id2, state.playerCountry); if (!a) return;
+      if (ui.divPick?.id === id2 && ui.divPick.gk === v) { ui.divPick = null; return refresh(); }
+      ui.divPick = { id: id2, t: { ...grp(a)[v] }, gk: v }; const gen = genByKey(v);
+      toast(`Elegidas ${fmt1(sumC(ui.divPick.t))} div. ${gen ? 'de ' + gen.name.split(' ').at(-1) : 'sin ejército'}: arrástralas o toca un destino`); return refresh(); }
+    case 'grpsend': ui.grpSend = { id: ui.planSel, from: v, amt: 'all' }; return openSheet('grpsend', grpSendSheetHtml());
+    case 'grpamt': ui.grpSend.amt = v; return openSheet('grpsend', grpSendSheetHtml());
+    case 'grpto': { const gs = ui.grpSend, a = armyAt(state, gs.id, state.playerCountry); if (!a) return closeSheet();
+      const src = { ...(grp(a)[gs.from] || {}) }, n = sumC(src), q = gs.amt === 'half' ? Math.floor(n / 2) : gs.amt === 'one' ? 1 : n;
+      const tk = q >= n ? undefined : takeComp({ ...src }, q), toGen = v === '_' ? null : parseInt(v, 10), fromGen = gs.from === '_' ? null : Number(gs.from);
+      const next = setDivsArmy(state, gs.id, fromGen, toGen, tk);
+      if (next === state) { toast(`No caben: un ejército tiene como máximo ${ARMY_CAP} divisiones`, 'warn'); return; }
+      const tg = genByKey(GK(toGen)); closeSheet(); ui.divPick = null; buzz(10);
+      toast(`${q} div. → ${tg ? 'ejército de ' + tg.name.split(' ').at(-1) : 'sin ejército'}`, 'good'); return commit(next); }
     case 'buildopen': return openSheet('build', buildSheetHtml());
     case 'buildkind': ui.buildKind = v; return openSheet('build', buildSheetHtml());
     case 'buildadd': { const why = buildBlock(state, id, v); if (why) { toast(why, 'warn'); return; }
