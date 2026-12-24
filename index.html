@@ -139,6 +139,8 @@
   .legend-bar .grad { width: 160px; height: 10px; border-radius: 5px; margin: 4px 0 2px; }
   .legend-bar .ends { display: flex; justify-content: space-between; }
   .zoom-btns { position: absolute; right: 6px; top: 116px; display: flex; flex-direction: column; gap: 6px; z-index: 5; }
+  .bgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 4px; } .bgrid button { display: flex; flex-direction: column; padding: 4px; font-size: 14px; } .bgrid small { font-size: 14px; color: var(--muted); font-weight: 400; }
+  .line-card { border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; margin: 4px 0; background: var(--panel); }
   .seg.wrap { flex-wrap: wrap; } .seg.wrap button { flex: 1 0 30%; }
   #btn-box.on { background: var(--gold); color: #111; }
   #box-sel { position: fixed; display: none; z-index: 6; border: 2px dashed #f0c75a; background: rgba(240,199,90,.15); pointer-events: none; }
@@ -436,9 +438,10 @@
   .plan-actions { display: flex; gap: 3px; }
   .plan-actions button { flex: 1; min-height: 44px; }
   .plan-front-under, .plan-off-under { fill: none; stroke: rgba(0,0,0,.5); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
-  .plan-front { fill: none; stroke: #8fb3d9; stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 5 2; }
+  .plan-front { fill: none; stroke: #8fb3d9; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 4 2; }
   .plan-front.active { stroke: #4fa3ff; stroke-dasharray: none; }
   .plan-front.idle { stroke: #777; }
+  .plan-teeth { fill: #8fb3d9; stroke: rgba(0,0,0,.55); stroke-width: .4; pointer-events: none; } .plan-teeth.active { fill: #4fa3ff; } .plan-teeth.idle { fill: #777; }
   .plan-off { fill: none; stroke: #e6a33c; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 6 3; }
   .plan-off.active { stroke: #ff8a3c; stroke-dasharray: none; animation: dashmove 1s linear infinite; }
   .plan-inv { fill: none; stroke: #59c3d9; stroke-width: 2.6; stroke-dasharray: 4 3; }
@@ -2648,18 +2651,68 @@ function vpResistanceBonus(vp) { return vp >= 50 ? 20 : vp >= 20 ? 10 : vp >= 5 
 function recruitablePop(r) { return r.population * ECONOMY.conscription; }   // miles
 
 // Regla 3: un estado saboteado con astilleros no produce ni repara durante 14 días
-function dockSabotaged(s, id) { return (s.regions[id].sabotagedUntil || 0) > s.day && REGION_BY_ID[id].buildings.dockyards > 0; }
-function activeDockyards(s, id) { return dockSabotaged(s, id) ? 0 : REGION_BY_ID[id].buildings.dockyards; }
+/* ---------- v40: construcción con fábricas civiles (método de HOI4) ----------
+   Las fábricas civiles que no pagan comercio ni la agencia construyen: cada una aporta 5 puntos al día y como mucho 15 trabajan en cada obra. */
+const BUILD = {
+  cpPerCiv: 5,          // [REAL] HOI4: 5 puntos de construcción al día por fábrica civil (sin bonificaciones)
+  maxPerProject: 15,    // [REAL] HOI4: máximo 15 fábricas por obra
+  infraSpeed: 0.1,      // [DISEÑO] +10% de velocidad por nivel de infraestructura del estado
+  fortDef: 0.1,         // [DISEÑO] cada nivel de fuerte reduce un 10% el daño que recibe el defensor (acumulativo en divisor)
+  popPerSlot: 700,      // [DISEÑO] huecos para fábricas y astilleros: 1 por cada 700 mil habitantes (mín. 2, máx. 16; nunca menos de lo que ya hay)
+  kinds: {
+    civFactories:   { name: 'Fábrica civil',   short: 'F. civil',   cost: 10800, slot: true },                // [REAL] coste en HOI4
+    milFactories:   { name: 'Fábrica militar', short: 'F. militar', cost: 7200,  slot: true },                // [REAL] coste en HOI4
+    dockyards:      { name: 'Astillero',       short: 'Astillero',  cost: 3250,  slot: true, coast: true },   // [REAL] coste en HOI4
+    infrastructure: { name: 'Infraestructura', short: 'Infraestr.', cost: 6000,  max: 5, occ: true },         // [NO VERIFICADO] coste; máx. 5 como en HOI4 [REAL]
+    forts:          { name: 'Fuerte terrestre', short: 'Fuerte',    cost: 500,   max: 5, occ: true }          // [REAL] 500 por nivel en HOI4; [DISEÑO] máx. 5 aquí
+  }
+};
+function bld(s, id, k) { return (REGION_BY_ID[id].buildings[k] || 0) + (s?.built?.[id]?.[k] || 0); }
+function fortLevel(s, id) { return s?.built?.[id]?.forts || 0; }
+function buildSlots(s, id) { const r = REGION_BY_ID[id], used = bld(s, id, 'civFactories') + bld(s, id, 'milFactories') + bld(s, id, 'dockyards'); return Math.max(used, clamp(Math.round(r.population / BUILD.popPerSlot), 2, 16)); }
+function slotsUsed(s, id, withQueue) { return bld(s, id, 'civFactories') + bld(s, id, 'milFactories') + bld(s, id, 'dockyards') + (withQueue ? (s.build || []).filter(x => x.region === id && BUILD.kinds[x.kind].slot).length : 0); }
+// motivo por el que no se puede encargar la obra (o null)
+function buildBlock(s, id, k) {
+  const K = BUILD.kinds[k], r = s.regions[id], P = s.playerCountry;
+  if (!K || r.ownerCountry !== P) return 'No es tuyo';
+  if (isOccupiedByPlayer(s, id) && !K.occ) return 'En territorio ocupado solo infraestructura y fuertes';
+  if (K.coast && !REGION_BY_ID[id].coast) return 'Necesita costa';
+  if (K.slot && slotsUsed(s, id, true) >= buildSlots(s, id)) return 'Sin huecos libres';
+  if (K.max != null && bld(s, id, k) + (s.build || []).filter(x => x.region === id && x.kind === k).length >= K.max) return `Ya está al máximo (${K.max})`;
+  return null;
+}
+function addBuild(s0, id, k) { if (buildBlock(s0, id, k)) return s0; const s = clone(s0); (s.build ||= []).push({ id: s.nextId++, region: id, kind: k, progress: 0 }); return s; }
+function cancelBuild(s0, bid) { const s = clone(s0); s.build = (s.build || []).filter(x => x.id !== bid); return s; }
+function moveBuild(s0, bid, dir) { const a = s0.build || [], i = a.findIndex(x => x.id === bid), j = i + dir; if (i < 0 || j < 0 || j >= a.length) return s0; const s = clone(s0); [s.build[i], s.build[j]] = [s.build[j], s.build[i]]; return s; }
+function buildSpeed(s, id) { return BUILD.cpPerCiv * (1 + BUILD.infraSpeed * bld(s, id, 'infrastructure')); }
+// reparto de las fábricas civiles libres entre las obras, en orden de la cola
+function buildAlloc(s) { let left = Math.max(0, freeCivil(s)); return (s.build || []).map(x => { const n = Math.min(left, BUILD.maxPerProject); left -= n; return n; }); }
+function buildDays(s, x, n) { const rem = BUILD.kinds[x.kind].cost - x.progress; return n > 0 ? Math.ceil(rem / (n * buildSpeed(s, x.region)) - 1e-9) : null; }
+function buildDay(s, ev) {
+  if (!s.build?.length) return;
+  const P = s.playerCountry;
+  for (const x of [...s.build]) if (s.regions[x.region].ownerCountry !== P) { s.build = s.build.filter(y => y !== x); ev.push({ type: 'warn', text: `Obra perdida: ${BUILD.kinds[x.kind].name} en ${REGION_BY_ID[x.region].name}.` }); }
+  const alloc = buildAlloc(s); let changed = false;
+  s.build.forEach((x, i) => { x.progress += alloc[i] * buildSpeed(s, x.region); });
+  for (const x of [...s.build]) {
+    if (x.progress < BUILD.kinds[x.kind].cost) continue;
+    s.build = s.build.filter(y => y !== x); changed = true;
+    ((s.built ||= {})[x.region] ||= {})[x.kind] = (s.built[x.region][x.kind] || 0) + 1;
+    ev.push({ type: 'good', region: x.region, text: `Construcción terminada: ${BUILD.kinds[x.kind].name} en ${REGION_BY_ID[x.region].name}.` });
+  }
+  if (changed) syncBuildings(s);
+}
+function dockSabotaged(s, id) { return (s.regions[id].sabotagedUntil || 0) > s.day && bld(s, id, 'dockyards') > 0; }
+function activeDockyards(s, id) { return dockSabotaged(s, id) ? 0 : bld(s, id, 'dockyards'); }
 function zoneCanRepair(s, zone, owner) { return SEA_BY_ID[zone].coastalRegions.some(r => s.regions[r].ownerCountry === owner && !dockSabotaged(s, r)); }
 // Edificios nacionales = estados propios completos + estados ocupados según su rendimiento por cumplimiento
 function syncBuildings(s) {
   const b = { civFactories: 0, milFactories: 0, dockyards: 0 }, occ = { civFactories: 0, milFactories: 0, dockyards: 0 };
   for (const [id, r] of Object.entries(s.regions)) {
     if (r.ownerCountry !== s.playerCountry) continue;
-    const rb = REGION_BY_ID[id].buildings;
     const f = isOccupiedByPlayer(s, id) ? occupiedOutput(s, id).factories : 1;
     const tgt = f === 1 ? b : occ;
-    for (const k of Object.keys(b)) tgt[k] += (k === 'dockyards' ? activeDockyards(s, id) : rb[k]) * f;
+    for (const k of Object.keys(b)) tgt[k] += (k === 'dockyards' ? activeDockyards(s, id) : bld(s, id, k)) * f;
   }
   for (const k of Object.keys(b)) b[k] += Math.floor(occ[k] + 1e-9);   // fábricas de estados ocupados según cumplimiento
   b.milFactories += focusFx(s, 'mil'); b.civFactories += focusFx(s, 'civ'); b.dockyards += focusFx(s, 'dock');   // v21: focos nacionales
@@ -4177,7 +4230,7 @@ function landExchange(s, owner, from, to, att, defs, W, rA = 1, rD = 1) {
   // v18: superioridad aérea enemiga y apoyo aéreo cercano (estado aéreo del día en la región)
   const as = s.airStatus?.[to], pen = (sup) => 1 - AIR.supPenalty * Math.max(0, 2 * sup - 1);
   const fA = as ? pen(as.supD) : 1, fD = as ? pen(as.supA) : 1;
-  let hitsD = combatHits(atkA * fA, engD * SD.def) / regionDefense(to), hitsA = combatHits(atkD * fD, engA * (SA.brk + LAND.attackerDefShare * SA.def));
+  let hitsD = combatHits(atkA * fA, engD * SD.def) / regionDefense(to) / (1 + BUILD.fortDef * fortLevel(s, to)), hitsA = combatHits(atkD * fD, engA * (SA.brk + LAND.attackerDefShare * SA.def));
   if (SD.armor > SA.pierce) hitsD *= LAND.armorReduction;
   if (SA.armor > SD.pierce) hitsA *= LAND.armorReduction;
   if (as) { hitsD += as.casA / W.k; hitsA += as.casD / W.k; }
@@ -4563,7 +4616,23 @@ function peacefulTransfer(s, t, ev) {
   if (t.regions.some(id => REGION_BY_ID[id])) syncBuildings(s);
   return true;
 }
+// v40 [REAL] líneas de defensa soviéticas (existencia y fechas aproximadas); niveles de fuerte [DISEÑO]. Solo para la IA.
+const AI_FORTS = [
+  { c: 'SOV', id: 'SU_LENINGRAD', date: [1941, 7, 20], lvl: 2, name: 'la línea de Luga y las defensas de Leningrado' },
+  { c: 'SOV', id: 'SU_MOSCOW', date: [1941, 6, 18], lvl: 3, name: 'la línea de Mozhaisk ante Moscú' },
+  { c: 'SOV', id: 'SU_STALINGRAD', date: [1942, 7, 15], lvl: 2, name: 'los cinturones defensivos de Stalingrado' },
+  { c: 'SOV', id: 'SU_CAUCASUS', date: [1942, 8, 1], lvl: 1, name: 'las defensas del Cáucaso' }
+];
+function aiFortsDay(s, ev) {
+  const P = s.playerCountry; s.fortsDone ||= {};
+  for (const f of AI_FORTS) {
+    const k = f.c + f.id; if (s.fortsDone[k] || f.c === P || s.day < dayOf(s, f.date) || s.regions[f.id]?.ownerCountry !== f.c) continue;
+    s.fortsDone[k] = 1; ((s.built ||= {})[f.id] ||= {}).forts = Math.max(fortLevel(s, f.id), f.lvl);
+    if (isAtWar(s, P, f.c) || friendly(s, P, f.c)) ev.push({ type: 'info', region: f.id, text: `${countryName(f.c)} fortifica ${REGION_BY_ID[f.id].name}: ${f.name} (fuerte ${f.lvl}).` });
+  }
+}
 function timelineDay(s, ev) {
+  aiFortsDay(s, ev);
   const P = s.playerCountry;
   for (const t of TIMELINE) {
     if (s.timelineDone.includes(t.key) || s.day < dayOf(s, t.date)) continue;
@@ -4632,7 +4701,7 @@ function aiLandDay(s, ev) {
   const countries = [...new Set(Object.values(s.regions).map(r => r.ownerCountry))].filter(c => c !== P && COUNTRIES[c] && !s.capitulated[c]);
   for (const c of countries) {
     const own = ownedRegions(s, c), enemies = enemiesOf(s, c), war = enemies.length > 0;
-    const mil = own.reduce((t, id) => t + (s.regions[id].coreOf === c ? REGION_BY_ID[id].buildings.milFactories : 0), 0);
+    const mil = own.reduce((t, id) => t + (s.regions[id].coreOf === c ? bld(s, id, 'milFactories') : 0), 0);
     const mob = war ? (LAND.mobilization[c] || 1) : 1;
     const cap = Math.round(coreRegions(s, c).reduce((t, id) => t + recruitablePop(REGION_BY_ID[id]), 0) / LAND.divManpower * mob);
     s.aiBuild[c] = (s.aiBuild[c] || 0) + Math.max(0.02, mil + countryFocusFx(s, c, 'mil')) * LAND.aiBuildPerMil[war ? 'war' : 'peace'] * mob * (1 + techBonus(s, c, 'production'));
@@ -5321,11 +5390,11 @@ function supplyNet(s, c) {
   const out = {};
   for (const id of ids) {
     const f = Math.max(decay(land[id]), decay(sea[id]) * SUPPLY.portFactor);
-    out[id] = (SUPPLY.base + SUPPLY.perInfra * REGION_BY_ID[id].buildings.infrastructure) * f;
+    out[id] = (SUPPLY.base + SUPPLY.perInfra * bld(s, id, 'infrastructure')) * f;
   }
   return out;
 }
-function supplyMax(id) { return SUPPLY.base + SUPPLY.perInfra * REGION_BY_ID[id].buildings.infrastructure; }
+function supplyMax(id, s = state) { return SUPPLY.base + SUPPLY.perInfra * bld(s, id, 'infrastructure'); }
 // Consumo de todas las pilas de un bando en una región
 function supplyDemand(s, id, c) {
   let d = 0;
@@ -5578,7 +5647,7 @@ function airDay(s, ev) {
   for (const [c, A] of Object.entries(s.aiAir)) {
     if (s.capitulated?.[c]) { for (const t of AIR_TYPES) A[t] = 0; continue; }
     const own = ownedRegions(s, c); if (!own.length) continue;
-    const mil = own.reduce((t, id) => t + (s.regions[id].coreOf === c ? REGION_BY_ID[id].buildings.milFactories : 0), 0);
+    const mil = own.reduce((t, id) => t + (s.regions[id].coreOf === c ? bld(s, id, 'milFactories') : 0), 0);
     if (AIR_TYPES.reduce((t, k) => t + A[k], 0) >= mil * AIR.aiCapPerMil) continue;
     const war = enemiesOf(s, c).length > 0;
     const add = mil * AIR.aiBuildPerMil[war ? 'war' : 'peace'] * (war ? LAND.mobilization[c] || 1 : 1) * (1 + techBonus(s, c, 'production'));
@@ -5657,6 +5726,7 @@ function advanceDay(s0) {
   syncBuildings(s);
   applyDailyIncome(s.nation, computeDailyIncome(s0));
   tradeDay(s, ev);
+  buildDay(s, ev);
   occupationDay(s0, s, ev);
   aiOccupationDay(s0, s, ev);
   intelDay(s, ev);
@@ -6759,14 +6829,15 @@ function regionSheet(id) {
     <div class="grid3">
       <div class="stat"><div class="lbl">Puntos de victoria</div><div class="val">${r.vp}</div><div class="mut">resistencia ${signed(vpResistanceBonus(r.vp))}</div></div>
       <div class="stat"><div class="lbl">Población</div><div class="val">${fmt(r.population)}k</div><div class="mut">reclutable ${fmt(recruitablePop(r))}k</div></div>
-      <div class="stat"><div class="lbl">Infraestructura</div><div class="val">${r.buildings.infrastructure}</div><div class="mut">de 5</div></div>
+      <div class="stat"><div class="lbl">Infraestructura</div><div class="val">${bld(state, id, 'infrastructure')}</div><div class="mut">de 5${fortLevel(state, id) ? ` · fuerte ${fortLevel(state, id)}` : ''}</div></div>
     </div>
     <div class="section">Edificios</div>
     <div class="grid3">
-      <div class="stat"><div class="lbl">F. civiles</div><div class="val">${r.buildings.civFactories}</div></div>
-      <div class="stat"><div class="lbl">F. militares</div><div class="val">${r.buildings.milFactories}</div></div>
-      <div class="stat"><div class="lbl">Astilleros</div><div class="val">${activeDockyards(state, id)}${dockSabotaged(state, id) ? ` / ${r.buildings.dockyards}` : ''}</div>${dockSabotaged(state, id) ? `<div class="mut">saboteados: sin producir ni reparar hasta el ${formatDate(r.sabotagedUntil)}</div>` : ''}</div>
+      <div class="stat"><div class="lbl">F. civiles</div><div class="val">${bld(state, id, 'civFactories')}</div></div>
+      <div class="stat"><div class="lbl">F. militares</div><div class="val">${bld(state, id, 'milFactories')}</div></div>
+      <div class="stat"><div class="lbl">Astilleros</div><div class="val">${activeDockyards(state, id)}${dockSabotaged(state, id) ? ` / ${bld(state, id, 'dockyards')}` : ''}</div>${dockSabotaged(state, id) ? `<div class="mut">saboteados: sin producir ni reparar hasta el ${formatDate(r.sabotagedUntil)}</div>` : ''}</div>
     </div>
+    ${own ? regionBuildHtml(id) : ''}
     <div class="section">Recursos por día</div>
     <div class="grid3">${Object.entries(RESOURCES).map(([k, d]) => `<div class="stat"><div class="lbl">${d.name}</div><div class="val">${r.resources[k] || 0}</div></div>`).join('')}</div>
     ${occupied ? occupationBlock(id) : own ? '<div class="note">Territorio propio: produce al 100% y no tiene resistencia.</div>' : foreignBlock(id)}
@@ -7353,12 +7424,13 @@ function newLineSheetHtml() {
 function productionViewHtml() {
   const PL = state.productionLines, cnt = (g) => PL.filter(l => lineGroup(l) === g).length;
   const tab = ui.prodTab === 'lines' ? 'land' : ui.prodTab;
-  const tabs = [['land', `Tierra (${cnt('land')})`], ['air', `Aire (${cnt('air')})`], ['naval', `Naval (${cnt('naval')})`], ['resources', 'Recursos']];
+  const tabs = [['land', `Tierra (${cnt('land')})`], ['air', `Aire (${cnt('air')})`], ['naval', `Naval (${cnt('naval')})`], ['build', `Obras (${(state.build || []).length})`], ['resources', 'Recursos']];
   let h = `<h2>Producción</h2>
     <div class="prod-top"><div>${art('factory', ICON_COLOR.ind, 40, 27)}<span><b>${freeMil(state)}</b>/${state.nation.milFactories}<small>fábricas libres</small></span></div>
       <div>${art('cruiser', ICON_COLOR.nav, 40, 27)}<span><b>${freeDock(state)}</b>/${state.nation.dockyards}<small>astilleros libres</small></span></div></div>
     <div class="seg">${tabs.map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" data-act="prodtab" data-v="${k}">${l}</button>`).join('')}</div>`;
-  if (tab !== 'resources') {
+  if (tab === 'build') h += buildTabHtml();
+  else if (tab !== 'resources') {
     const shorts = lineShortages(state), mine = PL.map((l, i) => ({ l, i })).filter(x => lineGroup(x.l) === tab);
     // la prioridad es global (orden de la lista); aquí se muestran las de esta pestaña con su número de prioridad
     h += `<button class="gold big" data-act="newline" data-v="${tab === 'naval' ? 'ship' : 'equipment'}">+ Nueva línea ${tab === 'land' ? 'de equipo terrestre' : tab === 'air' ? 'de aviones' : 'naval'}</button>
@@ -7406,6 +7478,34 @@ function tradeSheetHtml() {
       return `<button class="opt" data-act="tradeadd" data-v="${x.c}"${why ? ' disabled' : ''}><span><b>${countryDot(x.c)} ${countryName(x.c)}</b><small>vende hasta ${fmt1(x.av)}/día · ${x.land ? 'por tierra' : 'por mar'} · cuesta ${civTxt(cost.civ)}${cost.convoys ? ' + ' + cost.convoys + ' convoyes' : ''}${why ? ' · ' + why : ''}</small></span></button>`; }).join('')
       : `<div class="empty">Nadie con quien estés en paz produce ${RESOURCES[k].name.toLowerCase()} para vender.</div>`}
     ${TRADE_HIST[P] ? `<div class="note" style="margin-top:8px">${TRADE_HIST[P]}</div>` : ''}`;
+}
+function regionBuildHtml(id) {
+  const q = (state.build || []).filter(x => x.region === id);
+  return `<div class="section">Construir aquí <small class="mut">· huecos ${slotsUsed(state, id, true)}/${buildSlots(state, id)}</small></div>
+    <div class="bgrid">${Object.entries(BUILD.kinds).map(([k, K]) => { const why = buildBlock(state, id, k);
+      return `<button data-act="buildadd" data-v="${k}" data-id="${id}"${why ? ' disabled title="' + why + '"' : ''}>${K.short}<small>${why || fmt(K.cost) + ' pts'}</small></button>`; }).join('')}</div>
+    ${q.length ? `<div class="mut">En cola aquí: ${q.map(x => BUILD.kinds[x.kind].short + ' ' + Math.floor(100 * x.progress / BUILD.kinds[x.kind].cost) + '%').join(', ')}</div>` : ''}`;
+}
+function buildTabHtml() {
+  const B = state.build || [], alloc = buildAlloc(state), free = Math.max(0, freeCivil(state));
+  const used = alloc.reduce((a, b) => a + b, 0);
+  return `<div class="note">Como en HOI4: tus <b>fábricas civiles</b> libres construyen (cada una ${BUILD.cpPerCiv} puntos al día, máximo ${BUILD.maxPerProject} por obra; la infraestructura del estado acelera la obra). El comercio y la agencia les restan fábricas. Toca un estado tuyo en el mapa o usa «+ Nueva obra».</div>
+    <div class="prod-top"><div>${art('factory', ICON_COLOR.ind, 40, 27)}<span><b>${used}</b>/${free}<small>fábricas civiles construyendo</small></span></div>
+      <div><span><b>${tradeCiv(state)}</b><small>pagan comercio</small></span></div></div>
+    <button class="gold big" data-act="buildopen">+ Nueva obra</button>
+    ${B.length ? B.map((x, i) => { const K = BUILD.kinds[x.kind], d = buildDays(state, x, alloc[i]);
+      return `<div class="line-card"><div class="row" style="display:flex;gap:6px;align-items:center"><div style="flex:1;min-width:0"><b>${K.name}</b> · ${REGION_BY_ID[x.region].name}
+        <div class="mut">${alloc[i]} fábricas · ${d != null ? 'faltan ' + d + ' días' : 'en espera (sin fábricas libres)'}</div>
+        <div class="bar"><i style="width:${Math.min(100, 100 * x.progress / K.cost)}%"></i></div></div>
+        <button data-act="buildup" data-id="${x.id}" aria-label="Subir"${i ? '' : ' disabled'}>▲</button><button data-act="buildcancel" data-id="${x.id}" aria-label="Cancelar">✕</button></div></div>`; }).join('')
+      : '<div class="empty">No hay obras en marcha: tus fábricas civiles están paradas.</div>'}`;
+}
+function buildSheetHtml() {
+  const P = state.playerCountry, k = ui.buildKind || 'milFactories', K = BUILD.kinds[k];
+  const ids = ownedRegions(state, P).map(id => ({ id, why: buildBlock(state, id, k) })).sort((a, b) => (!!a.why - !!b.why) || bld(state, b.id, 'infrastructure') - bld(state, a.id, 'infrastructure'));
+  return `<h2>Nueva obra</h2><div class="sub">${K.name}: ${fmt(K.cost)} puntos. Con ${BUILD.maxPerProject} fábricas e infraestructura 3: ~${Math.ceil(K.cost / (BUILD.maxPerProject * BUILD.cpPerCiv * (1 + 3 * BUILD.infraSpeed)))} días.</div>
+    <div class="seg wrap">${Object.entries(BUILD.kinds).map(([kk, KK]) => `<button class="${kk === k ? 'on' : ''}" data-act="buildkind" data-v="${kk}">${KK.short}</button>`).join('')}</div>
+    ${ids.map(({ id, why }) => `<button class="opt" data-act="buildadd" data-v="${k}" data-id="${id}"${why ? ' disabled' : ''}><span><b>${REGION_BY_ID[id].name}</b><small>infraestr. ${bld(state, id, 'infrastructure')} · huecos ${slotsUsed(state, id, true)}/${buildSlots(state, id)}${K.max ? ` · nivel ${bld(state, id, k)}/${K.max}` : ''}${why ? ' · ' + why : ''}</small></span></button>`).join('')}`;
 }
 function renderProduction() { if (ui.tab === 'production') $('production-view').innerHTML = productionViewHtml(); }
 function refitSheetHtml() {
@@ -7586,6 +7686,7 @@ function sheetHtml() {
     case 'plans': return plansSheetHtml();
     case 'genpick': return genPickSheetHtml();
     case 'trade': return tradeSheetHtml();
+    case 'build': return buildSheetHtml();
     case 'armynew': return armyNewSheetHtml();
     case 'focus': return focusSheetHtml();
     case 'tech': return techSheetHtml();
@@ -8145,6 +8246,51 @@ function planGenTag(g, pl, x, y) {
   svgEl('rect', { x: -w / 2, y: -5, width: w, height: 9, rx: 2 }, t);
   svgEl('text', { y: 1.8 }, t).textContent = '★ ' + surname;
 }
+/* ---------- v40: geometría de la línea del frente ----------
+   Los polígonos de estados vecinos comparten vértices exactos: el tramo común es la frontera. */
+const SHARED_EDGES = {};
+function sharedEdges(a, b) {
+  const k = a < b ? a + '|' + b : b + '|' + a; if (SHARED_EDGES[k]) return SHARED_EDGES[k];
+  const key = (p) => p[0].toFixed(2) + ',' + p[1].toFixed(2), B = new Set(regionGeo(b).rings.flat().map(key)), out = [];
+  for (const rg of regionGeo(a).rings) for (let i = 0; i < rg.length; i++) { const p = rg[i], q = rg[(i + 1) % rg.length]; if (B.has(key(p)) && B.has(key(q))) out.push([p, q]); }
+  return SHARED_EDGES[k] = out;
+}
+// Tramos de frontera entre los estados de c y los de enemy, unidos en líneas; cada tramo sabe hacia qué lado está el enemigo
+function frontLines(s, c, enemy) {
+  const segs = [];
+  for (const [id, r] of Object.entries(s.regions)) {
+    if (r.ownerCountry !== c) continue;
+    for (const nb of REGION_BY_ID[id].neighbors) if (s.regions[nb].ownerCountry === enemy) { const e = pt(nb); for (const [p, q] of sharedEdges(id, nb)) segs.push({ p, q, e: [e.x, e.y] }); }
+  }
+  const key = (p) => p[0].toFixed(2) + ',' + p[1].toFixed(2), used = new Set(), lines = [];
+  const at = {}; segs.forEach((sg, i) => { (at[key(sg.p)] ||= []).push(i); (at[key(sg.q)] ||= []).push(i); });
+  const grow = (line, end) => {   // alarga la línea por un extremo mientras haya tramos que empiecen ahí
+    for (;;) {
+      const tip = end ? line.pts.at(-1) : line.pts[0], i = (at[key(tip)] || []).find(j => !used.has(j)); if (i == null) return;
+      used.add(i); const sg = segs[i], nxt = key(sg.p) === key(tip) ? sg.q : sg.p;
+      if (end) { line.pts.push(nxt); line.en.push(sg.e); } else { line.pts.unshift(nxt); line.en.unshift(sg.e); }
+    }
+  };
+  segs.forEach((sg, i) => { if (used.has(i)) return; used.add(i); const line = { pts: [sg.p, sg.q], en: [sg.e] }; grow(line, true); grow(line, false); lines.push(line); });
+  for (const l of lines) l.len = l.pts.slice(1).reduce((t, p, i) => t + Math.hypot(p[0] - l.pts[i][0], p[1] - l.pts[i][1]), 0);
+  return lines;
+}
+function pointAlong(l, d) {
+  for (let i = 1; i < l.pts.length; i++) { const a = l.pts[i - 1], b = l.pts[i], s = Math.hypot(b[0] - a[0], b[1] - a[1]); if (d <= s || i === l.pts.length - 1) { const k = s ? Math.min(1, d / s) : 0; return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, i - 1]; } d -= s; }
+  return [...l.pts[0], 0];
+}
+// triángulos pequeños cada «gap» unidades, apuntando hacia el enemigo
+function frontTeeth(l, gap) {
+  const out = [], n = Math.max(1, Math.floor(l.len / gap));
+  for (let k = 0; k < n; k++) {
+    const d = (k + 0.5) * l.len / n, [x, y, i] = pointAlong(l, d), a = l.pts[i], b = l.pts[i + 1], s = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    const tx = (b[0] - a[0]) / s, ty = (b[1] - a[1]) / s, e = l.en[i] || l.en[0];
+    let nx = -ty, ny = tx; if ((e[0] - x) * nx + (e[1] - y) * ny < 0) { nx = -nx; ny = -ny; }
+    const w = 2, h = 3.4;
+    out.push([x - tx * w, y - ty * w, x + nx * h, y + ny * h, x + tx * w, y + ty * w]);
+  }
+  return out;
+}
 function renderPlans() {
   const g = $('layer-plans'); if (!g) return; g.innerHTML = '';
   if (!state.armies || (ui.mode !== 'plans' && !ui.planSel && !plansOf(state).some(x => x.active))) return;
@@ -8152,15 +8298,15 @@ function renderPlans() {
   for (const pl of plansOf(state)) {
     const cls = (pl.active ? ' active' : '') + (pl.idle ? ' idle' : '');
     if (pl.type === 'front') {
-      // línea del frente: puntos medios entre cada estado propio y su vecino enemigo, encadenados por cercanía
-      const pts = [];
-      for (const id of frontRegions(state, pl.enemy)) for (const nb of REGION_BY_ID[id].neighbors) if (state.regions[nb].ownerCountry === pl.enemy) { const a = pt(id), b = pt(nb); pts.push([(a.x + b.x) / 2, (a.y + b.y) / 2]); }
-      if (!pts.length) continue;
-      const chain = [pts.shift()];
-      while (pts.length) { const l = chain.at(-1); let bi = 0; pts.forEach((p, i) => { if (Math.hypot(p[0] - l[0], p[1] - l[1]) < Math.hypot(pts[bi][0] - l[0], pts[bi][1] - l[1])) bi = i; }); chain.push(pts.splice(bi, 1)[0]); }
-      const d = 'M' + chain.map(p => p.map(v => v.toFixed(1)).join(' ')).join('L');
+      // v40: la línea va justo sobre la frontera real entre tus estados y los del enemigo, con dientes hacia él (como en HOI4)
+      const fl = frontLines(state, P, pl.enemy); if (!fl.length) continue;
+      const d = fl.map(l => 'M' + l.pts.map(p => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('L')).join('');
       svgEl('path', { d, class: 'plan-front-under' }, g); svgEl('path', { d, class: 'plan-front' + cls }, g);
-      const mid = chain[Math.floor(chain.length / 2)]; planGenTag(g, pl, mid[0], mid[1] - 10);
+      let teeth = '';
+      for (const l of fl) for (const tq of frontTeeth(l, 9)) teeth += `M${tq[0].toFixed(1)} ${tq[1].toFixed(1)}L${tq[2].toFixed(1)} ${tq[3].toFixed(1)}L${tq[4].toFixed(1)} ${tq[5].toFixed(1)}Z`;
+      if (teeth) svgEl('path', { d: teeth, class: 'plan-teeth' + cls }, g);
+      const main = fl.reduce((a, b) => (b.len > a.len ? b : a)), mid = pointAlong(main, main.len / 2);
+      planGenTag(g, pl, mid[0], mid[1] - 10);
     } else if (pl.type === 'offense') {
       const path = landPath(pl.from, pl.to) || [pl.from, pl.to], ps = path.map(pt);
       let d = `M${ps[0].x} ${ps[0].y}`;
@@ -8942,6 +9088,14 @@ function onAct(el) {
     /* --- Producción (1C) --- */
     case 'prodtab': ui.prodTab = v; return renderProduction();
     case 'tradeopen': return openSheet('trade', tradeSheetHtml());
+    case 'buildopen': return openSheet('build', buildSheetHtml());
+    case 'buildkind': ui.buildKind = v; return openSheet('build', buildSheetHtml());
+    case 'buildadd': { const why = buildBlock(state, id, v); if (why) { toast(why, 'warn'); return; }
+      const next = addBuild(state, id, v); toast(`${BUILD.kinds[v].name} en ${REGION_BY_ID[id].name}: añadida a la cola de obras`, 'good');
+      if (sheetKind === 'build') { state = next; saveGame(state); renderProduction(); return openSheet('build', buildSheetHtml()); }
+      commit(next); if (sheetKind === 'region') openSheet('region', regionSheet(id)); return; }
+    case 'buildcancel': toast('Obra cancelada'); return commit(cancelBuild(state, parseInt(id, 10)));
+    case 'buildup': return commit(moveBuild(state, parseInt(id, 10), -1));
     case 'traderes': ui.tradeRes = v; return openSheet('trade', tradeSheetHtml());
     case 'tradeamt': ui.tradeAmt = parseInt(v, 10); return openSheet('trade', tradeSheetHtml());
     case 'tradeadd': { const k = ui.tradeRes || 'steel', amt = Math.min(ui.tradeAmt || 2, Math.floor(tradeAvail(state, v, k) * 10) / 10), why = tradeBlock(state, v, k, amt);
