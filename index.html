@@ -139,6 +139,7 @@
   .legend-bar .grad { width: 160px; height: 10px; border-radius: 5px; margin: 4px 0 2px; }
   .legend-bar .ends { display: flex; justify-content: space-between; }
   .zoom-btns { position: absolute; right: 6px; top: 116px; display: flex; flex-direction: column; gap: 6px; z-index: 5; }
+  .seg.wrap { flex-wrap: wrap; } .seg.wrap button { flex: 1 0 30%; }
   #btn-box.on { background: var(--gold); color: #111; }
   #box-sel { position: fixed; display: none; z-index: 6; border: 2px dashed #f0c75a; background: rgba(240,199,90,.15); pointer-events: none; }
   .zoom-btns button { width: 44px; height: 44px; padding: 0; border-radius: 10px; font-size: 22px; font-weight: 700; background: var(--panel); }
@@ -982,8 +983,8 @@ const LAND = {
   depthPenalty: 0.07, depthFree: 2, depthMin: 0.5,   // [DISEÑO] v28: −7% por cada estado más allá de 2 desde casa (mínimo 50%)
   digMax: 0.25, digDays: 20, // [DISEÑO] v25: atrincheramiento: hasta +25% de defensa tras 20 días sin atacar (en HOI4 el mecanismo existe [REAL]; los números son propios)
   surpriseDef: 0.95,
-  offenseMult: 0.8,
-  offenseMult2: 0.9,
+  offenseMult: 0.88,        // [DISEÑO] v39: 0.8 → 0.88 (con turnos de 6 h la IA ataca más a menudo)
+  offenseMult2: 0.95,
   offenseMult3: 0.75,       // [DISEÑO] v26: ofensivas soviéticas de 1943–45 (iniciativa estratégica soviética)
   counterMult41: 1.4,       // [DISEÑO] v26: la URSS en el verano-otoño de 1941 exige un 40% más de ventaja para atacar
   emergencyHops: 3,         // [DISEÑO] v26: refuerzos de emergencia por ferrocarril desde hasta 3 estados de distancia        // [DISEÑO] v26: ofensivas de 1942–45, algo menos agresivas que Barbarroja         // [DISEÑO] v25: en una ofensiva histórica la IA ataca con un 20% menos de ventaja de la normal         // [DISEÑO] v25: el defensor sorprendido (verano de 1941) pelea al 80%        // [DISEÑO] v25: defender un estado núcleo propio: +15%
@@ -2678,7 +2679,80 @@ function lineBuilding(l) { return l.kind === 'equipment' ? 'mil' : 'dock'; }
 function assignedTotal(s, kind) { return (s.productionLines || []).filter(l => lineBuilding(l) === kind).reduce((t, l) => t + l.assigned, 0); }
 function freeMil(s) { return s.nation.milFactories - assignedTotal(s, 'mil'); }
 function freeDock(s) { return s.nation.dockyards - assignedTotal(s, 'dock'); }
-function convoysInRoutes(s) { return (s.routes || []).filter(r => r.owner === s.playerCountry).reduce((t, r) => t + r.merchants.length, 0); }
+function convoysInRoutes(s) { return (s.routes || []).filter(r => r.owner === s.playerCountry).reduce((t, r) => t + r.merchants.length, 0) + (s.trade || []).reduce((t, x) => t + (x.convoys || 0), 0); }
+
+/* ---------- v39: comercio de recursos (método de HOI4: se paga con fábricas civiles; por mar hacen falta convoyes) ---------- */
+const TRADE = {
+  perCiv: 2,          // [DISEÑO] unidades de recurso al día que paga cada fábrica civil (HOI4 [REAL]: 1 fábrica por cada 8 unidades; aquí los recursos van a otra escala)
+  exportShare: 0.5,   // [DISEÑO] un país vende como mucho la mitad de lo que produce (en HOI4 depende de su ley de comercio)
+  perConvoy: 2,       // [DISEÑO] por mar: 1 convoy por cada 2 unidades al día
+  amounts: [1, 2, 4, 8],
+  res: ['steel', 'oil', 'aluminium', 'tungsten', 'chromium', 'rubber']
+};
+// [REAL] comercio histórico de 1939–41, como pista para el jugador
+const TRADE_HIST = {
+  DEU: 'Históricamente Alemania compraba hierro a Suecia, petróleo a Rumanía y, entre febrero de 1940 y junio de 1941 (acuerdo comercial germano-soviético), petróleo y materias primas a la URSS; cromo a Turquía desde 1941.',
+  GBR: 'Históricamente el Reino Unido importaba casi todo por mar: petróleo, caucho, aluminio y acero del Imperio y de América. Sin convoyes no hay comercio.',
+  ITA: 'Históricamente Italia dependía del carbón y el petróleo importados (de Alemania y Rumanía tras las sanciones de 1935–36).',
+  FRA: 'Históricamente Francia importaba petróleo y caucho por mar.',
+  SOV: 'Históricamente la URSS era casi autosuficiente; vendió petróleo y grano a Alemania hasta junio de 1941.'
+};
+function countryResProd(s, c, k) { let t = 0; for (const id of Object.keys(s.regions)) if (s.regions[id].ownerCountry === c) t += getRegion(s, id).resources?.[k] || 0; return t * CONFIG.regionYieldPerDay; }
+function tradePartnerOk(s, c) { const P = s.playerCountry; return c !== P && !!COUNTRIES[c] && !s.capitulated?.[c] && !isAtWar(s, P, c) && Object.values(s.regions).some(r => r.ownerCountry === c); }
+// ¿Hay camino por tierra hasta el socio sin cruzar países en guerra con el jugador? Si no, el comercio va por mar
+function tradeByLand(s, c) {
+  const P = s.playerCountry, seen = new Set(), q = Object.keys(s.regions).filter(id => s.regions[id].ownerCountry === P);
+  q.forEach(id => seen.add(id));
+  while (q.length) {
+    const id = q.pop(); if (s.regions[id].ownerCountry === c) return true;
+    for (const nb of REGION_BY_ID[id].neighbors) { if (seen.has(nb)) continue; const o = s.regions[nb].ownerCountry; if (o !== P && isAtWar(s, P, o)) continue; seen.add(nb); q.push(nb); }
+  }
+  return false;
+}
+function tradeAvail(s, c, k, exceptId) { return Math.max(0, TRADE.exportShare * countryResProd(s, c, k) - (s.trade || []).filter(x => x.partner === c && x.res === k && x.id !== exceptId).reduce((t, x) => t + x.amt, 0)); }
+function tradeCiv(s) { return (s.trade || []).reduce((t, x) => t + Math.ceil(x.amt / TRADE.perCiv - 1e-9), 0); }
+function tradeCost(amt, sea) { return { civ: Math.ceil(amt / TRADE.perCiv - 1e-9), convoys: sea ? Math.ceil(amt / TRADE.perConvoy - 1e-9) : 0 }; }
+// Lo que llega hoy por cada contrato (el socio puede producir menos si pierde territorio; por mar hacen falta sus convoyes)
+function tradeImports(s) {
+  const out = {};
+  for (const x of s.trade || []) {
+    if (!tradePartnerOk(s, x.partner)) continue;
+    if (!x.convoys && !tradeByLand(s, x.partner)) continue;   // perdió el paso por tierra y no tiene convoyes
+    const got = Math.min(x.amt, TRADE.exportShare * countryResProd(s, x.partner, x.res));
+    out[x.res] = (out[x.res] || 0) + got;
+  }
+  return out;
+}
+// motivo por el que no se puede firmar (o null)
+function tradeBlock(s, c, k, amt) {
+  if (!tradePartnerOk(s, c)) return 'No se puede comerciar con este país';
+  if (amt > tradeAvail(s, c, k) + 1e-9) return 'No tiene tanto para vender';
+  const cost = tradeCost(amt, !tradeByLand(s, c));
+  if (freeCivil(s) < cost.civ) return `Faltan fábricas civiles libres (hacen falta ${cost.civ})`;
+  if (s.nation.convoys < cost.convoys) return `Faltan convoyes (por mar hacen falta ${cost.convoys})`;
+  return null;
+}
+function addTrade(s0, c, k, amt) {
+  if (tradeBlock(s0, c, k, amt)) return s0;
+  const s = clone(s0), cost = tradeCost(amt, !tradeByLand(s0, c));
+  (s.trade ||= []).push({ id: s.nextId++, partner: c, res: k, amt, convoys: cost.convoys, since: s.day });
+  s.nation.convoys -= cost.convoys;
+  return s;
+}
+function cancelTrade(s0, id) {
+  const x = (s0.trade || []).find(y => y.id === id); if (!x) return s0;
+  const s = clone(s0); s.trade = s.trade.filter(y => y.id !== id); s.nation.convoys += x.convoys || 0; return s;
+}
+// diario: se cancelan los contratos con países en guerra contra el jugador o que han caído; también si ya no hay fábricas civiles
+function tradeDay(s, ev) {
+  if (!s.trade?.length) return;
+  for (const x of [...s.trade]) {
+    if (tradePartnerOk(s, x.partner)) continue;
+    s.trade = s.trade.filter(y => y !== x); s.nation.convoys += x.convoys || 0;
+    ev.push({ type: 'warn', important: true, text: `Comercio cancelado: ${countryName(x.partner)} ya no nos vende ${RESOURCES[x.res].name.toLowerCase()} (${isAtWar(s, s.playerCountry, x.partner) ? 'estamos en guerra' : 'ha caído'}).` });
+  }
+  while (s.trade.length && freeCivil(s) < 0) { const x = s.trade.pop(); s.nation.convoys += x.convoys || 0; ev.push({ type: 'warn', text: `Sin fábricas civiles para pagarlo: se cancela la compra de ${RESOURCES[x.res].name.toLowerCase()} a ${countryName(x.partner)}.` }); }
+}
 
 function regionIncome(state, id) {
   const out = { steel: 0, oil: 0, aluminium: 0, tungsten: 0, chromium: 0, rubber: 0, manpower: 0 };
@@ -2697,6 +2771,8 @@ function computeDailyIncome(state) {
     const i = regionIncome(state, id);
     for (const k of Object.keys(i)) inc[k] += i[k];
   }
+  const imp = tradeImports(state); inc.imports = imp;   // v39: comercio
+  for (const [k, v] of Object.entries(imp)) inc[k] += v;
   inc.fuel = inc.oil * ECONOMY.fuelPerOil * (1 + techBonus(state, state.playerCountry, 'fuel'));
   return inc;
 }
@@ -2898,7 +2974,7 @@ function occupy(state, id) {
 }
 
 /* ---------- Inteligencia ---------- */
-function freeCivil(s) { return s.nation.civFactories - (s.agency.project ? AGENCY.factories : 0); }
+function freeCivil(s) { return s.nation.civFactories - (s.agency.project ? AGENCY.factories : 0) - tradeCiv(s); }
 function totalUpgrades(s) { return Object.values(s.agency.upgrades || {}).reduce((t, v) => t + v, 0); }
 // [REAL] 1 operativo al crear la agencia, +1 cada 5 mejoras, máximo 10; maestro espía +2 [DISEÑO]
 function agencyCap(s) {
@@ -4739,7 +4815,7 @@ function planName(s, pl) {
   if (pl.type === 'offense') return `Ofensiva: ${REGION_BY_ID[pl.from].name} → ${REGION_BY_ID[pl.to].name}`;
   return `Invasión naval: ${REGION_BY_ID[pl.from].name} → ${REGION_BY_ID[pl.to].name}`;
 }
-function planDay(s, ev) {
+function planDay(s, ev, quick) {
   const P = s.playerCountry, plans = plansOf(s);
   if (!plans.length) return;
   // 1) planes terminados o imposibles
@@ -4757,7 +4833,7 @@ function planDay(s, ev) {
   const offTargets = act.filter(x => x.type === 'offense').map(x => ({ pl: x, t: offenseNext(s, x) })).filter(x => x.t);
   // v37: antes de la guerra, la ofensiva despliega sus tropas en la frontera de salida
   const prepTargets = act.filter(x => x.type === 'offense' && x.waiting).map(x => ({ pl: x, t: (landPath(x.from, x.to) || []).find(id => s.regions[id].ownerCountry !== P && !friendly(s, P, s.regions[id].ownerCountry)) })).filter(x => x.t);
-  if (s.day % PLANS.deployEvery === 0) {
+  if (!quick && s.day % PLANS.deployEvery === 0) {
     // cada ejército despliega solo sus divisiones en los planes que lleva; los planes sin general usan las pilas sin ejército
     const groups = [...new Set(act.map(x => x.general ?? null))];
     for (const gk of groups) {
@@ -5129,6 +5205,42 @@ function landStep(s, ev, f) {
     if (r !== 'go') done.add(b.id); else provBattleStep(s, b);
   }
   s.landBattles = s.landBattles.filter(b => !done.has(b.id));
+  recoverStep(s, f);
+}
+// v39: organización, refuerzos, desgaste y atrincheramiento fuera de combate, en cada turno de 6 h (f = fracción de día)
+function recoverStep(s, f) {
+  const P = s.playerCountry;
+  const fighting = new Set(s.landBattles.flatMap(b => [b.from + '|' + b.owner, ...defendersAt(s, b.to, b.owner).map(d => b.to + '|' + d.c)]));
+  for (const [id, st] of Object.entries(s.armies)) for (const [c, a] of Object.entries(st)) {
+    const sr = supplyRatio(s, c, id);
+    // v19: desgaste sin suministro (y en invierno ruso), también en combate
+    const att = ((1 - sr) * SUPPLY.attrition + winterAttritionAt(s, id, c)) * f;
+    if (att > 0) { a.hp = Math.max(0.05 * a.n, a.hp * (1 - att)); if (a.hp < 0.5 * a.n) { a.n = Math.max(1, Math.ceil(a.hp - 1e-9)); trimComp(a); } }
+    // v25: atrincheramiento: crece cada día que la pila no ataca (también mientras se defiende)
+    if (!s.landBattles.some(b => b.from === id && b.owner === c)) a.dig = Math.min(1, (a.dig || 0) + f / LAND.digDays);
+    if (fighting.has(id + '|' + c)) continue;
+    a.org = Math.min(1, a.org + f * LAND.orgRecovery * Math.max(SUPPLY.orgMin, sr) * (c === P && s.plans?.length ? 1 + GENERALS_CFG.perPoint * cmdPoints(s, id, 'plan') + (cmdTrait(s, id, 'organizador') ? 0.1 : 0) : 1));
+    const miss = a.n - a.hp; if (miss <= 1e-6) continue;
+    let add = Math.min(miss, f * a.n * (c === P ? LAND.reinforce : LAND.aiReinforce) * sr);
+    const st = c === P ? stackStats(s, c, a) : null;
+    if (c === P) { add = Math.min(add, s.nation.manpower / Math.max(1e-9, st.mp)); for (const [k, v] of Object.entries(st.eq)) add = Math.min(add, (s.equipment[k] || 0) / Math.max(1e-9, v)); }
+    if (add <= 1e-9) continue;
+    a.hp += add;
+    if (c === P) { s.nation.manpower -= add * st.mp; for (const [k, v] of Object.entries(st.eq)) receiveEquip(s, k, add * v, takeEquip(s, k, add * v)); }
+  }
+}
+// v39: entre turnos, los planes del jugador y la IA atacan en cuanto queda una pila lista (sin esperar a la medianoche)
+function landReact(s, ev) {
+  if (!s.armies) return;
+  planDay(s, ev, true);
+  const P = s.playerCountry;
+  for (const c of [...new Set(s.atWar.flat())]) {
+    if (c === P || !COUNTRIES[c] || s.capitulated[c]) continue;
+    const own = ownedRegions(s, c), enemies = enemiesOf(s, c);
+    const front = own.filter(id => REGION_BY_ID[id].neighbors.some(nb => enemies.includes(s.regions[nb].ownerCountry)));
+    if (!front.length) continue;
+    aiEmergency(s, c); aiOffensive(s, c, front);
+  }
 }
 function landDay(s, ev) {
   if (!s.armies) return;
@@ -5150,25 +5262,6 @@ function landDay(s, ev) {
   aiLandDay(s, ev);
   provDay(s);
   borderAlert(s, ev);
-  // organización y refuerzos fuera de combate
-  const fighting = new Set(s.landBattles.flatMap(b => [b.from + '|' + b.owner, ...defendersAt(s, b.to, b.owner).map(d => b.to + '|' + d.c)]));
-  for (const [id, st] of Object.entries(s.armies)) for (const [c, a] of Object.entries(st)) {
-    const sr = supplyRatio(s, c, id);
-    // v19: desgaste sin suministro (y en invierno ruso), también en combate
-    const att = (1 - sr) * SUPPLY.attrition + winterAttritionAt(s, id, c);
-    if (att > 0) { a.hp = Math.max(0.05 * a.n, a.hp * (1 - att)); if (a.hp < 0.5 * a.n) { a.n = Math.max(1, Math.ceil(a.hp - 1e-9)); trimComp(a); } }
-    // v25: atrincheramiento: crece cada día que la pila no ataca (también mientras se defiende)
-    if (!s.landBattles.some(b => b.from === id && b.owner === c)) a.dig = Math.min(1, (a.dig || 0) + 1 / LAND.digDays);
-    if (fighting.has(id + '|' + c)) continue;
-    a.org = Math.min(1, a.org + LAND.orgRecovery * Math.max(SUPPLY.orgMin, sr) * (c === P && s.plans?.length ? 1 + GENERALS_CFG.perPoint * cmdPoints(s, id, 'plan') + (cmdTrait(s, id, 'organizador') ? 0.1 : 0) : 1));
-    const miss = a.n - a.hp; if (miss <= 1e-6) continue;
-    let add = Math.min(miss, a.n * (c === P ? LAND.reinforce : LAND.aiReinforce) * sr);
-    const st = c === P ? stackStats(s, c, a) : null;
-    if (c === P) { add = Math.min(add, s.nation.manpower / Math.max(1e-9, st.mp)); for (const [k, v] of Object.entries(st.eq)) add = Math.min(add, (s.equipment[k] || 0) / Math.max(1e-9, v)); }
-    if (add <= 1e-9) continue;
-    a.hp += add;
-    if (c === P) { s.nation.manpower -= add * st.mp; for (const [k, v] of Object.entries(st.eq)) receiveEquip(s, k, add * v, takeEquip(s, k, add * v)); }
-  }
   modernizeDay(s, ev);
   checkCapitulations(s, ev);
 }
@@ -5550,7 +5643,7 @@ function advanceQuarter(s0) {
   if (s0.gameOver) return { state: s0, events: [] };
   if ((s0.hour || 0) + 24 / LAND_STEPS >= 24) return advanceDay(s0);
   const s = clone(s0), ev = [];
-  landStep(s, ev, 1 / LAND_STEPS); checkCapitulations(s, ev);
+  landStep(s, ev, 1 / LAND_STEPS); landReact(s, ev); checkCapitulations(s, ev);
   s.hour = (s.hour || 0) + 24 / LAND_STEPS;
   for (const e of ev) addLog(s, e.text);
   return { state: s, events: ev };
@@ -5559,10 +5652,11 @@ function advanceQuarter(s0) {
 function advanceDay(s0) {
   if (s0.gameOver) return { state: s0, events: [] };
   const s = clone(s0), ev = [];
-  for (let h = s.hour || 0; h < 24; h += 24 / LAND_STEPS) landStep(s, ev, 1 / LAND_STEPS);
+  for (let h = s.hour || 0; h < 24; h += 24 / LAND_STEPS) { landStep(s, ev, 1 / LAND_STEPS); if (h + 24 / LAND_STEPS < 24) landReact(s, ev); }
   s.hour = 0;
   syncBuildings(s);
   applyDailyIncome(s.nation, computeDailyIncome(s0));
+  tradeDay(s, ev);
   occupationDay(s0, s, ev);
   aiOccupationDay(s0, s, ev);
   intelDay(s, ev);
@@ -7278,7 +7372,7 @@ function productionViewHtml() {
     const inc = computeDailyIncome(state), use = {};
     for (const l of state.productionLines) for (const [k, v] of Object.entries(lineItem(state, l).needs)) use[k] = (use[k] || 0) + v * l.assigned;
     const fleetFuel = playerFleets(state).filter(f => f.mission).flatMap(f => fleetShips(state, f)).reduce((t, x) => t + shipFuelWeek(x.hull, x.st), 0) / 7;
-    h += `<div class="note">Simplificación: sin comercio ni sectores civiles; lo producido menos lo consumido se acumula cada día. Saldo mensual = 30 días.</div>
+    h += tradeSectionHtml(inc, use) + `<div class="section">Balance</div><div class="note">Lo producido (incluidas las compras) menos lo consumido se acumula cada día. Saldo mensual = 30 días. Sin sectores civiles.</div>
       <table class="res-table"><tr><th>Recurso</th><th>+/día</th><th>−/día</th><th>Reserva</th><th>Mes</th></tr>
       ${STOCK_RESOURCES.map(k => { const net = inc[k] - (use[k] || 0); return `<tr><td>${RESOURCES[k].name}</td><td>${fmt1(inc[k])}</td><td>${fmt1(use[k] || 0)}</td><td>${fmt(state.nation[k])}</td><td class="${net < 0 ? 'neg' : 'pos'}">${signed(net * 30)}</td></tr>`; }).join('')}
       <tr><td>Petróleo → combustible</td><td>${fmt1(inc.oil)}</td><td>${fmt1(fleetFuel)}</td><td>${fmt(state.nation.fuel)}</td><td class="${inc.fuel - fleetFuel < 0 ? 'neg' : 'pos'}">${signed((inc.fuel - fleetFuel) * 30)}</td></tr>
@@ -7288,6 +7382,30 @@ function productionViewHtml() {
       <div class="kv"><span>Convoyes</span><span>${fmt(state.nation.convoys)} en reserva + ${convoysInRoutes(state)} en rutas</span></div>`;
   }
   return h;
+}
+function civTxt(n) { return `${n} fábrica${n === 1 ? '' : 's'} civil${n === 1 ? '' : 'es'}`; }
+function tradeSectionHtml(inc, use) {
+  const P = state.playerCountry, tr = state.trade || [];
+  const short = TRADE.res.filter(k => k === 'oil' ? false : inc[k] - (use[k] || 0) < 0);
+  return `<div class="section">Comercio</div>
+    <div class="note">Como en HOI4: compras recursos a otros países pagando con <b>fábricas civiles</b> (1 por cada ${TRADE.perCiv} unidades al día). Si no hay paso por tierra, van por mar y ocupan <b>convoyes</b> (1 por cada ${TRADE.perConvoy}). La guerra con el vendedor cancela el contrato.</div>
+    ${short.length ? `<div class="tag bad" style="margin:4px 0">Te falta: ${short.map(k => RESOURCES[k].name).join(', ')}</div>` : ''}
+    ${tr.length ? tr.map(x => { const ok = tradePartnerOk(state, x.partner) && (x.convoys || tradeByLand(state, x.partner)), got = ok ? Math.min(x.amt, TRADE.exportShare * countryResProd(state, x.partner, x.res)) : 0;
+      return `<div class="alert"><div class="txt">${countryDot(x.partner)} ${countryName(x.partner)} · <b>${RESOURCES[x.res].name} ${fmt1(got)}/día</b>${got < x.amt - 1e-9 ? ` (de ${x.amt})` : ''}<small>${civTxt(tradeCost(x.amt, false).civ)} · ${x.convoys ? x.convoys + ' convoyes (por mar)' : 'por tierra'}</small></div><button data-act="tradecancel" data-id="${x.id}" aria-label="Cancelar contrato">✕</button></div>`; }).join('')
+      : '<div class="empty">Sin contratos de compra.</div>'}
+    <button class="gold big" data-act="tradeopen">+ Comprar recursos</button>
+    <div class="mut" style="margin:4px 0">Fábricas civiles libres: ${freeCivil(state)} de ${state.nation.civFactories} · convoyes libres: ${fmt(state.nation.convoys)}</div>`;
+}
+function tradeSheetHtml() {
+  const P = state.playerCountry, k = ui.tradeRes || 'steel', amt = ui.tradeAmt || 2;
+  const partners = Object.keys(COUNTRIES).filter(c => tradePartnerOk(state, c)).map(c => ({ c, av: tradeAvail(state, c, k), land: tradeByLand(state, c) })).filter(x => x.av >= 0.5).sort((a, b) => b.av - a.av);
+  return `<h2>Comprar recursos</h2><div class="sub">Elige recurso, cantidad al día y vendedor.</div>
+    <div class="seg wrap">${TRADE.res.map(r => `<button class="${r === k ? 'on' : ''}" data-act="traderes" data-v="${r}">${RESOURCES[r].name}</button>`).join('')}</div>
+    <div class="seg">${TRADE.amounts.map(a => `<button class="${a === amt ? 'on' : ''}" data-act="tradeamt" data-v="${a}">${a}/día</button>`).join('')}</div>
+    ${partners.length ? partners.map(x => { const cost = tradeCost(Math.min(amt, x.av), !x.land), why = tradeBlock(state, x.c, k, Math.min(amt, Math.floor(x.av * 10) / 10));
+      return `<button class="opt" data-act="tradeadd" data-v="${x.c}"${why ? ' disabled' : ''}><span><b>${countryDot(x.c)} ${countryName(x.c)}</b><small>vende hasta ${fmt1(x.av)}/día · ${x.land ? 'por tierra' : 'por mar'} · cuesta ${civTxt(cost.civ)}${cost.convoys ? ' + ' + cost.convoys + ' convoyes' : ''}${why ? ' · ' + why : ''}</small></span></button>`; }).join('')
+      : `<div class="empty">Nadie con quien estés en paz produce ${RESOURCES[k].name.toLowerCase()} para vender.</div>`}
+    ${TRADE_HIST[P] ? `<div class="note" style="margin-top:8px">${TRADE_HIST[P]}</div>` : ''}`;
 }
 function renderProduction() { if (ui.tab === 'production') $('production-view').innerHTML = productionViewHtml(); }
 function refitSheetHtml() {
@@ -7467,6 +7585,7 @@ function sheetHtml() {
     case 'empire': return empireHtml();
     case 'plans': return plansSheetHtml();
     case 'genpick': return genPickSheetHtml();
+    case 'trade': return tradeSheetHtml();
     case 'armynew': return armyNewSheetHtml();
     case 'focus': return focusSheetHtml();
     case 'tech': return techSheetHtml();
@@ -8822,6 +8941,13 @@ function onAct(el) {
     }
     /* --- Producción (1C) --- */
     case 'prodtab': ui.prodTab = v; return renderProduction();
+    case 'tradeopen': return openSheet('trade', tradeSheetHtml());
+    case 'traderes': ui.tradeRes = v; return openSheet('trade', tradeSheetHtml());
+    case 'tradeamt': ui.tradeAmt = parseInt(v, 10); return openSheet('trade', tradeSheetHtml());
+    case 'tradeadd': { const k = ui.tradeRes || 'steel', amt = Math.min(ui.tradeAmt || 2, Math.floor(tradeAvail(state, v, k) * 10) / 10), why = tradeBlock(state, v, k, amt);
+      if (why) { toast(why, 'warn'); return; }
+      closeSheet(); toast(`Contrato firmado: ${countryName(v)} nos vende ${fmt1(amt)} de ${RESOURCES[k].name.toLowerCase()} al día`, 'good'); return commit(addTrade(state, v, k, amt)); }
+    case 'tradecancel': toast('Contrato cancelado'); return commit(cancelTrade(state, parseInt(id, 10)));
     case 'newline':
       ui.newLine = { kind: v, item: v === 'equipment' ? 'infantry' : v === 'ship' ? (state.templates[0]?.id ?? null) : 'convoy', qty: 1,
                      assigned: Math.min(1, v === 'equipment' ? freeMil(state) : freeDock(state)) };
