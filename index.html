@@ -441,6 +441,9 @@
   .plan-front { fill: none; stroke: #8fb3d9; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 4 2; }
   .plan-front.active { stroke: #4fa3ff; stroke-dasharray: none; }
   .plan-front.idle { stroke: #777; }
+  .fort-under { fill: none; stroke: rgba(0,0,0,.6); stroke-linecap: butt; }
+  .fort-line { fill: none; stroke: #cfc6a6; stroke-dasharray: 2.2 1.4; stroke-linecap: butt; }
+  .fort-tag rect { fill: #2a2a24; stroke: #cfc6a6; stroke-width: .6; } .fort-tag text { fill: #f2ead0; font-size: 6.5px; font-weight: 700; text-anchor: middle; }
   .plan-teeth { fill: #8fb3d9; stroke: rgba(0,0,0,.55); stroke-width: .4; pointer-events: none; } .plan-teeth.active { fill: #4fa3ff; } .plan-teeth.idle { fill: #777; }
   .plan-off { fill: none; stroke: #e6a33c; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 6 3; }
   .plan-off.active { stroke: #ff8a3c; stroke-dasharray: none; animation: dashmove 1s linear infinite; }
@@ -596,6 +599,7 @@
           <g id="layer-occupied" style="pointer-events:none"></g>
           <g id="layer-rail" style="pointer-events:none"></g>
           <path id="country-borders"></path>
+          <g id="layer-forts" style="pointer-events:none"></g>
           <g id="layer-marks" style="pointer-events:none"></g>
           <path id="sel-outline"></path>
           <g id="layer-hit"></g>
@@ -4618,6 +4622,9 @@ function peacefulTransfer(s, t, ev) {
 }
 // v40 [REAL] líneas de defensa soviéticas (existencia y fechas aproximadas); niveles de fuerte [DISEÑO]. Solo para la IA.
 const AI_FORTS = [
+  { c: 'FRA', id: 'FR_EST', date: [1936, 0, 1], lvl: 4, all: true, name: 'la línea Maginot' },                 // [REAL] terminada en lo esencial en 1936
+  { c: 'DEU', id: 'DE_SUDWEST', date: [1939, 0, 1], lvl: 2, all: true, name: 'la Línea Sigfrido (Westwall)' }, // [REAL] construida 1938–40
+  { c: 'DEU', id: 'DE_RUHR', date: [1939, 0, 1], lvl: 1, all: true, name: 'la Línea Sigfrido (Westwall)' },
   { c: 'SOV', id: 'SU_LENINGRAD', date: [1941, 7, 20], lvl: 2, name: 'la línea de Luga y las defensas de Leningrado' },
   { c: 'SOV', id: 'SU_MOSCOW', date: [1941, 6, 18], lvl: 3, name: 'la línea de Mozhaisk ante Moscú' },
   { c: 'SOV', id: 'SU_STALINGRAD', date: [1942, 7, 15], lvl: 2, name: 'los cinturones defensivos de Stalingrado' },
@@ -4626,13 +4633,54 @@ const AI_FORTS = [
 function aiFortsDay(s, ev) {
   const P = s.playerCountry; s.fortsDone ||= {};
   for (const f of AI_FORTS) {
-    const k = f.c + f.id; if (s.fortsDone[k] || f.c === P || s.day < dayOf(s, f.date) || s.regions[f.id]?.ownerCountry !== f.c) continue;
+    const k = f.c + f.id; if (s.fortsDone[k] || (f.c === P && !f.all) || s.day < dayOf(s, f.date) || s.regions[f.id]?.ownerCountry !== f.c) continue;
     s.fortsDone[k] = 1; ((s.built ||= {})[f.id] ||= {}).forts = Math.max(fortLevel(s, f.id), f.lvl);
-    if (isAtWar(s, P, f.c) || friendly(s, P, f.c)) ev.push({ type: 'info', region: f.id, text: `${countryName(f.c)} fortifica ${REGION_BY_ID[f.id].name}: ${f.name} (fuerte ${f.lvl}).` });
+    if (s.day > 0 && (isAtWar(s, P, f.c) || friendly(s, P, f.c))) ev.push({ type: 'info', region: f.id, text: `${countryName(f.c)} fortifica ${REGION_BY_ID[f.id].name}: ${f.name} (fuerte ${f.lvl}).` });
+  }
+}
+/* v41: la IA también construye. Parte de sus fábricas civiles levanta, de una en una, fábricas militares en sus estados
+   núcleo (más divisiones con el tiempo), fuertes en el frente cuando está en guerra e infraestructura si no le quedan huecos. */
+const AI_BUILD = {
+  share: 0.35,      // [DISEÑO] parte de sus fábricas civiles que construye (el resto: bienes de consumo y comercio, que no se simulan)
+  fortMax: 3,       // [DISEÑO] nivel máximo de fuerte que levanta la IA
+  fortChance: 0.4,  // [DISEÑO] en guerra con frente terrestre, probabilidad de que la siguiente obra sea un fuerte
+  civBefore: 1938,  // [DISEÑO] antes de este año, en paz, la mitad de las obras son fábricas civiles
+  // [DISEÑO] inspirado en hechos [REAL]: la economía de guerra alemana rindió poco hasta 1942 y la soviética la superó desde 1942
+  shareBy: { DEU: 0.3, SOV: 0.55, FRA: 0.12 }
+};
+function aiCivs(s, c) { let n = 0; for (const [id, r] of Object.entries(s.regions)) if (r.ownerCountry === c && r.coreOf === c) n += bld(s, id, 'civFactories'); return n; }
+function aiPickBuild(s, c) {
+  const own = ownedRegions(s, c), core = own.filter(id => s.regions[id].coreOf === c), enemies = enemiesOf(s, c);
+  const front = own.filter(id => REGION_BY_ID[id].neighbors.some(nb => enemies.includes(s.regions[nb].ownerCountry)) && fortLevel(s, id) < AI_BUILD.fortMax);
+  if (front.length && rnd(s) < AI_BUILD.fortChance) {
+    const id = front.sort((a, b) => fortLevel(s, a) - fortLevel(s, b) || REGION_BY_ID[b].vp - REGION_BY_ID[a].vp)[0];
+    return { region: id, kind: 'forts' };
+  }
+  const slots = core.filter(id => slotsUsed(s, id) < buildSlots(s, id)).sort((a, b) => bld(s, b, 'infrastructure') - bld(s, a, 'infrastructure'));
+  if (slots.length) return { region: slots[0], kind: !enemies.length && gameYear(s) < AI_BUILD.civBefore && rnd(s) < 0.5 ? 'civFactories' : 'milFactories' };
+  const inf = core.filter(id => bld(s, id, 'infrastructure') < 5).sort((a, b) => REGION_BY_ID[b].vp - REGION_BY_ID[a].vp)[0];
+  return inf ? { region: inf, kind: 'infrastructure' } : null;
+}
+function aiConstructDay(s, ev) {
+  const P = s.playerCountry; s.aiCp ||= {}; s.aiProj ||= {};
+  for (const c of [...new Set(Object.values(s.regions).map(r => r.ownerCountry))]) {
+    if (c === P || !COUNTRIES[c] || s.capitulated[c]) continue;
+    const civ = aiCivs(s, c); if (!civ) continue;
+    s.aiCp[c] = (s.aiCp[c] || 0) + civ * BUILD.cpPerCiv * (AI_BUILD.shareBy[c] ?? AI_BUILD.share);
+    let pj = s.aiProj[c];
+    if (pj && s.regions[pj.region].ownerCountry !== c) pj = null;
+    if (!pj) pj = s.aiProj[c] = aiPickBuild(s, c);
+    if (!pj || s.aiCp[c] < BUILD.kinds[pj.kind].cost) continue;
+    s.aiCp[c] -= BUILD.kinds[pj.kind].cost;
+    ((s.built ||= {})[pj.region] ||= {})[pj.kind] = (s.built[pj.region][pj.kind] || 0) + 1;
+    (s.aiBuilt ||= {})[c] ||= {}; s.aiBuilt[c][pj.kind] = (s.aiBuilt[c][pj.kind] || 0) + 1;
+    if (pj.kind === 'forts' && isAtWar(s, P, c) && REGION_BY_ID[pj.region].neighbors.some(nb => s.regions[nb].ownerCountry === P))
+      ev.push({ type: 'warn', region: pj.region, text: `${countryName(c)} fortifica ${REGION_BY_ID[pj.region].name} (fuerte ${fortLevel(s, pj.region)}).` });
+    s.aiProj[c] = null;
   }
 }
 function timelineDay(s, ev) {
-  aiFortsDay(s, ev);
+  aiFortsDay(s, ev); aiConstructDay(s, ev);
   const P = s.playerCountry;
   for (const t of TIMELINE) {
     if (s.timelineDone.includes(t.key) || s.day < dayOf(s, t.date)) continue;
@@ -6375,7 +6423,7 @@ function ownershipSignature() { return Object.values(state.regions).map(r => r.o
 
 function renderMapColors() {
   const view = $('view-map');
-  renderRail(); renderPlans(); renderPlanBar(); renderUnitBox(); renderArmyBar(); renderProvFill();
+  renderRail(); renderForts(); renderPlans(); renderPlanBar(); renderUnitBox(); renderArmyBar(); renderProvFill();
   view.classList.toggle('mode-naval', ui.mode === 'naval');
   view.classList.toggle('mode-supply', ui.mode === 'supply');
   for (const id of Object.keys(regionPaths)) regionPaths[id].setAttribute('fill', regionFill(id));
@@ -6890,6 +6938,8 @@ function powersHtml() {
     return `<div class="card"><div class="row"><span>${countryDot(c)} <b>${countryName(c)}</b></span>${war ? '<span class="tag bad">En guerra</span>' : `<span class="tag">${factionOf(state, c)}</span>`}</div>
       ${f ? prog('Foco: ' + f.name, af.progress * 100, Math.ceil((1 - af.progress) * AI_FOCUS.days) + ' días') : '<div class="mut">Sin foco en curso.</div>'}
       <div class="mut">${af.done.length} focos completados${sp.length ? ' · espíritus: ' + sp.join(', ') : ''}</div>
+      ${(() => { const ab = state.aiBuilt?.[c] || {}, pj = state.aiProj?.[c]; const parts = Object.entries(ab).map(([k, n]) => `${n} ${BUILD.kinds[k].short.toLowerCase()}`);
+        return `<div class="mut">Construcción: ${parts.length ? parts.join(', ') : 'nada terminado aún'}${pj ? ` · ahora: ${BUILD.kinds[pj.kind].short.toLowerCase()} en ${REGION_BY_ID[pj.region].name}` : ''}</div>`; })()}
       ${gens.length ? `<div class="gen-row">${gens.map(g => `<div class="gen-mini">${generalPortrait(g, 36, c)}<small>${g.marshal ? 'Mcal. ' : ''}${g.name.split(' ').at(-1)}<br>${g.atk}/${g.def} · ${g.at ? REGION_BY_ID[g.at].name : g.marshal ? 'Mando' : genInService(state, g) ? 'Reserva' : 'Fuera de servicio'}</small></div>`).join('')}</div>` : ''}</div>`;
   }).join('');
 }
@@ -8290,6 +8340,26 @@ function frontTeeth(l, gap) {
     out.push([x - tx * w, y - ty * w, x + nx * h, y + ny * h, x + tx * w, y + ty * w]);
   }
   return out;
+}
+// v41: fuertes en el mapa: línea almenada sobre las fronteras del estado con otros países, más gruesa cuanto más nivel
+function renderForts() {
+  const g = $('layer-forts'); if (!g) return;
+  const sig = JSON.stringify(state.built || {}) + Object.values(state.regions).map(r => r.ownerCountry).join('');
+  if (g.dataset.sig === sig) return; g.dataset.sig = sig; g.innerHTML = '';
+  for (const [id, b] of Object.entries(state.built || {})) {
+    const lvl = b.forts || 0; if (!lvl) continue;
+    const o = state.regions[id].ownerCountry; let d = '', best = null;
+    for (const nb of REGION_BY_ID[id].neighbors) {
+      if (state.regions[nb].ownerCountry === o) continue;
+      for (const [p, q] of sharedEdges(id, nb)) { d += `M${p[0].toFixed(1)} ${p[1].toFixed(1)}L${q[0].toFixed(1)} ${q[1].toFixed(1)}`; const L = Math.hypot(q[0] - p[0], q[1] - p[1]); if (!best || L > best.L) best = { L, x: (p[0] + q[0]) / 2, y: (p[1] + q[1]) / 2 }; }
+    }
+    if (!d) continue;
+    svgEl('path', { d, class: 'fort-under', 'stroke-width': 2.2 + 0.7 * lvl }, g);
+    svgEl('path', { d, class: 'fort-line', 'stroke-width': 1.2 + 0.6 * lvl }, g);
+    const c = svgEl('g', { class: 'fort-tag', transform: `translate(${best.x.toFixed(1)} ${best.y.toFixed(1)})` }, g);
+    svgEl('rect', { x: -4.5, y: -4, width: 9, height: 8, rx: 1.5 }, c);
+    svgEl('text', { x: 0, y: 2.6 }, c).textContent = lvl;
+  }
 }
 function renderPlans() {
   const g = $('layer-plans'); if (!g) return; g.innerHTML = '';
