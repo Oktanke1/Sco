@@ -183,6 +183,7 @@
   .acard span { display: flex; flex-direction: column; line-height: 1.15; }
   .acard small { font-size: 14px; color: var(--muted); font-weight: 400; }
   .acard i { display: block; width: 64px; height: 4px; background: #333; border-radius: 2px; margin-top: 2px; overflow: hidden; } .acard i em { display: block; height: 100%; background: #6fae5a; }
+  .acard .adiv { font-style: normal; font-weight: 400; color: var(--muted); font-size: 14px; } .acard small.neg { color: #e57373; }
   .acard.on { border-color: var(--gold); box-shadow: 0 0 0 2px rgba(201,162,74,.4); }
   .acard.add { border-style: dashed; color: var(--gold); padding-left: 10px; } .acard.add > b { font-size: 22px; }
   .acard.info { opacity: .8; border-style: dotted; }
@@ -194,6 +195,9 @@
   .plan-bar.apanel .plan-tools { display: flex; gap: 4px; } .plan-bar.apanel .plan-tools button { flex: 1 1 0; padding: 0 4px; min-width: 0; }
   .plan-bar.apanel .plan-hint { font-size: 14px; color: var(--muted); padding: 2px 2px 0; }
   .aplans { display: flex; gap: 4px; flex: 0 0 auto; }
+  .adot { width: 14px; height: 14px; border-radius: 7px; flex: 0 0 14px; border: 1px solid #111; }
+  .plan-tools.pt-one { display: flex; gap: 4px; } .plan-tools.pt-one button { flex: 1 1 0; min-width: 0; padding: 0 4px; font-size: 14px; white-space: nowrap; }
+  .plan-bar .plan-hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
   .amini { display: flex; align-items: center; gap: 8px; } .amini b { white-space: nowrap; color: var(--gold); } .amini span { flex: 1; min-width: 0; font-size: 14px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .amini button { flex: 0 0 auto; }
   .aline { display: flex; align-items: center; gap: 6px; margin-top: 4px; } .aline .plan-hint { flex: 1; min-width: 0; }
   .apanel-head > div b, .apanel-head > div small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -388,6 +392,8 @@
   .drag-over { fill: rgba(255,255,255,.12); stroke-width: 2; vector-effect: non-scaling-stroke; } .drag-over.go { stroke: #6fd36b; } .drag-over.hit { stroke: #ff5a4a; fill: rgba(255,80,60,.18); } .drag-over.no { stroke: #888; }
   .soldier.own.sel .sold-fig { filter: drop-shadow(0 0 2px #ffe27a) drop-shadow(0 0 3px #ffe27a); }
   .sold-gen.army { fill: #e8d9a8; font-weight: 400; }
+  .army-pip { stroke: #111; stroke-width: .6; pointer-events: none; }
+  .army-link { stroke-width: 1.6; stroke-dasharray: 3 2; opacity: .85; pointer-events: none; fill: none; }
   .army-hl { fill: rgba(240,199,90,.18); stroke: #f0c75a; stroke-width: 1.4; stroke-dasharray: 3 2; pointer-events: none; }
   .sold-gen { font-size: 7px; fill: #f0c75a; stroke: #111; stroke-width: .5; paint-order: stroke; font-weight: 800; pointer-events: none; }
   .unit-box { position: absolute; z-index: 6; left: 6px; right: 66px; bottom: 6px; background: rgba(18,22,28,.94); border: 2px solid var(--gold); border-radius: 6px; padding: 4px; pointer-events: auto; box-shadow: 0 4px 14px rgba(0,0,0,.5); }
@@ -8166,14 +8172,14 @@ function renderArmyLayer() {
   };
   for (const b of state.landBattles) arrow(b.from, b.to, 'army-attack', armyColor(b.owner));
   const attacking = new Set(state.landBattles.map(b => b.from + '|' + b.owner));
+  if (ui.armySel != null) { const sg = generalsOf(state).find(x => x.id === ui.armySel); if (sg) for (const [p, q] of armyLinks(genArmy(state, P, sg))) svgEl('line', { x1: p.x, y1: p.y + 8, x2: q.x, y2: q.y + 8, class: 'army-link', style: 'stroke:' + genColor(sg) }, g); }
   for (const [id, st] of Object.entries(state.armies)) {
     const shown = Object.entries(st).filter(([c, a]) => a.n > 0 && (c === P || warring.has(c))).sort((x, y) => (y[0] === P) - (x[0] === P)).slice(0, 2);
     shown.forEach(([c, a], i) => {
       const q = stackPos(id, c, i, shown.length);
-      if (c === P && ui.armySel != null && grpN(a, GK(ui.armySel)) > 0) svgEl('circle', { cx: q.x, cy: q.y + 2, r: 12, class: 'army-hl' }, g);   // v37
+      if (c === P && ui.armySel != null && grpN(a, GK(ui.armySel)) > 0) svgEl('circle', { cx: q.x, cy: q.y + 2, r: 12, class: 'army-hl', style: 'stroke:' + genColor(generalsOf(state).find(x => x.id === ui.armySel)) }, g);   // v37
       soldierMark(g, q.x, q.y, c, a, attacking.has(id + '|' + c) ? 'attack' : '', ui.planSel === id && c === P);
-      if (c === P && generalAt(state, P, id)) svgEl('text', { x: q.x + 8.5, y: q.y + 13.6, class: 'sold-gen' }, g).textContent = '★';   // v33
-      else if (c === P && commandMap(state)[id]?.army) svgEl('text', { x: q.x + 8.5, y: q.y + 13.6, class: 'sold-gen army' }, g).textContent = '☆';   // v34: parte de un ejército
+      if (c === P) armyPips(g, q.x, q.y, a.g ? grp(a) : null);   // v43
     });
   }
   // tropas en marcha: la figura camina por el mapa entre los dos estados
@@ -8183,9 +8189,16 @@ function renderArmyLayer() {
     const a = REGION_BY_ID[m.from].labelAt, b = REGION_BY_ID[m.to].labelAt;
     arrow(m.from, m.to, 'army-move', armyColor(m.owner));
     soldierMark(g, a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k + 8, m.owner, m, 'walk' + (b.x < a.x ? ' left' : ''), false);
+    if (m.owner === P && m.g) armyPips(g, a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k + 8, m.g);
   }
 }
 const UI_MOVE_TOTAL = {};
+// v43: puntos de color a la derecha del contador, uno por ejército presente en la pila (★ dentro del del general principal)
+function armyPips(g, x, y, groups) {
+  const keys = Object.keys(groups || {}).filter(k => k !== '_' && sumC(groups[k]) > 0).sort((p, q) => sumC(groups[q]) - sumC(groups[p])).slice(0, 3);
+  keys.forEach((k, i) => { const gen = genByKey(k); if (!gen) return;
+    svgEl('circle', { cx: x + 10.2, cy: y + 11 - i * 5.4, r: 2.5, class: 'army-pip', fill: genColor(gen) }, g); });
+}
 // Posición en el mapa de una pila: centro del estado; si ataca y ya tomó provincias del objetivo, avanza hasta ellas
 function stackPos(id, c, i = 0, n = 1) {
   const p = REGION_BY_ID[id].labelAt, dx = n === 2 ? (i ? 11 : -11) : 0;
@@ -8284,12 +8297,34 @@ function tplShort(s, k) {
   return [arm ? 'BLI' : mot ? 'MOT' : 'INF', tpl.name, arm ? '#7d8c99' : mot ? '#a08a5a' : '#8a8a5c'];
 }
 /* v42: divisiones de la casilla agrupadas por ejército: elegir un grupo (para moverlo o atacar con él) o pasarlo a otro general */
+/* v43: cada ejército tiene un color (marcas en el mapa, barra y recuadro) y un resumen como en HOI4 */
+const GEN_COLORS = ['#f2c14e', '#5bc0eb', '#e86a92', '#9bc53d', '#c38dff', '#ff8c42', '#3ddcc8', '#ff5e5b', '#b0b8ff', '#e0e0e0'];
+function genColor(g) { if (!g) return '#888'; const ids = generalsOf(state).map(x => x.id).sort((a, b) => a - b); return GEN_COLORS[Math.max(0, ids.indexOf(g.id)) % GEN_COLORS.length]; }
+function armyStats(g) {
+  const P = state.playerCountry, k = GK(g.id); let n = 0, org = 0, str = 0, sup = 0;
+  for (const id of genArmy(state, P, g)) { const a = armyAt(state, id, P), q = grpN(a, k); n += q; org += (a.org ?? 1) * q; str += clamp(a.hp / Math.max(1e-9, a.n), 0, 1) * q; sup += supplyRatio(state, P, id) * q; }
+  const pls = plansOf(state).filter(x => x.general === g.id), act = pls.find(x => x.active);
+  const plan = act ? `${act.waiting ? '⏳' : '▶'} ${act.type === 'front' ? 'Frente ' + countryName(act.enemy) : act.type === 'offense' ? 'Ofensiva ' + REGION_BY_ID[act.to].name : 'Invasión ' + REGION_BY_ID[act.to].name}` : pls.length ? '■ planes en pausa' : 'sin plan';
+  const fighting = state.landBattles.some(b => b.owner === P && (b.gk === k || (!b.gk && grpN(armyAt(state, b.from, P), k) > 0)));
+  return { n, org: n ? org / n : 0, str: n ? str / n : 0, sup: n ? sup / n : 0, plan, fighting };
+}
+// árbol que une las casillas de un ejército (Prim sobre la distancia entre centros)
+function armyLinks(ids) {
+  if (ids.length < 2) return [];
+  const pts = ids.map(id => REGION_BY_ID[id].labelAt), inT = [0], out = [];
+  while (inT.length < ids.length) {
+    let best = null;
+    for (const i of inT) for (let j = 0; j < ids.length; j++) { if (inT.includes(j)) continue; const d = Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y); if (!best || d < best.d) best = { i, j, d }; }
+    inT.push(best.j); out.push([pts[best.i], pts[best.j]]);
+  }
+  return out;
+}
 function genByKey(k) { return k === '_' ? null : generalsOf(state).find(x => GK(x.id) === k) || null; }
 function stackGroupsHtml(id, a) {
   if (!generalsOf(state).some(x => !x.marshal)) return '';
   const g = grp(a), keys = Object.keys(g).sort((x, y) => (x === '_') - (y === '_') || sumC(g[y]) - sumC(g[x]));
   return `<div class="ugroups">${keys.map(k => { const gen = genByKey(k), n = sumC(g[k]), sel = ui.divPick?.id === id && ui.divPick.gk === k;
-    return `<div class="ugrp${sel ? ' on' : ''}">${gen ? generalPortrait(gen, 28) : '<span class="gen-empty">–</span>'}<span class="ugn"><b>${gen ? gen.name.split(' ').at(-1) : 'Sin ejército'}</b><small>${fmt1(n)} div.</small></span>
+    return `<div class="ugrp${sel ? ' on' : ''}" style="border-left:5px solid ${gen ? genColor(gen) : '#555'}">${gen ? generalPortrait(gen, 28) : '<span class="gen-empty">–</span>'}<span class="ugn"><b>${gen ? gen.name.split(' ').at(-1) : 'Sin ejército'}</b><small>${fmt1(n)} div.</small></span>
       <button data-act="grppick" data-v="${k}" class="${sel ? 'on' : ''}">${sel ? '✓ Elegidas' : 'Elegir'}</button><button data-act="grpsend" data-v="${k}">Pasar a…</button></div>`; }).join('')}</div>`;
 }
 function grpSendSheetHtml() {
@@ -8349,10 +8384,9 @@ function renderArmyBar() {
   const P = state.playerCountry, list = armiesList();
   const free = Object.values(state.armies).reduce((x, st) => x + (st[P] ? grpN(st[P], '_') : 0), 0);
   el.innerHTML = `<button class="acard add" data-act="armynew"><b>＋</b><span>Nuevo<small>ejército</small></span></button>` + list.map(g => {
-    const ids = genArmy(state, P, g), n = genDivs(state, g), pls = plansOf(state).filter(x => x.general === g.id);
-    const org = ids.length ? ids.reduce((x, id) => x + (state.armies[id][P].org ?? 1) * state.armies[id][P].n, 0) / Math.max(1e-9, n) : 0;
-    const st = pls.some(x => x.active && x.waiting) ? '⏳' : pls.some(x => x.active) ? '▶' : pls.length ? '■' : '';
-    return `<button class="acard${ui.armySel === g.id ? ' on' : ''}" data-act="armysel" data-v="${g.id}">${generalPortrait(g, 40)}<span><b>${g.name.split(' ').at(-1)} ${st}</b><small>${fmt1(n)}/${ARMY_CAP} div.</small><i><em style="width:${org * 100}%"></em></i></span></button>`;
+    const x = armyStats(g);
+    return `<button class="acard${ui.armySel === g.id ? ' on' : ''}" data-act="armysel" data-v="${g.id}" style="border-left:5px solid ${genColor(g)}">${generalPortrait(g, 40)}<span><b>${g.name.split(' ').at(-1)}${x.fighting ? ' ⚔' : ''} <em class="adiv">${fmt1(x.n)}/${ARMY_CAP}</em></b><small>${x.plan}</small>
+      <i title="Organización"><em style="width:${x.org * 100}%"></em></i><i title="Fuerza"><em style="width:${x.str * 100}%;background:#d9c36a"></em></i>${x.sup < 0.99 && x.n ? `<small class="${x.sup < 0.6 ? 'neg' : ''}">suministro ${Math.round(x.sup * 100)}%</small>` : ''}</span></button>`;
   }).join('') + (free > 0 ? `<div class="acard info"><span><b>${fmt1(free)} div.</b><small>sin ejército</small></span></div>` : '');
 }
 function armyPanelHtml() {
@@ -8362,8 +8396,9 @@ function armyPanelHtml() {
   // con una herramienta activa, el panel se reduce a una línea para no tapar el mapa
   if (ui.mode === 'plans' && ['assign', 'front', 'offense', 'invasion'].includes(tool))
     return `<div class="amini"><b>${{ assign: 'Tropas', front: 'Frente', offense: 'Ofensiva', invasion: 'Invasión' }[tool]} · ${g.name.split(' ').at(-1)} ${fmt1(n)}/${ARMY_CAP}</b><span>${planHint()}</span><button class="gold" data-act="armytool" data-v="done">Listo</button></div>`;
-  return `<div class="apanel-head"><div style="flex:1;min-width:0"><b>Ejército de ${g.name.split(' ').at(-1)}</b>
-      <small>${fmt1(n)}/${ARMY_CAP} div. · ${ids.length} pila${ids.length === 1 ? '' : 's'} · atq ${g.atk} · def ${g.def}${g.traits.length ? ' · ' + g.traits.map(x => GEN_TRAITS[x].name).join(', ') : ''}</small></div>
+  const xs = armyStats(g);
+  return `<div class="apanel-head"><span class="adot" style="background:${genColor(g)}"></span><div style="flex:1;min-width:0"><b>Ejército de ${g.name.split(' ').at(-1)}</b>
+      <small>${fmt1(n)}/${ARMY_CAP} div. · ${ids.length} pila${ids.length === 1 ? '' : 's'} · org ${Math.round(xs.org * 100)}% · fuerza ${Math.round(xs.str * 100)}% · sum. ${Math.round(xs.sup * 100)}% · atq ${g.atk} · def ${g.def}${g.traits.length ? ' · ' + g.traits.map(x => GEN_TRAITS[x].name).join(', ') : ''}</small></div>
       ${ids.length ? '<button data-act="armygo" aria-label="Ir a sus tropas">⌖</button>' : ''}<button data-act="armydisband" aria-label="Disolver ejército" title="Disolver">🗑</button><button data-act="armyclose" aria-label="Cerrar">✕</button></div>
     <div class="plan-tools">${[['assign', 'Tropas ±'], ['front', 'Frente'], ['offense', 'Ofensiva'], ['invasion', 'Invasión']].map(([k, l]) => `<button class="${tool === k && ui.mode === 'plans' ? 'on' : ''}" data-act="armytool" data-v="${k}">${l}</button>`).join('')}
       ${pls.length ? `<button class="${on ? 'danger' : 'gold'}" data-act="armyrun" data-v="${on ? 0 : 1}">${on ? '■ Detener' : '▶ Ejecutar'}</button>` : ''}</div>
@@ -8391,18 +8426,17 @@ function renderPlanBar() {
   if ((ui.planTool || 'order') === 'order' && ui.planSel && armyAt(state, ui.planSel, state.playerCountry)) { bar.style.display = 'none'; return; }
   const pl = plansOf(state), on = pl.filter(x => x.active).length;
   bar.style.display = '';
-  bar.innerHTML = `<div class="plan-tools">${PLAN_TOOLS.map(([k, l]) => `<button class="${(ui.planTool || 'order') === k ? 'on' : ''}" data-act="plantool" data-v="${k}">${l}</button>`).join('')}</div>
-    <div class="plan-hint">${planHint()}</div>
-    <div class="plan-actions"><button data-act="planlist">Planes (${pl.length})</button>
-      ${pl.length ? `<button class="${on ? 'danger' : 'gold'}" data-act="planrunall" data-v="${on ? 0 : 1}">${on ? '■ Detener' : '▶ Ejecutar'}</button>` : ''}</div>`;
+  bar.innerHTML = `<div class="plan-tools pt-one">${PLAN_TOOLS.map(([k, l]) => `<button class="${(ui.planTool || 'order') === k ? 'on' : ''}" data-act="plantool" data-v="${k}">${l}</button>`).join('')}
+      <button data-act="planlist">Planes (${pl.length})</button>${pl.length ? `<button class="${on ? 'danger' : 'gold'}" data-act="planrunall" data-v="${on ? 0 : 1}">${on ? '■ Todos' : '▶ Todos'}</button>` : ''}</div>
+    <div class="plan-hint">${planHint()}</div>`;
 }
 function pt(id) { return REGION_BY_ID[id].labelAt; }
 function planGenTag(g, pl, x, y) {
   const gen = pl.general != null ? generalsOf(state).find(z => z.id === pl.general) : null; if (!gen) return;
-  const surname = gen.name.split(' ').at(-1), w = surname.length * 3.6 + 8;
+  const surname = gen.name.split(' ').at(-1), w = surname.length * 4.3 + 10;
   const t = svgEl('g', { transform: `translate(${x.toFixed(1)},${y.toFixed(1)})`, class: 'plan-gen' }, g);
-  svgEl('rect', { x: -w / 2, y: -5, width: w, height: 9, rx: 2 }, t);
-  svgEl('text', { y: 1.8 }, t).textContent = '★ ' + surname;
+  svgEl('rect', { x: -w / 2, y: -5, width: w, height: 9, rx: 2, style: 'stroke:' + genColor(gen) + ';stroke-width:1.2' }, t);
+  svgEl('text', { y: 1.8, style: 'fill:' + genColor(gen) }, t).textContent = '★ ' + surname;
 }
 /* ---------- v40: geometría de la línea del frente ----------
    Los polígonos de estados vecinos comparten vértices exactos: el tramo común es la frontera. */
@@ -8479,18 +8513,21 @@ function renderPlans() {
       // v40: la línea va justo sobre la frontera real entre tus estados y los del enemigo, con dientes hacia él (como en HOI4)
       const fl = frontLines(state, P, pl.enemy); if (!fl.length) continue;
       const d = fl.map(l => 'M' + l.pts.map(p => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('L')).join('');
-      svgEl('path', { d, class: 'plan-front-under' }, g); svgEl('path', { d, class: 'plan-front' + cls }, g);
+      // v43: color del general; si varios ejércitos llevan frente contra el mismo país, la línea alterna sus colores
+      const gen = pl.general != null ? generalsOf(state).find(z => z.id === pl.general) : null, same = plansOf(state).filter(x => x.type === 'front' && x.enemy === pl.enemy), si = same.indexOf(pl);
+      const st = (gen ? `stroke:${genColor(gen)};` : '') + (same.length > 1 ? `stroke-dasharray:6 ${6 * (same.length - 1)};stroke-dashoffset:${-6 * si};` : '');
+      if (si === 0) svgEl('path', { d, class: 'plan-front-under' }, g); svgEl('path', { d, class: 'plan-front' + cls, style: st }, g);
       let teeth = '';
       for (const l of fl) for (const tq of frontTeeth(l, 9)) teeth += `M${tq[0].toFixed(1)} ${tq[1].toFixed(1)}L${tq[2].toFixed(1)} ${tq[3].toFixed(1)}L${tq[4].toFixed(1)} ${tq[5].toFixed(1)}Z`;
-      if (teeth) svgEl('path', { d: teeth, class: 'plan-teeth' + cls }, g);
+      if (teeth && si === 0) svgEl('path', { d: teeth, class: 'plan-teeth' + cls, style: gen ? 'fill:' + genColor(gen) : '' }, g);
       const main = fl.reduce((a, b) => (b.len > a.len ? b : a)), mid = pointAlong(main, main.len / 2);
-      planGenTag(g, pl, mid[0], mid[1] - 10);
+      planGenTag(g, pl, mid[0], mid[1] - 10 - 11 * si);
     } else if (pl.type === 'offense') {
       const path = landPath(pl.from, pl.to) || [pl.from, pl.to], ps = path.map(pt);
       let d = `M${ps[0].x} ${ps[0].y}`;
       for (let i = 1; i < ps.length; i++) { const a = ps[i - 1], b = ps[i]; d += ` Q${a.x} ${a.y} ${(a.x + b.x) / 2} ${(a.y + b.y) / 2}`; }
       d += ` L${ps.at(-1).x} ${ps.at(-1).y}`;
-      svgEl('path', { d, class: 'plan-off-under' }, g); svgEl('path', { d, class: 'plan-off' + cls, 'marker-end': 'url(#planhead)' }, g);
+      svgEl('path', { d, class: 'plan-off-under' }, g); svgEl('path', { d, class: 'plan-off' + cls, 'marker-end': 'url(#planhead)', ...(pl.general != null && generalsOf(state).some(z => z.id === pl.general) ? { style: 'stroke:' + genColor(generalsOf(state).find(z => z.id === pl.general)) } : {}) }, g);
       planGenTag(g, pl, ps[0].x, ps[0].y - 14);
       const nx = offenseNext(state, pl); if (nx && pl.active) svgEl('circle', { cx: pt(nx).x, cy: pt(nx).y, r: 6, class: 'plan-target' }, g);
     } else {
