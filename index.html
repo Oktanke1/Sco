@@ -4846,25 +4846,31 @@ function reverseMove(s0, id) {
 // v48: transporte de tropas por mar. Si en la zona hay flotas enemigas en misión y no las cubren las tuyas, el convoy puede ser
 // interceptado: [DISEÑO] 25% por día sin escolta (menos con barcos propios o aliados en la zona); si lo interceptan pierde el 30% de las divisiones.
 const SEA_RISK = { perDay: 0.25, loss: 0.3, escortW: 1.5 };
+const AI_SEA = { maxRisk: 0.1, riskCost: 40 };   // [DISEÑO] la IA no embarca con más de un 10% de riesgo diario y prefiere el camino por tierra
 function seaZonesBetween(a, b) { const zb = new Set(REGION_BY_ID[b].seaZones || []); return (REGION_BY_ID[a].seaZones || []).filter(z => zb.has(z)); }
 function seaThreat(s, c, from, to) {
   let best = null;
   for (const z of seaZonesBetween(from, to)) {
-    const foe = s.fleets.filter(f => f.mission && f.zone === z && f.owner !== c && isAtWar(s, c, f.owner)).reduce((t, f) => t + fleetShips(s, f).length, 0);
-    const esc = s.fleets.filter(f => f.mission && f.zone === z && (f.ai ? f.owner !== c && friendly(s, c, f.owner) && !isAtWar(s, c, f.owner) : c === s.playerCountry) && !(f.path || []).length).reduce((t, f) => t + fleetShips(s, f).length, 0);
+    // v49: vale para cualquier país (las flotas del jugador no llevan dueño: es el jugador)
+    const own = (f) => f.ai ? f.owner : s.playerCountry, here = s.fleets.filter(f => f.mission && f.zone === z && !(f.path || []).length);
+    const foeF = here.filter(f => own(f) !== c && isAtWar(s, c, own(f))), escF = here.filter(f => own(f) === c || (friendly(s, c, own(f)) && !isAtWar(s, c, own(f))));
+    const cnt = (l) => l.reduce((t, f) => t + fleetShips(s, f).length, 0), foe = cnt(foeF), esc = cnt(escF), byP = cnt(foeF.filter(f => !f.ai));
     const p = foe ? SEA_RISK.perDay * foe / (foe + esc * SEA_RISK.escortW) : 0;
-    if (!best || p < best.p) best = { z, foe, esc, p };   // elige la zona más segura
+    if (!best || p < best.p) best = { z, foe, esc, p, byP };   // elige la zona más segura
   }
-  return best || { z: null, foe: 0, esc: 0, p: 0 };
+  return best || { z: null, foe: 0, esc: 0, p: 0, byP: 0 };
 }
 function seaTransportStep(s, ev, f) {
   for (const m of s.moves) {
-    if (!m.sea || m.hit || m.owner !== s.playerCountry) continue;
+    if (!m.sea || m.hit) continue;
     const th = seaThreat(s, m.owner, m.from, m.to); if (!th.p || rnd(s) >= th.p * f) continue;
     m.hit = true; const k = SEA_RISK.loss, lostN = Math.round(m.n * k * 10) / 10;
     m.hp *= 1 - k; m.n = Math.max(0, m.n * (1 - k)); if (m.t) for (const x of Object.keys(m.t)) m.t[x] *= 1 - k; if (m.g) for (const g of Object.values(m.g)) for (const x of Object.keys(g)) g[x] *= 1 - k;
     m.org = Math.min(m.org ?? 1, 0.3);
-    ev.push({ type: 'bad', important: true, region: m.to, text: `¡Flotas enemigas interceptan tu transporte en ${SEA_BY_ID[th.z].name}! Pierdes ${fmt1(lostN)} divisiones camino de ${REGION_BY_ID[m.to].name}.` });
+    const P = s.playerCountry;
+    if (m.owner === P) ev.push({ type: 'bad', important: true, region: m.to, text: `¡Flotas enemigas interceptan tu transporte en ${SEA_BY_ID[th.z].name}! Pierdes ${fmt1(lostN)} divisiones camino de ${REGION_BY_ID[m.to].name}.` });
+    else if (th.byP) ev.push({ type: 'good', important: true, region: m.to, text: `¡Tus flotas interceptan un transporte de ${countryName(m.owner)} en ${SEA_BY_ID[th.z].name}! Hunden ${fmt1(lostN)} divisiones camino de ${REGION_BY_ID[m.to].name}.` });
+    else if (isAtWar(s, P, m.owner)) ev.push({ type: 'good', quiet: true, region: m.to, text: `Un transporte de ${countryName(m.owner)} es interceptado en ${SEA_BY_ID[th.z].name} (−${fmt1(lostN)} div.).` });
   }
   s.moves = s.moves.filter(m => m.n > 0.05);
 }
@@ -5211,8 +5217,11 @@ function aiDeploy(s, c, own, weights, only) {
   const deficit = own.filter(id => have[id] < want[id] - 0.5);
   if (!deficit.length) return;
   // v47: el jugador también lleva tropas por mar entre sus costas (p. ej. del norte de África a Francia); un tramo por mar cuesta 3 pasos
-  const links = (id) => { const out = REGION_BY_ID[id].neighbors.filter(nb => s.regions[nb].ownerCountry === c).map(nb => ({ id: nb, w: 1 }));
-    if (c === s.playerCountry) for (const z of REGION_BY_ID[id].seaZones || []) for (const o of SEA_BY_ID[z].coastalRegions) if (o !== id && s.regions[o].ownerCountry === c && !out.some(x => x.id === o)) out.push({ id: o, w: 3, sea: true });
+  const linkCache = {}, links = (id) => linkCache[id] ||= linksOf(id), linksOf = (id) => { const out = REGION_BY_ID[id].neighbors.filter(nb => s.regions[nb].ownerCountry === c).map(nb => ({ id: nb, w: 1 }));
+    // v49: la IA también transporta tropas por mar entre sus costas (Italia a Libia, Alemania a Noruega…), pero evita las zonas peligrosas
+    for (const z of REGION_BY_ID[id].seaZones || []) for (const o of SEA_BY_ID[z].coastalRegions) if (o !== id && s.regions[o].ownerCountry === c && !out.some(x => x.id === o)) {
+      if (c !== s.playerCountry) { const th = seaThreat(s, c, id, o); if (th.p > AI_SEA.maxRisk) continue; out.push({ id: o, w: 3 + th.p * AI_SEA.riskCost, sea: true }); }
+      else out.push({ id: o, w: 3, sea: true }); }
     return out; };
   const dist = {}, q = [...deficit]; for (const id of deficit) dist[id] = 0;
   while (q.length) { q.sort((a, b) => dist[a] - dist[b]); const id = q.shift(); for (const l of links(id)) if (dist[l.id] == null || dist[l.id] > dist[id] + l.w) { dist[l.id] = dist[id] + l.w; q.push(l.id); } }
@@ -5221,7 +5230,7 @@ function aiDeploy(s, c, own, weights, only) {
     if (!part(a) || busy.has(id) || !dist[id]) continue;
     const n = Math.min(part(a), Math.floor(have[id] - want[id]));
     if (n < 1) continue;
-    const nl = links(id).find(l => dist[l.id] === dist[id] - l.w);
+    const nl = links(id).find(l => Math.abs(dist[l.id] - (dist[id] - l.w)) < 1e-6);
     if (!nl) continue; const next = nl.id;
     const pc = key == null ? splitArmy(a, n) : splitArmyGroup(a, key, n); if (a.n <= 0) removeArmy(s, id, c);
     have[id] -= n;
