@@ -1924,7 +1924,7 @@ const TIMELINE = [
   { key: 'bohemia',   date: [1939, 2, 15], type: 'take',  actor: 'DEU', regions: ['CZ_BOHMEN'], from: 'CZE', also: { SK: 'SLO' }, text: 'Alemania ocupa Bohemia-Moravia; Eslovaquia se separa.' },
   { key: 'guarantee', date: [1939, 2, 31], type: 'faction', actor: 'POL', country: 'POL', faction: 'Aliados', text: 'El Reino Unido y Francia garantizan la independencia de Polonia: Polonia entra en los Aliados.' },
   { key: 'albania',   date: [1939, 3, 7],  type: 'take',  actor: 'ITA', regions: ['AL_NORTH', 'AL_SOUTH'], from: 'ALB', text: 'Italia invade Albania.' },
-  { key: 'weserubung', date: [1940, 3, 9],  type: 'war',  actor: 'DEU', target: 'DEN', text: 'Alemania invade Dinamarca (Noruega queda fuera: sin desembarcos de la IA).', noAllies: true, requiresWar: ['DEU', 'GBR'] },
+  { key: 'weserubung', date: [1940, 3, 9],  type: 'war',  actor: 'DEU', target: 'DEN', alsoTargets: ['NOR'], text: 'Operación Weserübung: Alemania invade Dinamarca y desembarca en Noruega.', noAllies: true, requiresWar: ['DEU', 'GBR'] },
   { key: 'fall_gelb', date: [1940, 4, 10],  type: 'war',  actor: 'DEU', target: 'BEL', alsoTargets: ['HOL'], text: 'Ofensiva alemana en el oeste: Alemania invade Bélgica y los Países Bajos.', noAllies: true, requiresWar: ['DEU', 'FRA'] },
   { key: 'fall_weiss', date: [1939, 8, 1], type: 'war',   actor: 'DEU', target: 'POL', text: 'Alemania invade Polonia.' },
   { key: 'gbr_war',   date: [1939, 8, 3],  type: 'war',   actor: 'GBR', target: 'DEU', text: 'El Reino Unido declara la guerra a Alemania.', requiresWar: ['DEU', 'POL'] },
@@ -4848,16 +4848,21 @@ function reverseMove(s0, id) {
 const SEA_RISK = { perDay: 0.25, loss: 0.3, escortW: 1.5 };
 const AI_SEA = { maxRisk: 0.1, riskCost: 40 };   // [DISEÑO] la IA no embarca con más de un 10% de riesgo diario y prefiere el camino por tierra
 function seaZonesBetween(a, b) { const zb = new Set(REGION_BY_ID[b].seaZones || []); return (REGION_BY_ID[a].seaZones || []).filter(z => zb.has(z)); }
+// v50: una travesía cruza una zona compartida o dos zonas vecinas (p. ej. Egipto → Malta: Mediterráneo Oriental y Central)
+function seaRoutes(a, b) {
+  const sh = seaZonesBetween(a, b); if (sh.length) return sh.map(z => [z]);
+  const out = []; for (const za of REGION_BY_ID[a].seaZones || []) for (const zb of REGION_BY_ID[b].seaZones || []) if (SEA_BY_ID[za].neighbors.includes(zb)) out.push([za, zb]);
+  return out;
+}
 function seaThreat(s, c, from, to) {
-  let best = null;
-  for (const z of seaZonesBetween(from, to)) {
-    // v49: vale para cualquier país (las flotas del jugador no llevan dueño: es el jugador)
-    const own = (f) => f.ai ? f.owner : s.playerCountry, here = s.fleets.filter(f => f.mission && f.zone === z && !(f.path || []).length);
+  // v49: vale para cualquier país (las flotas del jugador no llevan dueño: es el jugador)
+  const own = (f) => f.ai ? f.owner : s.playerCountry;
+  const zp = (z) => { const here = s.fleets.filter(f => f.mission && f.zone === z && !(f.path || []).length);
     const foeF = here.filter(f => own(f) !== c && isAtWar(s, c, own(f))), escF = here.filter(f => own(f) === c || (friendly(s, c, own(f)) && !isAtWar(s, c, own(f))));
     const cnt = (l) => l.reduce((t, f) => t + fleetShips(s, f).length, 0), foe = cnt(foeF), esc = cnt(escF), byP = cnt(foeF.filter(f => !f.ai));
-    const p = foe ? SEA_RISK.perDay * foe / (foe + esc * SEA_RISK.escortW) : 0;
-    if (!best || p < best.p) best = { z, foe, esc, p, byP };   // elige la zona más segura
-  }
+    return { z, foe, esc, byP, p: foe ? SEA_RISK.perDay * foe / (foe + esc * SEA_RISK.escortW) : 0 }; };
+  let best = null;
+  for (const route of seaRoutes(from, to)) { const w = route.map(zp).sort((x, y) => y.p - x.p)[0]; if (!best || w.p < best.p) best = w; }   // la ruta más segura; cuenta su peor zona
   return best || { z: null, foe: 0, esc: 0, p: 0, byP: 0 };
 }
 function seaTransportStep(s, ev, f) {
@@ -4873,6 +4878,53 @@ function seaTransportStep(s, ev, f) {
     else if (isAtWar(s, P, m.owner)) ev.push({ type: 'good', quiet: true, region: m.to, text: `Un transporte de ${countryName(m.owner)} es interceptado en ${SEA_BY_ID[th.z].name} (−${fmt1(lostN)} div.).` });
   }
   s.moves = s.moves.filter(m => m.n > 0.05);
+}
+/* ---------- v50: desembarcos de la IA ----------
+   Operaciones anfibias históricas [REAL: fechas y objetivos]; tamaño, plazos y reglas [DISEÑO].
+   La IA concentra divisiones en el puerto de salida, espera a que el mar sea seguro (riesgo de interceptación ≤ 15% diario)
+   y desembarca: la batalla es normal, pero el atacante sufre la penalización anfibia. Si fracasa, lo reintenta hasta la fecha límite. */
+const AI_INVASIONS = [
+  { key: 'weser', name: 'Weserübung', actor: 'DEU', from: ['DK', 'DE_NORDWEST'], to: 'NO', date: [1940, 3, 9], until: [1940, 11, 1], divs: 5 },
+  { key: 'merkur', name: 'Operación Mercurio', actor: 'DEU', from: ['GR_ATHENS', 'GR_NORTH'], to: 'GR_CRETE', date: [1941, 4, 20], until: [1941, 11, 1], divs: 3 },
+  { key: 'husky', name: 'Operación Husky', actor: 'GBR', from: ['TN', 'LY_WEST', 'LY_EAST', 'EG', 'MT'], to: 'IT_SICILIA', date: [1943, 6, 10], until: [1944, 3, 1], divs: 8 },
+  { key: 'avalanche', name: 'Operación Avalanche (Salerno)', actor: 'GBR', from: ['IT_SICILIA', 'TN', 'LY_EAST', 'EG', 'MT'], to: 'IT_NAPOLI', date: [1943, 8, 9], until: [1944, 6, 1], divs: 8 },
+  { key: 'overlord', name: 'Operación Overlord (Normandía)', actor: 'GBR', from: ['GB_LONDON', 'GB_WEST', 'GB_NORTH'], to: 'FR_NORMANDIE', date: [1944, 5, 6], until: [1945, 8, 1], divs: 12 }
+];
+const EVAC = { loss: 0.25, riskLoss: 1.5 };   // [DISEÑO] evacuación por mar: pierde el 25% (más si hay flotas enemigas) y llega sin organización
+const AI_INV = { maxTries: 3, forceMult: 1.5, maxRisk: 0.15, lateRisk: 0.3, landingRisk: 2, retryDays: 20, readyShare: 0.8, waitMax: 60 };
+const LAND_AMPHIBIOUS = 0.6;   // [DISEÑO] desde el mar el atacante hace el 60% de sus golpes (penalización anfibia, como en HOI4)
+function aiInvFrom(s, inv) { return inv.from.find(id => s.regions[id]?.ownerCountry === inv.actor && seaRoutes(id, inv.to).length) || null; }
+function aiInvActive(s, inv) {
+  if (inv.actor === s.playerCountry || s.capitulated[inv.actor] || s.day < dayOf(s, inv.date) || s.day > dayOf(s, inv.until)) return false;
+  const st = s.aiInv?.[inv.key]; if (st && (st.done || st.held != null || (st.tries || 0) >= AI_INV.maxTries || (st.retry || 0) > s.day)) return false;
+  const o = s.regions[inv.to].ownerCountry; return o !== inv.actor && isAtWar(s, inv.actor, o) && !!aiInvFrom(s, inv);
+}
+// divisiones que la IA quiere reunir en cada puerto de salida (las usa aiDeploy como mínimo)
+function aiStaging(s, c) { const o = {}; for (const inv of AI_INVASIONS) if (inv.actor === c && aiInvActive(s, inv)) { const f = aiInvFrom(s, inv); o[f] = Math.max(o[f] || 0, inv.divs); } return o; }
+function aiInvasionDay(s, ev) {
+  const P = s.playerCountry;
+  for (const inv of AI_INVASIONS) {
+    const st = ((s.aiInv ||= {})[inv.key] ||= {});
+    if (!st.done && s.regions[inv.to].ownerCountry === inv.actor) { st.held ??= s.day; if (s.day - st.held >= 30) st.done = true; continue; }   // cabeza de playa asegurada tras 30 días
+    if (st.held != null && s.regions[inv.to].ownerCountry !== inv.actor) delete st.held;
+    if (!aiInvActive(s, inv)) continue;
+    const from = aiInvFrom(s, inv), tgt = s.regions[inv.to].ownerCountry;
+    if (s.landBattles.some(b => b.owner === inv.actor && b.to === inv.to && b.sea)) continue;
+    st.since ??= s.day;
+    if (!st.warned && (tgt === P || friendly(s, P, tgt) && isAtWar(s, P, inv.actor))) { st.warned = true;
+      ev.push({ type: 'warn', important: true, region: from, text: `Inteligencia: ${countryName(inv.actor)} concentra tropas en ${REGION_BY_ID[from].name} para un desembarco en ${REGION_BY_ID[inv.to].name} (${inv.name}).` }); }
+    const a = armyAt(s, from, inv.actor), late = s.day - st.since > AI_INV.waitMax;
+    if (!a || a.n < (late ? Math.min(3, inv.divs) : inv.divs * AI_INV.readyShare) || a.org < 0.6 || inBattleFrom(s, from, inv.actor)) continue;
+    const th = seaThreat(s, inv.actor, from, inv.to); if (th.p > (late ? AI_INV.lateRisk : AI_INV.maxRisk)) continue;   // espera al dominio naval (tras 60 días acepta más riesgo)
+    if (th.p && rnd(s) < th.p * AI_INV.landingRisk) {   // la flota enemiga sorprende a la fuerza de desembarco
+      const k = SEA_RISK.loss; a.hp *= 1 - k; a.n = Math.max(1, a.n * (1 - k)); trimComp(a); a.org = Math.min(a.org, 0.3); st.retry = s.day + AI_INV.retryDays;
+      ev.push({ type: th.byP ? 'good' : 'info', important: !!th.byP || tgt === P, region: inv.to, text: `${inv.name}: la flota de desembarco de ${countryName(inv.actor)} es atacada en el mar y se retira con bajas.` }); continue; }
+    const nLand = Math.min(a.n, Math.round(inv.divs * AI_INV.forceMult)), pick = nLand < a.n - 0.5 ? takeComp({ ...grp(a) && (a.t || {}) }, nLand) : null;
+    s.landBattles.push({ id: s.nextId++, owner: inv.actor, from, to: inv.to, startDay: s.day, days: 0, dmgA: 0, dmgD: 0, sea: true, inv: inv.key, ...(pick && Object.keys(pick).length ? { pick } : {}) });
+    st.tries = (st.tries || 0) + 1; st.retry = s.day + AI_INV.retryDays;
+    ev.push({ type: tgt === P ? 'bad' : isAtWar(s, P, inv.actor) ? 'warn' : 'info', important: tgt === P || isAtWar(s, P, inv.actor) || friendly(s, P, inv.actor), region: inv.to,
+      text: `¡${inv.name}! ${countryName(inv.actor)} desembarca en ${REGION_BY_ID[inv.to].name} con ${divsText(Math.round(nLand))} desde ${REGION_BY_ID[from].name}.` });
+  }
 }
 // v48: ruta por territorio propio o aliado (tierra = 1, mar entre costas = 3) para redirigir una marcha
 function friendlyPath(s, c, from, to) {
@@ -4955,6 +5007,15 @@ function retreatStack(s, id, c, ev) {
   const a = armyAt(s, id, c); if (!a) return;
   removeArmy(s, id, c);
   const opts = REGION_BY_ID[id].neighbors.filter(nb => { const o = s.regions[nb].ownerCountry; return (o === c || friendly(s, c, o)) && !isAtWar(s, c, o); });
+  // v50: una pila sin salida por tierra en la costa se evacua por mar si hay un puerto propio o aliado al alcance (como Dunkerque)
+  const ports = !opts.length && REGION_BY_ID[id].coast ? Object.keys(s.regions).filter(o => o !== id && REGION_BY_ID[o].coast && (s.regions[o].ownerCountry === c || (friendly(s, c, s.regions[o].ownerCountry) && !isAtWar(s, c, s.regions[o].ownerCountry))) && seaRoutes(id, o).length) : [];
+  if (ports.length) {
+    const best = ports.map(o => ({ o, th: seaThreat(s, c, id, o) })).sort((x, y) => x.th.p - y.th.p || (s.regions[y.o].ownerCountry === c) - (s.regions[x.o].ownerCountry === c))[0];
+    const k = clamp(EVAC.loss + best.th.p * EVAC.riskLoss, 0, 0.9), keep = Math.max(0, Math.floor(a.n * (1 - k) * 10) / 10);
+    if (keep >= 0.5) { const t2 = takeComp({ ...a.t }, Math.round(keep)); s.moves.push({ id: s.nextId++, owner: c, from: id, to: best.o, n: keep, hp: Math.min(keep, a.hp * keep / a.n), org: 0, t: t2, ...(a.g ? {} : {}), gen: a.gen, daysLeft: LAND.seaMoveDays, sea: true, hit: true });
+      ev.push({ region: id, type: c === s.playerCountry ? 'warn' : 'good', important: c === s.playerCountry || isAtWar(s, c, s.playerCountry), text: `${countryName(c)} evacúa por mar ${divsText(Math.round(keep))} desde ${REGION_BY_ID[id].name} hacia ${REGION_BY_ID[best.o].name} (pierde ${divsText(Math.max(1, Math.round(a.n - keep)))}).` });
+      return; }
+  }
   if (!opts.length) {
     const keep = Math.floor(a.n * (1 - LAND.encircleLoss)), cap = capitalOf(s, c);
     if (keep > 0 && cap && cap !== id) addArmy(s, cap, c, keep, a.hp * keep / a.n, 0, takeComp({ ...a.t }, keep), a.gen);
@@ -5029,6 +5090,7 @@ function landBattleCore(s, b, ev, att, real, f = 1) {
   b.days += f;
   const x = landExchange(s, b.owner, b.from, b.to, att, defs, battleWidth(s, b.to, b.owner), 0.85 + 0.3 * rnd(s), 0.85 + 0.3 * rnd(s));
   x.hitsA *= f; x.hitsD *= f;   // v38: un turno de 6 h hace la parte proporcional del daño diario
+  if (b.sea) x.hitsD *= LAND_AMPHIBIOUS;   // v50: desembarco
   const hpD = x.hitsD * LAND.hpPerHit / Math.max(1, x.SD.hp), hpA = x.hitsA * LAND.hpPerHit / Math.max(1, x.SA.hp);
   for (const d of defs) {
     const w = d.a.hp / x.defHp;
@@ -5214,14 +5276,17 @@ function aiDeploy(s, c, own, weights, only) {
   const pool = Math.max(0, total - rearKeep * rear.length);
   const wsum = front.reduce((t, id) => t + weights[id], 0);
   const want = {}; for (const id of own) want[id] = weights[id] != null ? pool * weights[id] / wsum : rearKeep;
+  if (c !== s.playerCountry) for (const [id, n] of Object.entries(aiStaging(s, c))) if (want[id] != null) want[id] = Math.max(want[id], n);   // v50: concentración para un desembarco
   const deficit = own.filter(id => have[id] < want[id] - 0.5);
   if (!deficit.length) return;
   // v47: el jugador también lleva tropas por mar entre sus costas (p. ej. del norte de África a Francia); un tramo por mar cuesta 3 pasos
   const linkCache = {}, links = (id) => linkCache[id] ||= linksOf(id), linksOf = (id) => { const out = REGION_BY_ID[id].neighbors.filter(nb => s.regions[nb].ownerCountry === c).map(nb => ({ id: nb, w: 1 }));
     // v49: la IA también transporta tropas por mar entre sus costas (Italia a Libia, Alemania a Noruega…), pero evita las zonas peligrosas
-    for (const z of REGION_BY_ID[id].seaZones || []) for (const o of SEA_BY_ID[z].coastalRegions) if (o !== id && s.regions[o].ownerCountry === c && !out.some(x => x.id === o)) {
-      if (c !== s.playerCountry) { const th = seaThreat(s, c, id, o); if (th.p > AI_SEA.maxRisk) continue; out.push({ id: o, w: 3 + th.p * AI_SEA.riskCost, sea: true }); }
-      else out.push({ id: o, w: 3, sea: true }); }
+    const zs = new Set(REGION_BY_ID[id].seaZones || []); for (const z of [...zs]) for (const n of SEA_BY_ID[z].neighbors) zs.add(n);   // v50: hasta una zona vecina
+    for (const z of zs) for (const o of SEA_BY_ID[z].coastalRegions) if (o !== id && s.regions[o].ownerCountry === c && !out.some(x => x.id === o)) {
+      const near = seaZonesBetween(id, o).length > 0, base = near ? 3 : 4; if (!near && !seaRoutes(id, o).length) continue;
+      if (c !== s.playerCountry) { const th = seaThreat(s, c, id, o); if (th.p > AI_SEA.maxRisk) continue; out.push({ id: o, w: base + th.p * AI_SEA.riskCost, sea: true }); }
+      else out.push({ id: o, w: base, sea: true }); }
     return out; };
   const dist = {}, q = [...deficit]; for (const id of deficit) dist[id] = 0;
   while (q.length) { q.sort((a, b) => dist[a] - dist[b]); const id = q.shift(); for (const l of links(id)) if (dist[l.id] == null || dist[l.id] > dist[id] + l.w) { dist[l.id] = dist[id] + l.w; q.push(l.id); } }
@@ -5250,6 +5315,7 @@ function borderWeights(s, c, own, isFoe) {
 // IA terrestre: produce divisiones, reagrupa hacia el frente y ataca donde tiene ventaja
 function aiLandDay(s, ev) {
   const P = s.playerCountry;
+  aiInvasionDay(s, ev);
   const countries = [...new Set(Object.values(s.regions).map(r => r.ownerCountry))].filter(c => c !== P && COUNTRIES[c] && !s.capitulated[c]);
   for (const c of countries) {
     const own = ownedRegions(s, c), enemies = enemiesOf(s, c), war = enemies.length > 0;
@@ -5265,6 +5331,7 @@ function aiLandDay(s, ev) {
       const arm = s.divTemplates?.[armorTplId(c)] && rnd(s) < (AI_ARMOR_SHARE[c] ?? AI_ARMOR_SHARE.default);
       if (where) addArmy(s, where, c, 1, 1, 1, { [arm ? armorTplId(c) : lineTplId(c)]: 1 });
     }
+    if (war && !front.length && s.day % LAND.aiRegroupEvery === 0) { const stg = aiStaging(s, c); if (Object.keys(stg).length) { aiDeploy(s, c, own, Object.fromEntries(Object.keys(stg).map(k => [k, 1]))); continue; } }   // v50
     if (!war || !front.length) {   // en paz (o sin frente terrestre): cubrir fronteras con vecinos que no son aliados
       if (s.day % LAND.aiPeaceDeployEvery === 0) {
         // fronteras con vecinos grandes que no son aliados (≥ 10 divisiones)
