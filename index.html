@@ -394,6 +394,21 @@
   .lg-card .kv { padding: 1px 0; font-size: 14px; } .lg-st { margin-top: 3px; font-size: 14px; color: #cfd8c0; } .lg-card.bad .lg-st { color: #ff8a80; } .lg-card.warn .lg-st { color: #f0c75a; }
   .tens { display: flex; align-items: center; gap: 8px; font-weight: 700; } .tens-bar { position: relative; flex: 1; height: 12px; border-radius: 6px; background: rgba(255,255,255,.08); overflow: hidden; }
   .tens-bar i { position: absolute; left: 0; top: 0; bottom: 0; } .tens-bar b { position: absolute; top: 0; bottom: 0; width: 2px; background: rgba(0,0,0,.6); }
+  .lb-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-right: 48px; } .lb-top h2 { margin: 0; }
+  .lb-win { position: relative; display: flex; height: 16px; border-radius: 8px; overflow: hidden; margin: 6px 0; border: 1px solid #000; } .lb-win span { position: absolute; left: 50%; top: -1px; transform: translateX(-50%); font-size: 14px; font-weight: 800; text-shadow: 0 0 3px #000; }
+  .lb-mid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 6px; } .lb-mid > div { display: flex; flex-direction: column; background: rgba(255,255,255,.04); border-radius: 8px; padding: 4px 8px; font-size: 14px; }
+  .lb-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .lb-side { background: rgba(255,255,255,.03); border: 1px solid var(--line); border-radius: 10px; padding: 6px; min-width: 0; }
+  .lb-head { display: flex; align-items: center; gap: 6px; border-bottom: 3px solid; padding-bottom: 4px; margin-bottom: 4px; } .lb-head .mut { margin-left: auto; }
+  .lb-gen { font-size: 14px; margin-bottom: 4px; color: var(--gold); } .lb-stack { border-top: 1px solid rgba(255,255,255,.06); padding: 4px 0; }
+  .lb-ctrs { display: flex; flex-wrap: wrap; gap: 4px; } .lb-ctr { display: inline-flex; align-items: center; gap: 2px; font-size: 14px; }
+  .lb-bars { height: 5px; background: rgba(255,255,255,.08); border-radius: 3px; margin-top: 2px; overflow: hidden; } .lb-bars i { display: block; height: 100%; } .lb-bars i.org { background: #7fd36b; } .lb-bars i.str { background: #d9b45a; }
+  .lb-stats { width: 100%; font-size: 14px; border-collapse: collapse; margin: 4px 0; } .lb-stats td:last-child { text-align: right; font-weight: 700; }
+  .lb-sub { color: var(--gold); font-size: 14px; margin-top: 4px; } .lb-mod { display: flex; justify-content: space-between; font-size: 14px; }
+  .nb-cmp { width: 100%; border-collapse: collapse; font-size: 14px; margin: 4px 0; } .nb-cmp td { text-align: center; width: 30%; } .nb-cmp th { color: var(--muted); font-weight: 400; } .nb-cmp tr + tr { border-top: 1px solid rgba(255,255,255,.06); }
+  .nb-board { background: #12324c; background-image: linear-gradient(rgba(255,255,255,.07) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.07) 1px, transparent 1px); background-size: 18px 18px; border: 2px solid #0a1d2c; border-radius: 6px; padding: 4px; }
+  .nb-ship { display: flex; gap: 6px; align-items: flex-start; padding: 3px 2px; } .nb-ship + .nb-ship { border-top: 1px dashed rgba(255,255,255,.12); } .nb-info { flex: 1; min-width: 0; }
+  .nb-piece { flex: none; margin-top: 2px; } .nb-piece.sunk { opacity: .55; } .nb-piece.out { opacity: .75; }
+  .pos { color: var(--good); } .neg { color: var(--bad); } .res-ico { vertical-align: -3px; } .move-hit { fill: transparent; stroke: none; } .army-mark.walk.sel .sold-fig { filter: drop-shadow(0 0 2px #f0c75a); }
   .dp-facs { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px; } .dp-fac { border: 1px solid; border-left-width: 5px; border-radius: 10px; padding: 6px 8px; }
   .dp-mem { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; } .dp-act { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; } .dp-act button { min-height: 44px; font-size: 14px; padding: 0 8px; }
   .fexcl { fill: #d26a5f; font-size: 18px; text-anchor: middle; font-weight: 700; }
@@ -593,7 +608,7 @@
     #app.focus-wide .focus-banner { margin: 4px 0; }
     #app.focus-wide .focus-banner { padding: 4px 10px; } #app.focus-wide .focus-banner .mut { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     #app.panel-open #panel-x { display: block; position: absolute; z-index: 10; top: 6px; left: calc(min(580px, 62%) - 52px); width: 44px; padding: 0; border-radius: 22px; }
-    .sheet { left: auto; right: 0; top: 0; bottom: 0; margin: 0; width: min(460px, 50vw); max-width: none; max-height: none; border-radius: 0; border-top: 0; border-left: 2px solid var(--gold); transform: translateX(105%); padding-bottom: 18px; }
+    .sheet { left: auto; right: 0; top: var(--hud-h, 50px); bottom: 0; margin: 0; width: min(460px, 50vw); max-width: none; max-height: none; border-radius: 0; border-top: 0; border-left: 2px solid var(--gold); transform: translateX(105%); padding-bottom: 18px; }
     .sheet.wide { width: min(880px, 94vw); }
     .sheet.open { transform: none; }
     .sheet .grab { display: none; }
@@ -792,8 +807,8 @@ const START_DATES = {
     lead: 'Alemania ya tiene Austria y los Sudetes. Checoslovaquia y Albania siguen independientes.',
     owners: { CZ_BOHMEN: 'CZE', SK: 'CZE', AL_NORTH: 'ALB', AL_SOUTH: 'ALB' },
     factions: { POL: 'Neutral', ITA: 'Neutral' } },
-  test1939: { label: '1 de septiembre de 1939 · prueba', year: 1939, utc: Date.UTC(1939, 8, 1), wars: INITIAL_WARS, test: true,
-    lead: 'Escenario de prueba: guerra ya declarada y 3 regiones ocupadas por país.', owners: {}, factions: {} }
+  test1939: { label: '1 de septiembre de 1939', year: 1939, utc: Date.UTC(1939, 8, 1), wars: INITIAL_WARS, test: true, tension: 55,
+    lead: 'Alemania invade Polonia; el Reino Unido y Francia le declaran la guerra.', owners: {}, factions: {} }
 };
 const START_DATE_ORDER = ['1936', '1939', 'test1939'];
 function startDef(s) { return START_DATES[(s && s.startDate) || 'test1939'] || START_DATES.test1939; }
@@ -832,6 +847,17 @@ const RESOURCES = {
   steel: { name: 'Acero' }, oil: { name: 'Petróleo' }, aluminium: { name: 'Aluminio' },
   tungsten: { name: 'Tungsteno' }, chromium: { name: 'Cromo' }, rubber: { name: 'Caucho' }
 };
+// v47: iconos de recursos dibujados a mano (lingotes de acero, gota de petróleo, bobina de aluminio, cristal de tungsteno, tuerca de cromo, neumático)
+const RES_ART = {
+  steel: '<path d="M2 15l2.5-4h8l2.5 4z" fill="#8f9aa6"/><path d="M5 10l2.5-4h8L18 10z" fill="#b3bdc7"/><path d="M4.5 11h8l2.5 4" fill="none" stroke="#5d6670" stroke-width=".8"/><path d="M7.5 6h8l2.5 4" fill="none" stroke="#e6ecf1" stroke-width=".7"/>',
+  oil: '<path d="M10 2C7 7 5 9.5 5 12.5a5 5 0 0 0 10 0C15 9.5 13 7 10 2z" fill="#1b1b1f" stroke="#7d7d86" stroke-width=".9"/><path d="M8 11c-.6 1.4-.4 2.8.6 3.6" stroke="#9aa" stroke-width="1" fill="none" stroke-linecap="round"/>',
+  aluminium: '<ellipse cx="6" cy="10" rx="3" ry="6" fill="#c9d1d9"/><path d="M6 4h9v12H6" fill="#e3e8ed"/><ellipse cx="15" cy="10" rx="3" ry="6" fill="#aab4be"/><ellipse cx="15" cy="10" rx="1.2" ry="2.4" fill="#6f7a85"/>',
+  tungsten: '<path d="M10 2l6 5-2 10H6L4 7z" fill="#4c5266"/><path d="M10 2l2 5-2 10M10 2L8 7l2 10M4 7h12" stroke="#8a91a8" stroke-width=".8" fill="none"/>',
+  chromium: '<path d="M10 2.5l6.5 3.75v7.5L10 17.5l-6.5-3.75v-7.5z" fill="#cfd8e1" stroke="#7f8b97" stroke-width=".9"/><circle cx="10" cy="10" r="3" fill="#56606b"/><path d="M5 6.5l5-2.8" stroke="#fff" stroke-width=".8"/>',
+  rubber: '<circle cx="10" cy="10" r="7.6" fill="#1e1e1e"/><circle cx="10" cy="10" r="3.4" fill="#6b6b6b"/><circle cx="10" cy="10" r="1.3" fill="#1e1e1e"/>' + [0, 45, 90, 135, 180, 225, 270, 315].map(a => `<rect x="9.2" y="1.9" width="1.6" height="2.4" fill="#444" transform="rotate(${a} 10 10)"/>`).join('')
+};
+function resIcon(k, size = 18) { return `<svg class="res-ico" viewBox="0 0 20 20" width="${size}" height="${size}" aria-hidden="true">${RES_ART[k] || ''}</svg>`; }
+function resLabel(k, size) { return `${resIcon(k, size)} ${RESOURCES[k]?.name || k}`; }
 const STOCK_RESOURCES = ['steel', 'aluminium', 'tungsten', 'chromium', 'rubber'];  // el petróleo se convierte en combustible
 // [DISEÑO] Equipo de las líneas de fábricas militares. cost = puntos de producción por lote; needs = recurso por fábrica y día.
 const EQUIPMENT = {
@@ -1541,6 +1567,28 @@ function aiFocusPrecomplete(s) {
       af.done.push(f.id); const fx = { ...f.fx }; delete fx.mil; aiApplyFocus(af, { fx });
     }
   }
+}
+// v47: el jugador que empieza en 1939 también trae hechos los focos históricos anteriores (y los que les llevan), más los que
+// le daba tiempo a completar desde 1936 a 70 días por foco. Solo se aplican espíritus, investigación, eficiencia y diplomacia:
+// territorio, fábricas, recursos y estadísticas de partida ya están en los datos de esa fecha.
+function playerFocusPrecomplete(s) {
+  const days = -dayOf(s, [1936, 0, 1]); if (days <= 0) return;
+  const tree = focusTree(s), P = s.playerCountry, af = { done: [], current: null }, fs = focusState(s), test = startDef(s).test;
+  const add = (f) => { if (!f || af.done.includes(f.id) || (f.excl || []).some(x => af.done.includes(x))) return;
+    for (const q of f.req) { const ids = Array.isArray(q) ? q : [q]; if (!ids.some(x => af.done.includes(x))) add(FOCUS_BY_ID[ids[0]]); }
+    af.done.push(f.id); };
+  tree.filter(f => f.date && (dayOf(s, f.date) < 0 || (test && dayOf(s, f.date) <= 0))).sort((a, b) => dayOf(s, a.date) - dayOf(s, b.date)).forEach(add);
+  const slots = Math.floor(days / AI_FOCUS.preDays);
+  const peaceful = (f) => !f.war && !f.fx.wargoal && !focusTransfers(f).length && !f.fx.diplo;   // el relleno no inventa guerras, anexiones ni giros diplomáticos
+  for (let d = -days + AI_FOCUS.preDays * af.done.length; af.done.length < slots && d <= 0; d += AI_FOCUS.preDays) {
+    let best = null, bs = -1; tree.forEach((f, i) => { if (!peaceful(f) || !aiFocusOpen(s, P, f, af, Math.min(0, d))) return; const sc = aiFocusScore(f) - i * 0.01; if (sc > bs) { bs = sc; best = f; } });
+    if (!best) break; af.done.push(best.id); }
+  const keep = ['atk', 'def', 'research', 'effCap', 'effGain'];
+  for (const id of af.done) { const f = FOCUS_BY_ID[id]; if (!f) continue; fs.done.push(id);
+    const fx = Object.fromEntries(Object.entries(f.fx).filter(([k]) => keep.includes(k)));
+    if (f.fx.diplo?.pact) fx.diplo = { pact: f.fx.diplo.pact, days: f.fx.diplo.days + dayOf(s, f.date || [1939, 0, 1]) };   // solo los pactos siguen vigentes
+    if (Object.keys(fx).length) applyFocus(s, { ...f, fx }); }
+  s.focusPre = af.done.length;
 }
 function aiFocusDay(s, ev) {
   for (const c of Object.keys(COUNTRIES)) {
@@ -2591,7 +2639,7 @@ function createBaseState(playerCountry, seed, startDate = '1939') {
   const p = PLAYABLE[playerCountry], sd = START_DATES[startDate] || START_DATES['1939'];
   const regions = {};
   for (const r of REGIONS_DATA) regions[r.id] = newRegionState(sd.owners[r.id] ? { ...r, ownerCountry: sd.owners[r.id], coreOf: sd.owners[r.id] } : r);
-  if (sd.test) {
+  if (sd.test && sd.testOcc) {   // v47: el escenario de septiembre ya no carga ocupaciones de prueba (Francia aparecía con el Ruhr)
     for (const occ of p.testOccupations) {
       Object.assign(regions[occ.region], { ownerCountry: playerCountry, compliance: occ.compliance, resistance: occ.resistance });
     }
@@ -2695,7 +2743,7 @@ function setupNavies(s) {
 function createInitialState(playerCountry, seed, startDate = '1939') {
   const s = setupAir(setupLand(setupNavies(setupNaval(createBaseState(playerCountry, seed, startDate)))));
   for (const id of occupiedRegionIds(s)) reinforceGarrison(s, id);
-  s.aiFocus = {}; aiFocusPrecomplete(s);
+  s.aiFocus = {}; aiFocusPrecomplete(s); playerFocusPrecomplete(s);
   setupAiGenerals(s);
   syncBuildings(s); setupStartLines(s);
   return s;
@@ -3586,7 +3634,7 @@ function setupNaval(s) {
   for (const r of setup.routes) {
     const owner = r.owner === 'player' ? s.playerCountry : r.owner;
     // fechas históricas: solo rutas entre estados propios del dueño (sin las rutas de prueba desde regiones ocupadas)
-    if (!test && ![r.from, r.to].every(id => s.regions[id] && s.regions[id].ownerCountry === owner && s.regions[id].coreOf === owner)) { routeIds.push(null); continue; }
+    if (!(test && startDef(s).testOcc) && ![r.from, r.to].every(id => s.regions[id] && s.regions[id].ownerCountry === owner && s.regions[id].coreOf === owner)) { routeIds.push(null); continue; }
     const id = s.nextId++;
     routeIds.push(id);
     s.routes.push({ id, name: r.name, owner: r.owner === 'player' ? s.playerCountry : r.owner, from: r.from, to: r.to, zones: [...r.zones],
@@ -3900,7 +3948,7 @@ function aiSail(s, f, zone, mission, target) {
 }
 function hopsBetween(a, b) { const p = seaPath(a, b); return p === null ? 99 : p.length; }
 function aiNavalDay(s, ev) {
-  if (startDef(s).test) return;   // el escenario de prueba mantiene sus flotas fijas (pruebas de combate reproducibles)
+  if (startDef(s).testOcc) return;   // v47: solo el antiguo escenario de prueba mantenía sus flotas fijas (pruebas de combate reproducibles)
   const P = s.playerCountry, A = NAVAL_AI;
   for (const f of s.fleets) {
     if (!f.ai || !f.ships.length) continue;
@@ -4777,6 +4825,15 @@ function orderMove(s0, c, from, to, frac, pick, pref) {
   if (c === s.playerCountry) addLog(s, `${divsText(n)} en marcha de ${REGION_BY_ID[from].name} a ${REGION_BY_ID[to].name}${t.sea ? ' por mar' : ''} (${t.days} días).`);
   return s;
 }
+// v47: una marcha en curso puede dar media vuelta; tarda lo mismo que lo ya recorrido
+function reverseMove(s0, id) {
+  const m0 = s0.moves.find(x => x.id === id && x.owner === s0.playerCountry); if (!m0) return s0;
+  const back = s0.regions[m0.from].ownerCountry, P = s0.playerCountry; if (!(back === P || (friendly(s0, P, back) && !isAtWar(s0, P, back)))) return s0;
+  const s = clone(s0), m = s.moves.find(x => x.id === id), tot = m.sea ? LAND.seaMoveDays : moveDaysFor(s, P, m, m.from);
+  [m.from, m.to] = [m.to, m.from]; m.daysLeft = Math.max(1, tot - m.daysLeft); delete UI_MOVE_TOTAL[m.id];
+  addLog(s, `${divsText(m.n)} dan media vuelta hacia ${REGION_BY_ID[m.to].name} (${m.daysLeft} días).`);
+  return s;
+}
 function orderAttack(s0, c, from, to, pick, pref) {
   const a = armyAt(s0, from, c);
   if (!a || a.n < 1 || inBattleFrom(s0, from, c) || !attackTargets(s0, from, c).includes(to)) return s0;
@@ -5094,18 +5151,22 @@ function aiDeploy(s, c, own, weights, only) {
   const want = {}; for (const id of own) want[id] = weights[id] != null ? pool * weights[id] / wsum : rearKeep;
   const deficit = own.filter(id => have[id] < want[id] - 0.5);
   if (!deficit.length) return;
+  // v47: el jugador también lleva tropas por mar entre sus costas (p. ej. del norte de África a Francia); un tramo por mar cuesta 3 pasos
+  const links = (id) => { const out = REGION_BY_ID[id].neighbors.filter(nb => s.regions[nb].ownerCountry === c).map(nb => ({ id: nb, w: 1 }));
+    if (c === s.playerCountry) for (const z of REGION_BY_ID[id].seaZones || []) for (const o of SEA_BY_ID[z].coastalRegions) if (o !== id && s.regions[o].ownerCountry === c && !out.some(x => x.id === o)) out.push({ id: o, w: 3, sea: true });
+    return out; };
   const dist = {}, q = [...deficit]; for (const id of deficit) dist[id] = 0;
-  while (q.length) { const id = q.shift(); for (const nb of REGION_BY_ID[id].neighbors) if (dist[nb] == null && s.regions[nb].ownerCountry === c) { dist[nb] = dist[id] + 1; q.push(nb); } }
+  while (q.length) { q.sort((a, b) => dist[a] - dist[b]); const id = q.shift(); for (const l of links(id)) if (dist[l.id] == null || dist[l.id] > dist[id] + l.w) { dist[l.id] = dist[id] + l.w; q.push(l.id); } }
   for (const id of own) {
     const a = armyAt(s, id, c);
     if (!part(a) || busy.has(id) || !dist[id]) continue;
     const n = Math.min(part(a), Math.floor(have[id] - want[id]));
     if (n < 1) continue;
-    const next = REGION_BY_ID[id].neighbors.filter(nb => dist[nb] === dist[id] - 1)[0];
-    if (!next) continue;
+    const nl = links(id).find(l => dist[l.id] === dist[id] - l.w);
+    if (!nl) continue; const next = nl.id;
     const pc = key == null ? splitArmy(a, n) : splitArmyGroup(a, key, n); if (a.n <= 0) removeArmy(s, id, c);
     have[id] -= n;
-    s.moves.push({ id: s.nextId++, owner: c, from: id, to: next, ...pc, daysLeft: moveDaysFor(s, c, pc, next) });
+    s.moves.push({ id: s.nextId++, owner: c, from: id, to: next, ...pc, daysLeft: nl.sea ? LAND.seaMoveDays : moveDaysFor(s, c, pc, next), ...(nl.sea ? { sea: true } : {}) });
   }
 }
 // Peso de cada región fronteriza: 1 + divisiones enemigas (o no aliadas) al otro lado / 5
@@ -7133,6 +7194,9 @@ function setupGestures() {
     if (g.rect && !g.multi) { boxDraw(null); return finishBox(g.rect); }
     if (g.multi || g.moved > 10 || performance.now() - g.t0 > 450) return;
     const target = document.elementFromPoint(e.clientX, e.clientY);
+    let mvEl = null, md = 24;   // v47: la capa de ejércitos no recibe toques; se busca la figura en marcha más cercana al dedo
+    for (const el of document.querySelectorAll('#layer-army [data-move]')) { const r = el.getBoundingClientRect(), d = Math.hypot(r.x + r.width / 2 - e.clientX, r.y + r.height / 2 - e.clientY); if (d < md) { md = d; mvEl = el; } }
+    if (mvEl && ui.mode !== 'plans') { ui.moveId = +mvEl.dataset.move; buzz(8); openSheet('move', moveSheetHtml(ui.moveId)); renderArmyLayer(); return; }
     const regionEl = target && target.closest('[data-id]');
     const seaEl = target && target.closest('[data-sea]');
     const snap = g.stack;
@@ -7283,7 +7347,7 @@ function regionSheet(id) {
     </div>
     ${own ? regionBuildHtml(id) : ''}
     <div class="section">Recursos por día</div>
-    <div class="grid3">${Object.entries(RESOURCES).map(([k, d]) => `<div class="stat"><div class="lbl">${d.name}</div><div class="val">${r.resources[k] || 0}</div></div>`).join('')}</div>
+    <div class="grid3">${Object.entries(RESOURCES).map(([k, d]) => `<div class="stat"><div class="lbl">${resIcon(k, 16)} ${d.name}</div><div class="val">${r.resources[k] || 0}</div></div>`).join('')}</div>
     ${occupied ? occupationBlock(id) : own ? '<div class="note">Territorio propio: produce al 100% y no tiene resistencia.</div>' : foreignBlock(id)}
     ${r.seaZones.length ? `<div class="section">Zonas marítimas</div>
       <div class="btn-list">${r.seaZones.map(s => `<button data-sea-go="${s}">≈ ${SEA_BY_ID[s].name}</button>`).join('')}</div>` : ''}
@@ -7554,7 +7618,7 @@ function statTiles(st, hullKey) {
   const extras = [];
   if (st.hitBonus) extras.push(`impacto +${fmt1(st.hitBonus * 100)}%`);
   if (st.torpedoProtection) extras.push(`protección contra torpedos +${fmt1(st.torpedoProtection * 100)}%`);
-  const res = Object.entries(st.resources).map(([k, v]) => `${v} ${RESOURCES[k].name.toLowerCase()}`);
+  const res = Object.entries(st.resources).map(([k, v]) => `${resIcon(k)} ${v} ${RESOURCES[k].name.toLowerCase()}`);
   return `<div class="grid3">${tiles.map(([l, v, sub]) => `<div class="stat" data-stat="${l}"><div class="lbl">${l}</div><div class="val">${v}</div>${sub ? `<div class="mut">${sub}</div>` : ''}</div>`).join('')}</div>
     <div class="note">Perfil ${fmt2(shipProfile(st.visibility, st.speed))} → recibe impactos: ligera ${fmt2(hitChance(shipProfile(st.visibility, st.speed), 'light') * 100)}% · pesada ${fmt2(hitChance(shipProfile(st.visibility, st.speed), 'heavy') * 100)}% · torpedo ${fmt2(hitChance(shipProfile(st.visibility, st.speed), 'torpedo') * 100)}% [REAL]</div>
     <div class="note">Tripulación ${fmt(st.crew)} (mano de obra) · visibilidad ${st.visibility} [DISEÑO]${extras.length ? ' · ' + extras.join(' · ') : ''}${res.length ? ` · recursos: ${res.join(', ')}` : ''}</div>`;
@@ -7653,21 +7717,102 @@ function eventSheetHtml() {
 function battleSheetHtml() {
   const b = state.battleLog.find(x => x.id === ui.battleId);
   if (!b) return '<h2>Batalla</h2><div class="empty">Sin datos.</div>';
-  const side = (sd) => b.units.filter(u => u.side === sd).map(u => `<div class="bu ${u.sunk ? 'sunk' : u.out ? 'out' : ''}"><div class="row"><b>${u.name}</b><span class="mut">${{ screen: 'pantalla', capital: 'capital', carrier: 'portaaviones', submarine: 'submarino', convoy: 'convoy' }[u.cls]}${u.sunk ? ' · hundido' : u.out ? ' · se retiró' : u.retreating ? ' · en retirada' : ''}</span></div>
-      ${bar(`Vida ${fmt1(u.hp0)} → ${fmt1(u.hp)}`, u.hp / u.maxHp * 100, 'var(--good)')}${bar(`Organización ${fmt1(u.org0)} → ${fmt1(u.org)}`, u.org / u.maxOrg * 100, '#5f9fc4')}</div>`).join('') || '<div class="empty">—</div>';
-  const pct = (x) => Math.round(x * 100) + '%';
-  return `<h2>Batalla en ${SEA_BY_ID[b.zone].name}</h2><div class="sub">${formatDate(b.day)} · ${b.hours} horas · ataca ${b.attacker}${b.ongoing ? ' · continúa' : ''}${b.fatigue ? ' · terminó por fatiga (120 h), sin vencedor' : ''}</div>
-    <div class="card"><div class="kv"><span></span><span><b>Tú</b> · <b>Enemigo</b></span></div>
-      <div class="kv"><span>Disparos / impactos</span><span>${b.shots.P}/${b.hits.P} · ${b.shots.E}/${b.hits.E}</span></div>
-      <div class="kv"><span>Críticos</span><span>${b.crits.P} · ${b.crits.E}</span></div>
-      <div class="kv"><span>Daño causado</span><span>${fmt1(b.dmg.P)} · ${fmt1(b.dmg.E)}</span></div>
-      <div class="kv"><span>Eficiencia de pantalla</span><span>${pct(b.screen.P)} · ${pct(b.screen.E)}</span></div>
-      <div class="kv"><span>Pantalla de portaaviones</span><span>${pct(b.carrierScreen.P)} · ${pct(b.carrierScreen.E)}</span></div>
-      <div class="kv"><span>Convoyes hundidos</span><span>${b.ownConvoysSunk} · ${b.enemyConvoysSunk}</span></div></div>
+  const pct = (x) => Math.round(x * 100) + '%', hp = battleSideHp(b, 'P'), he = battleSideHp(b, 'E'), sh = hp / Math.max(1e-9, hp + he), P = state.playerCountry;
+  const cnt = (sd, f) => b.units.filter(u => u.side === sd && f(u)).length;
+  const row = (l, a, c) => `<tr><td>${a}</td><th>${l}</th><td>${c}</td></tr>`;
+  return `<div class="lb-top"><h2>⚓ Batalla en ${SEA_BY_ID[b.zone].name}</h2><span class="tag ${b.ongoing ? 'warn' : ''}">${b.ongoing ? 'en curso' : 'terminada'}</span></div>
+    <div class="sub">${formatDate(b.day)} · ${b.hours} horas · ataca ${b.attacker}${b.fatigue ? ' · terminó por fatiga (120 h), sin vencedor' : ''}</div>
+    <div class="lb-win"><b style="flex:${Math.max(0.03, sh)};background:${armyColor(P)}"></b><i style="flex:${Math.max(0.03, 1 - sh)};background:#8a3b34"></i><span>${Math.round(sh * 100)}%</span></div>
+    <table class="nb-cmp"><tr><td><b>Tú</b></td><th></th><td><b>Enemigo</b></td></tr>
+      ${row('Barcos (hundidos)', `${cnt('P', () => true)} (${cnt('P', u => u.sunk)})`, `${cnt('E', () => true)} (${cnt('E', u => u.sunk)})`)}
+      ${row('Disparos / impactos', `${b.shots.P} / ${b.hits.P}`, `${b.shots.E} / ${b.hits.E}`)}${row('Críticos', b.crits.P, b.crits.E)}${row('Daño causado', fmt1(b.dmg.P), fmt1(b.dmg.E))}
+      ${row('Eficiencia de pantalla', pct(b.screen.P), pct(b.screen.E))}${row('Pantalla de portaaviones', pct(b.carrierScreen.P), pct(b.carrierScreen.E))}${row('Convoyes hundidos', b.ownConvoysSunk, b.enemyConvoysSunk)}</table>
     ${b.routes.map(r => `<div class="kv"><span>Flujo «${r.name}»</span><span>${r.before} → <b>${r.after}</b> acero/semana</span></div>`).join('')}
-    <div class="section">Tu bando</div>${side('P')}
-    <div class="section">Bando enemigo</div>${side('E')}
-    <div class="note">60% del daño va a la vida y el 100% a la organización × (1 − vida/vidaMáx) [SUPUESTO]. Con organización 0 un barco se retira: no dispara, sigue siendo blanco (−50%) durante 6 h ÷ (1 + 20% × pantalla) y sale [SUPUESTO]. Tope de 120 h [DISEÑO].</div>`;
+    <div class="lb-cols"><div class="lb-side att"><div class="lb-head" style="border-color:${armyColor(P)}">${countryDot(P)}<b>Tu flota</b></div>${navalBoard(b, 'P')}</div>
+      <div class="lb-side def"><div class="lb-head" style="border-color:#8a3b34"><b>Enemigo</b></div>${navalBoard(b, 'E')}</div></div>
+    <div class="note">Cada barco es una pieza del tablero: las clavijas rojas son el daño recibido y la cruz, un hundimiento. Barra amarilla: vida; verde: organización. 60% del daño va a la vida y el 100% a la organización × (1 − vida/vidaMáx) [SUPUESTO]. Con organización 0 un barco se retira [SUPUESTO]. Tope de 120 h [DISEÑO].</div>`;
+}
+/* ---------- v47: panel de batalla terrestre (mecánica de HOI4: atacante a la izquierda, defensor a la derecha,
+   barra de ventaja, ancho de combate, modificadores de cada bando y divisiones en línea y en reserva) ---------- */
+function tplMainBat(s, id, c) { const cnt = {}; for (const k of tplOf(s, id, c).bats || []) if (k) cnt[k] = (cnt[k] || 0) + 1; return Object.entries(cnt).sort((a, b) => b[1] - a[1])[0]?.[0] || 'inf'; }
+function stackCounters(s, c, a, size = 34) {
+  const comp = a.t && Object.keys(a.t).some(k => a.t[k] > 0) ? a.t : { [lineTplId(c)]: a.n };
+  return Object.entries(comp).filter(([, n]) => n > 0).map(([id, n]) => `<span class="lb-ctr" title="${tplOf(s, id, c).name}">${batIcon(tplMainBat(s, id, c), size)}<b>${Math.round(n * 10) / 10}</b></span>`).join('');
+}
+function battleCmd(s, c, id) { return c === s.playerCountry ? commandMap(s)[id]?.g || null : aiCmd(s, c, id)?.g || null; }
+function modRows(list) { return list.filter(([, v]) => Math.abs(v - 1) > 0.004).map(([l, v]) => `<div class="lb-mod"><span>${l}</span><b class="${v > 1 ? 'pos' : 'neg'}">${v > 1 ? '+' : '−'}${Math.round(Math.abs(v - 1) * 100)}%</b></div>`).join('') || '<div class="mut">Sin modificadores</div>'; }
+function landBattleSheetHtml(to) {
+  const s = state, P = s.playerCountry, bs = s.landBattles.filter(b => b.to === to);
+  if (!bs.length) return `<h2>Batalla en ${REGION_BY_ID[to]?.name || ''}</h2><div class="empty">La batalla ha terminado.</div><button class="block" data-act="openlb-region" data-v="${to}">Ver el estado</button>`;
+  const A = bs[0].owner, defs = defendersAt(s, to, A), dc = defs[0]?.c || s.regions[to].ownerCountry, W = battleWidth(s, to, A), T = TERRAIN[regionTerrain(to)];
+  let hitsD = 0, hitsA = 0, usedA = 0, usedD = 0, SA = null, SD = null, engA = 0;
+  const atk = bs.map(b => { const a = armyAt(s, b.from, b.owner); if (!a) return null; const part = b.pick && Object.keys(b.pick).length ? { ...a, t: b.pick, n: Math.min(a.n, sumC(b.pick)) } : a;
+    if (defs.length) { const x = landExchange(s, b.owner, b.from, to, part, defs, W); hitsD += x.hitsD; hitsA += x.hitsA; usedA += x.engA * x.SA.width; usedD = x.engD * W.k * x.SD.width; SA ||= x.SA; SD = x.SD; engA += x.engA; }
+    return { b, a: part }; }).filter(Boolean);
+  const aPow = atk.reduce((t, x) => t + x.a.hp * x.a.org, 0), dPow = defs.reduce((t, d) => t + d.a.hp * d.a.org, 0), share = aPow / Math.max(1e-9, aPow + dPow);
+  const odds = atk.length ? battleOddsMulti(s, A, atk.map(x => x.b.from), to) : 0, [olbl, ocls] = oddsLabel(odds);
+  const mine = A === P, days = Math.max(...bs.map(b => b.days)), held = provHeld(s, to, A).length, provs = (provinces().byRegion[to] || []).length;
+  const as = s.airStatus?.[to], pen = (sup) => 1 - AIR.supPenalty * Math.max(0, 2 * sup - 1), from0 = bs[0].from, a0 = atk[0]?.a, dg = defs[0]?.a;
+  const modsA = a0 ? [['Calidad del ejército', armyQuality(A, s)], ['Suministro', supplyFactor(s, from0, A)], [isMud(s, to) ? 'Barro' : 'Invierno', anyCmdTrait(s, A, from0, 'invierno') ? 1 : winterFactor(s, to, A)],
+    ['General', cmdAtk(s, A, from0, a0)], ['Sobreextensión', depthFactor(s, A, to)], ['Espíritus nacionales', 1 + countryFocusFx(s, A, 'atk')], ['Superioridad aérea enemiga', as ? pen(as.supD) : 1]] : [];
+  const modsD = dg ? [['Terreno: ' + T.name + (REGION_DEFENSE[to] ? ' · ' + REGION_DEFENSE[to].name : ''), regionDefense(to)], ['Fortificación', 1 + BUILD.fortDef * fortLevel(s, to)],
+    ['Atrincheramiento', surpriseDef(s, A, dc) < 1 ? 1 : 1 + LAND.digMax * (dg.dig || 0)], ['Defensa de la patria', s.regions[to].coreOf === dc ? LAND.homeDefense * lastStand(s, dc) : 1],
+    ['Calidad del ejército', armyQuality(dc, s)], ['Suministro', supplyEff(supplyRatio(s, dc, to))], ['General', cmdDef(s, dc, to)], ['Sobreextensión', depthFactor(s, dc, to)],
+    ['Espíritus nacionales', 1 + countryFocusFx(s, dc, 'def')], ['Sorpresa', surpriseDef(s, A, dc)], ['Superioridad aérea enemiga', as ? pen(as.supA) : 1]] : [];
+  const gA = battleCmd(s, A, from0), gD = battleCmd(s, dc, to);
+  const side = (c, g, rows, stats, mods, cls) => `<div class="lb-side ${cls}"><div class="lb-head" style="border-color:${armyColor(c)}">${countryDot(c)}<b>${countryName(c)}</b><span class="mut">${cls === 'att' ? 'Ataca' : 'Defiende'}</span></div>
+    <div class="lb-gen">${g ? `★ ${g.name} <span class="mut">ataque ${g.atk} · defensa ${g.def}</span>` : '<span class="mut">Sin general</span>'}</div>${rows}
+    <table class="lb-stats">${stats.map(([l, v]) => `<tr><td>${l}</td><td>${v}</td></tr>`).join('')}</table>
+    <div class="lb-sub">Modificadores</div>${mods}</div>`;
+  const stackRow = (c, a, label) => `<div class="lb-stack"><div class="lb-ctrs">${stackCounters(s, c, a)}</div><div class="mut" style="font-size:14px">${label}</div>
+    <div class="lb-bars"><i class="org" style="width:${Math.round(clamp(a.org, 0, 1) * 100)}%"></i></div><div class="lb-bars"><i class="str" style="width:${Math.round(clamp(a.hp / Math.max(1e-9, a.n), 0, 1) * 100)}%"></i></div>
+    <div class="mut" style="font-size:14px">org. ${Math.round(a.org * 100)}% · fuerza ${Math.round(a.hp / Math.max(1e-9, a.n) * 100)}% · ${fmt1(a.n)} div.</div></div>`;
+  const aRows = atk.map(x => stackRow(x.b.owner, x.a, `desde ${REGION_BY_ID[x.b.from].name} · ${fmtBattleTime(x.b.days)}`)).join('');
+  const dRows = defs.map(d => stackRow(d.c, d.a, `${countryName(d.c)} en ${REGION_BY_ID[to].name}${d.a.dig ? ` · atrincherado ${Math.round(d.a.dig * 100)}%` : ''}`)).join('') || '<div class="empty">Sin defensores</div>';
+  const st = (S) => S ? [['Ataque suave', fmt1(S.soft)], ['Ataque duro', fmt1(S.hard)], ['Defensa', fmt1(S.def)], ['Penetración', fmt1(S.brk)], ['Blindaje / perforación', `${fmt1(S.armor)} / ${fmt1(S.pierce)}`], ['Dureza', Math.round(S.hardness * 100) + '%']] : [];
+  return `<div class="lb-top"><h2>⚔ Batalla de ${REGION_BY_ID[to].name}</h2><span class="tag ${ocls}">${olbl}</span></div>
+    <div class="sub">${T.name} · ${fmtBattleTime(days)}${provs ? ` · provincias tomadas ${held}/${provs}` : ''}${W.k > 1 ? ` · ataque desde ${W.k} direcciones` : ''}</div>
+    <div class="lb-win"><b style="flex:${Math.max(0.03, share)};background:${armyColor(A)}"></b><i style="flex:${Math.max(0.03, 1 - share)};background:${armyColor(dc)}"></i><span>${Math.round(share * 100)}%</span></div>
+    <div class="lb-mid"><div><span class="mut">Ancho de combate</span><b>${fmt1(usedA)} / ${fmt1(W.total)}</b><b>${fmt1(usedD)} / ${fmt1(W.total)}</b></div>
+      <div><span class="mut">Golpes por día (≈)</span><b>${fmt1(hitsD)} → defensor</b><b>${fmt1(hitsA)} → atacante</b></div>
+      <div><span class="mut">En reserva</span><b>${fmt1(Math.max(0, atk.reduce((t, x) => t + x.a.n, 0) - engA))} div.</b><b>${fmt1(Math.max(0, defs.reduce((t, d) => t + d.a.n, 0) - (SD ? usedD / Math.max(1, SD.width) : 0)))} div.</b></div></div>
+    <div class="lb-cols">${side(A, gA, aRows, st(SA), modRows(modsA), 'att')}${side(dc, gD, dRows, st(SD), modRows(modsD), 'def')}</div>
+    <div class="btns">${mine ? bs.filter(b => b.owner === P).map(b => `<button class="danger" data-act="landstop" data-id="${b.id}">Detener el ataque desde ${REGION_BY_ID[b.from].name}</button>`).join('') : ''}<button data-act="openlb-region" data-v="${to}">Ver el estado</button></div>
+    <div class="note">La barra de arriba es la fuerza que queda (vida × organización) de cada bando. Pierde quien se queda antes sin organización. El ancho de combate limita cuántas divisiones pelean a la vez; el resto espera en reserva. El ataque suave golpea a la infantería y el duro a los blindados (según la dureza del enemigo); la defensa del defensor y la penetración del atacante reducen los golpes que reciben.</div>`;
+}
+function moveSheetHtml(id) {
+  const m = state.moves.find(x => x.id === id), P = state.playerCountry;
+  if (!m) return '<h2>Tropas en marcha</h2><div class="empty">Ya han llegado.</div>';
+  const own = m.owner === P, g = m.g ? Object.keys(m.g).filter(k => k !== '_' && sumC(m.g[k]) > 0).map(genByKey).filter(Boolean) : [];
+  return `<h2>${countryDot(m.owner)} Tropas en marcha</h2><div class="sub">${REGION_BY_ID[m.from].name} → <b>${REGION_BY_ID[m.to].name}</b>${m.sea ? ' · por mar' : ''} · llegan en ${m.daysLeft} día${m.daysLeft === 1 ? '' : 's'}</div>
+    <div class="card"><div class="lb-ctrs">${stackCounters(state, m.owner, m, 40)}</div>
+      <div class="mut">${compText(state, m.owner, m) || divsText(m.n)}</div>
+      ${bar('Organización', clamp(m.org ?? 1, 0, 1) * 100, '#7fd36b')}${bar('Fuerza', clamp(m.hp / Math.max(1e-9, m.n), 0, 1) * 100, 'var(--good)')}
+      ${g.length ? `<div class="mut">Ejército: ${g.map(x => `<span style="color:${genColor(x)}">★ ${x.name}</span>`).join(', ')}</div>` : ''}</div>
+    ${own ? `<div class="btns"><button class="gold" data-act="mvback" data-v="${m.id}">↩ Media vuelta</button><button data-act="mvgo" data-v="${m.id}">Ver el destino</button></div>
+      <div class="note">Al llegar quedan en ${REGION_BY_ID[m.to].name} y puedes darles otra orden. La media vuelta tarda lo mismo que lo ya recorrido.</div>` : ''}`;
+}
+/* ---------- v47: panel de batalla naval con tableros al estilo del juego de mesa «batalla naval» ----------
+   Cada barco es una pieza de casillas; las clavijas rojas marcan el daño recibido. Datos de combate como en HOI4. */
+const SHIP_LEN = { capital: 5, carrier: 5, screen: 3, submarine: 3, convoy: 2 };
+function shipPiece(u) {
+  const L = SHIP_LEN[u.cls] || 3, W = L * 18, dmg = u.sunk ? L : Math.max(0, Math.min(L, Math.ceil((1 - u.hp / Math.max(1e-9, u.maxHp)) * L - 1e-6)));
+  const hull = u.cls === 'submarine' ? `<rect x="2" y="7" width="${W - 4}" height="8" rx="4" fill="#59646f"/><rect x="${W / 2 - 6}" y="3" width="9" height="5" rx="1.5" fill="#4b545e"/>`
+    : `<path d="M2 7h${W - 12}l9 4-9 4H2z" fill="${u.cls === 'convoy' ? '#7d6a4f' : '#6d7a86'}"/>` +
+      (u.cls === 'carrier' ? `<rect x="3" y="4" width="${W - 10}" height="3.5" fill="#8995a1"/><rect x="${W - 22}" y="1" width="5" height="4" fill="#59646f"/>`
+      : u.cls === 'capital' ? `<rect x="${W / 2 - 10}" y="3" width="14" height="4" fill="#59646f"/><circle cx="14" cy="6" r="2.6" fill="#4b545e"/><circle cx="${W - 24}" cy="6" r="2.6" fill="#4b545e"/><path d="M14 6h-8M${W - 24} 6h8" stroke="#3a424a" stroke-width="1.4"/>`
+      : u.cls === 'convoy' ? `<rect x="6" y="3.5" width="6" height="4" fill="#9b8462"/><rect x="14" y="3.5" width="6" height="4" fill="#8a7454"/>`
+      : `<rect x="${W / 2 - 6}" y="3.5" width="8" height="4" fill="#59646f"/><path d="M8 6h6" stroke="#3a424a" stroke-width="1.4"/>`);
+  const pegs = Array.from({ length: L }, (_, i) => `<circle cx="${i * 18 + 9}" cy="11" r="3" fill="${i < dmg ? '#e03b2e' : '#1b2a38'}" stroke="${i < dmg ? '#ffb3a8' : '#8fa3b5'}" stroke-width=".8"/>`).join('');
+  return `<svg class="nb-piece ${u.sunk ? 'sunk' : u.out ? 'out' : ''}" viewBox="0 0 ${W} 18" width="${W}" height="18">${hull}${pegs}${u.sunk ? `<path d="M2 2L${W - 2} 16M2 16L${W - 2} 2" stroke="#e03b2e" stroke-width="1.6"/>` : ''}</svg>`;
+}
+function navalBoard(b, sd) {
+  const us = b.units.filter(u => u.side === sd);
+  if (!us.length) return '<div class="empty">—</div>';
+  const clsName = { screen: 'pantalla', capital: 'capital', carrier: 'portaaviones', submarine: 'submarino', convoy: 'convoy' };
+  return `<div class="nb-board">${us.map(u => `<div class="nb-ship">${shipPiece(u)}<div class="nb-info"><div class="row"><b>${u.name}</b><span class="mut">${clsName[u.cls] || ''}${u.sunk ? ' · <span class="neg">hundido</span>' : u.out ? ' · retirado' : ''}</span></div>
+    <div class="lb-bars"><i class="str" style="width:${Math.round(clamp(u.hp / Math.max(1e-9, u.maxHp), 0, 1) * 100)}%"></i></div><div class="lb-bars"><i class="org" style="width:${Math.round(clamp(u.org / Math.max(1e-9, u.maxOrg), 0, 1) * 100)}%"></i></div>
+    <div class="mut" style="font-size:14px">vida ${fmt1(u.hp)}/${fmt1(u.maxHp)} · org. ${fmt1(u.org)}/${fmt1(u.maxOrg)}</div></div></div>`).join('')}</div>`;
 }
 function routeEscort(s, r) {
   const esc = playerFleets(s).filter(f => f.mission === 'escort' && f.target === r.id && !f.path.length).reduce((t, f) => t + fleetShips(s, f).length, 0);
@@ -7796,7 +7941,7 @@ function moduleOptionsHtml(hullKey, slot, current, act) {
     const cost = m.costPct ? `costo +${fmt1(m.costPct * 100)}% del casco (${fmt1(moduleCost(hullKey, k))})` : `costo ${m.cost}`;
     return `<button class="opt ${current === k ? 'on' : ''}" data-act="${act}" data-v="${k}"${ok ? '' : ' disabled'}>
       <b>${m.name}${m.unverified ? ' <span class="tag warn">NO VERIFICADO</span>' : ''}${current === k ? ' <span class="tag gold">Instalado</span>' : ''}</b>
-      <small>${fx(m)}</small><small>${cost}${m.res ? ` · ${Object.entries(m.res).map(([r, v]) => `${v} ${RESOURCES[r].name.toLowerCase()}`).join(', ')}` : ''}</small>
+      <small>${fx(m)}</small><small>${cost}${m.res ? ` · ${Object.entries(m.res).map(([r, v]) => `${resIcon(r, 14)} ${v} ${RESOURCES[r].name.toLowerCase()}`).join(', ')}` : ''}</small>
       ${ok ? '' : !res ? `<small>Requiere investigar «${TECHS[MODULE_TECH[k]].name}»</small>` : `<small>Solo en: ${m.hulls.map(h => HULLS[h].name).join(', ')}</small>`}</button>`;
   }).join('') + `<button class="opt" data-act="${act}" data-v=""><b>Vaciar ranura</b><small>Sin módulo</small></button>`;
 }
@@ -7824,7 +7969,7 @@ function lineCard(l, idx, total, shorts) {
   const bName = lineBuilding(l) === 'mil' ? 'Fábricas' : 'Astilleros';
   const newer = l.kind === 'equipment' && EQUIP_MODELS[l.item] && researchedModel(state, state.playerCountry, l.item) > (l.tier || 0);
   const unit = l.kind === 'equipment' ? (EQUIPMENT[l.item].plane ? 'aviones' : 'lotes') : l.kind === 'convoy' ? 'convoyes' : 'barcos';
-  const chips = Object.entries(it.needs).map(([k, v]) => `<span class="rchip ${short.includes(k) ? 'bad' : ''}">${RESOURCES[k].name} ${fmt1(v * l.assigned)}</span>`).join('');
+  const chips = Object.entries(it.needs).map(([k, v]) => `<span class="rchip ${short.includes(k) ? 'bad' : ''}">${resLabel(k, 16)} ${fmt1(v * l.assigned)}</span>`).join('');
   const kind0 = l.kind === 'equipment' ? EQUIPMENT[l.item].name : l.kind === 'ship' ? HULLS[it.tpl?.hull]?.name || '' : '', kind = it.name.startsWith(kind0) ? '' : kind0;
   return `<div class="pline${short.length ? ' short' : ''}">
     <div class="pline-prio"><button data-act="lineprio" data-id="${l.id}" data-d="-1"${idx === 0 ? ' disabled' : ''} aria-label="Subir prioridad">▲</button><b>${idx + 1}</b><button data-act="lineprio" data-id="${l.id}" data-d="1"${idx === total - 1 ? ' disabled' : ''} aria-label="Bajar prioridad">▼</button></div>
@@ -7894,7 +8039,7 @@ function productionViewHtml() {
     const fleetFuel = playerFleets(state).filter(f => f.mission).flatMap(f => fleetShips(state, f)).reduce((t, x) => t + shipFuelWeek(x.hull, x.st), 0) / 7;
     h += tradeSectionHtml(inc, use) + `<div class="section">Balance</div><div class="note">Lo producido (incluidas las compras) menos lo consumido se acumula cada día. Saldo mensual = 30 días. Sin sectores civiles.</div>
       <table class="res-table"><tr><th>Recurso</th><th>+/día</th><th>−/día</th><th>Reserva</th><th>Mes</th></tr>
-      ${STOCK_RESOURCES.map(k => { const net = inc[k] - (use[k] || 0); return `<tr><td>${RESOURCES[k].name}</td><td>${fmt1(inc[k])}</td><td>${fmt1(use[k] || 0)}</td><td>${fmt(state.nation[k])}</td><td class="${net < 0 ? 'neg' : 'pos'}">${signed(net * 30)}</td></tr>`; }).join('')}
+      ${STOCK_RESOURCES.map(k => { const net = inc[k] - (use[k] || 0); return `<tr><td>${resLabel(k)}</td><td>${fmt1(inc[k])}</td><td>${fmt1(use[k] || 0)}</td><td>${fmt(state.nation[k])}</td><td class="${net < 0 ? 'neg' : 'pos'}">${signed(net * 30)}</td></tr>`; }).join('')}
       <tr><td>Petróleo → combustible</td><td>${fmt1(inc.oil)}</td><td>${fmt1(fleetFuel)}</td><td>${fmt(state.nation.fuel)}</td><td class="${inc.fuel - fleetFuel < 0 ? 'neg' : 'pos'}">${signed((inc.fuel - fleetFuel) * 30)}</td></tr>
       <tr><td>Mano de obra (miles)</td><td>${fmt1(inc.manpower)}</td><td>0</td><td>${fmt(state.nation.manpower)}</td><td class="pos">${signed(inc.manpower * 30)}</td></tr>
       </table>
@@ -7975,9 +8120,9 @@ function tradeSectionHtml(inc, use) {
   const short = TRADE.res.filter(k => k === 'oil' ? false : inc[k] - (use[k] || 0) < 0);
   return `<div class="section">Comercio</div>
     <div class="note">Como en HOI4: compras recursos a otros países pagando con <b>fábricas civiles</b> (1 por cada ${TRADE.perCiv} unidades al día). Si no hay paso por tierra, van por mar y ocupan <b>convoyes</b> (1 por cada ${TRADE.perConvoy}). La guerra con el vendedor cancela el contrato.</div>
-    ${short.length ? `<div class="tag bad" style="margin:4px 0">Te falta: ${short.map(k => RESOURCES[k].name).join(', ')}</div>` : ''}
+    ${short.length ? `<div class="tag bad" style="margin:4px 0">Te falta: ${short.map(k => resLabel(k, 16)).join(', ')}</div>` : ''}
     ${tr.length ? tr.map(x => { const ok = tradePartnerOk(state, x.partner) && (x.convoys || tradeByLand(state, x.partner)), got = ok ? Math.min(x.amt, TRADE.exportShare * countryResProd(state, x.partner, x.res)) : 0;
-      return `<div class="alert"><div class="txt">${countryDot(x.partner)} ${countryName(x.partner)} · <b>${RESOURCES[x.res].name} ${fmt1(got)}/día</b>${got < x.amt - 1e-9 ? ` (de ${x.amt})` : ''}<small>${civTxt(tradeCost(x.amt, false).civ)} · ${x.convoys ? x.convoys + ' convoyes (por mar)' : 'por tierra'}</small></div><button data-act="tradecancel" data-id="${x.id}" aria-label="Cancelar contrato">✕</button></div>`; }).join('')
+      return `<div class="alert"><div class="txt">${countryDot(x.partner)} ${countryName(x.partner)} · <b>${resLabel(x.res)} ${fmt1(got)}/día</b>${got < x.amt - 1e-9 ? ` (de ${x.amt})` : ''}<small>${civTxt(tradeCost(x.amt, false).civ)} · ${x.convoys ? x.convoys + ' convoyes (por mar)' : 'por tierra'}</small></div><button data-act="tradecancel" data-id="${x.id}" aria-label="Cancelar contrato">✕</button></div>`; }).join('')
       : '<div class="empty">Sin contratos de compra.</div>'}
     <button class="gold big" data-act="tradeopen">+ Comprar recursos</button>
     <div class="mut" style="margin:4px 0">Fábricas civiles libres: ${freeCivil(state)} de ${state.nation.civFactories} · convoyes libres: ${fmt(state.nation.convoys)}</div>`;
@@ -7986,7 +8131,7 @@ function tradeSheetHtml() {
   const P = state.playerCountry, k = ui.tradeRes || 'steel', amt = ui.tradeAmt || 2;
   const partners = Object.keys(COUNTRIES).filter(c => tradePartnerOk(state, c)).map(c => ({ c, av: tradeAvail(state, c, k), land: tradeByLand(state, c) })).filter(x => x.av >= 0.5).sort((a, b) => b.av - a.av);
   return `<h2>Comprar recursos</h2><div class="sub">Elige recurso, cantidad al día y vendedor.</div>
-    <div class="seg wrap">${TRADE.res.map(r => `<button class="${r === k ? 'on' : ''}" data-act="traderes" data-v="${r}">${RESOURCES[r].name}</button>`).join('')}</div>
+    <div class="seg wrap">${TRADE.res.map(r => `<button class="${r === k ? 'on' : ''}" data-act="traderes" data-v="${r}">${resLabel(r)}</button>`).join('')}</div>
     <div class="seg">${TRADE.amounts.map(a => `<button class="${a === amt ? 'on' : ''}" data-act="tradeamt" data-v="${a}">${a}/día</button>`).join('')}</div>
     ${partners.length ? partners.map(x => { const cost = tradeCost(Math.min(amt, x.av), !x.land), why = tradeBlock(state, x.c, k, Math.min(amt, Math.floor(x.av * 10) / 10));
       return `<button class="opt" data-act="tradeadd" data-v="${x.c}"${why ? ' disabled' : ''}><span><b>${countryDot(x.c)} ${countryName(x.c)}</b><small>vende hasta ${fmt1(x.av)}/día · ${x.land ? 'por tierra' : 'por mar'} · cuesta ${civTxt(cost.civ)}${cost.convoys ? ' + ' + cost.convoys + ' convoyes' : ''}${why ? ' · ' + why : ''}</small></span></button>`; }).join('')
@@ -8121,7 +8266,7 @@ function empireHtml() {
     <div class="kv"><span>Fábricas civiles (libres)</span><span>${freeCivil(state)} / ${n.civFactories}</span></div>
     <div class="kv"><span>Fábricas militares</span><span>${n.milFactories}</span></div>
     <div class="kv"><span>Astilleros</span><span>${n.dockyards}</span></div>
-    <div class="kv"><span>Acero / Combustible / Mano de obra</span><span>${fmt(n.steel)} / ${fmt(n.fuel)} / ${fmt(n.manpower)}k</span></div>
+    <div class="kv"><span>${resIcon('steel', 16)} Acero / ${resIcon('oil', 16)} Combustible / Mano de obra</span><span>${fmt(n.steel)} / ${fmt(n.fuel)} / ${fmt(n.manpower)}k</span></div>
     <div class="kv"><span>Equipo en reserva (lotes)</span><span>${Object.entries(EQUIPMENT).map(([k, e]) => `${e.name.replace('Equipo de ', '')} ${fmt1(state.equipment[k])}`).join(' · ')}</span></div>
     <div class="section">En guerra con</div>
     <div class="btn-list">${enemies.length ? enemies.map(e => `<span class="tag">${countryDot(e)}${countryName(e)}</span>`).join('') : '<span class="empty">Ningún país. Solo puedes ocupar regiones de países con los que estés en guerra.</span>'}</div>
@@ -8187,9 +8332,12 @@ function menuHtml() {
 
 /* ---------- Bottom sheet ---------- */
 let sheetKind = null;
+function syncHudH() { const h = document.querySelector('.hud'); if (h) document.documentElement.style.setProperty('--hud-h', h.offsetHeight + 'px'); }   // v47: las hojas laterales empiezan bajo la barra superior
+addEventListener('resize', syncHudH);
 function openSheet(kind, html) {
+  syncHudH();
   sheetKind = kind;
-  $('sheet').classList.toggle('wide', kind === 'divdesign');
+  $('sheet').classList.toggle('wide', ['divdesign', 'lbattle', 'battle'].includes(kind));
   $('sheet-body').innerHTML = html;
   $('sheet').scrollTop = 0;
   $('sheet').classList.add('open');
@@ -8226,6 +8374,8 @@ function sheetHtml() {
     case 'newFleet': return newFleetSheetHtml();
     case 'mission': return missionSheetHtml();
     case 'battle': return battleSheetHtml();
+    case 'lbattle': return landBattleSheetHtml(ui.lbTo);
+    case 'move': return moveSheetHtml(ui.moveId);
     case 'gameover': return gameOverHtml();
     case 'event': return eventSheetHtml();
     case 'divdesign': return divDesignerHtml();
@@ -8608,7 +8758,8 @@ function renderArmyLayer() {
     const tot = (UI_MOVE_TOTAL[m.id] = Math.max(UI_MOVE_TOTAL[m.id] || 0, m.daysLeft + 0.25)), k = clamp(1 - (m.daysLeft - ((ui.hour || 0) - (state.hour || 0)) / 24) / tot, 0.08, 0.95);   // v37: la marcha avanza hora a hora
     const a = REGION_BY_ID[m.from].labelAt, b = REGION_BY_ID[m.to].labelAt;
     arrow(m.from, m.to, 'army-move', armyColor(m.owner));
-    soldierMark(g, a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k + 8, m.owner, m, 'walk' + (b.x < a.x ? ' left' : ''), false);
+    const mk = soldierMark(g, a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k + 8, m.owner, m, 'walk' + (b.x < a.x ? ' left' : '') + (ui.moveId === m.id && sheetKind === 'move' ? ' sel' : ''), false);
+    mk.dataset.move = m.id; svgEl('circle', { cx: 0, cy: 2, r: 15, class: 'move-hit' }, mk);   // v47: se puede tocar en plena marcha
     if (m.owner === P && m.g) armyPips(g, a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k + 8, m.g);
   }
 }
@@ -8651,6 +8802,7 @@ function soldierMark(g, x, y, c, a, mode, sel) {
   svgEl('rect', { x: -7.5, y: 7.6, width: 15, height: 7, rx: 2, fill: col, stroke: '#111', 'stroke-width': .5 }, t);
   svgEl('rect', { x: -7.5, y: 13.4, width: 15 * clamp(a.org ?? 1, 0, 1), height: 1.2, fill: '#7fd36b' }, t);
   svgEl('text', { y: 12.9, class: 'sold-n' }, t).textContent = Number.isInteger(n) ? n : fmt1(n);
+  return t;
 }
 /* ---------- v22: planes de batalla en el mapa (control táctil) ---------- */
 const PLAN_TOOLS = [['order', 'Órdenes'], ['front', 'Frente'], ['offense', 'Ofensiva'], ['invasion', 'Invasión']];
@@ -9086,6 +9238,9 @@ function armyBlock(id) {
   h += others.map(([c, a]) => `<div class="kv"><span>${countryDot(c)} ${countryName(c)}</span><span>${a.n} div. · fuerza ${Math.round(a.hp / a.n * 100)}% · org. ${Math.round(a.org * 100)}%</span></div><div class="mut" style="margin:-2px 0 4px">${compText(state, c, a)}</div>`).join('');
   const incoming = state.landBattles.filter(b => b.to === id);
   h += incoming.map(b => `<div class="tag bad" style="margin:4px 0">${countryName(b.owner)} ataca desde ${REGION_BY_ID[b.from].name} · ${fmtBattleTime(b.days)}</div>`).join('');
+  if (incoming.length) h += `<button class="block" data-act="openlb" data-v="${id}">⚔ Ver la batalla</button>`;
+  const outgoing = state.landBattles.filter(b => b.from === id && b.owner === P);
+  for (const b of outgoing) h += `<button class="block" data-act="openlb" data-v="${b.to}">⚔ Ver la batalla en ${REGION_BY_ID[b.to].name}</button>`;
   h += airLine(id);
   h += supplyLine(id);
   if (mine) {
@@ -9414,7 +9569,7 @@ function renderBattleFx() {
     if (!el) {
       el = document.createElement('div'); el.className = 'bfx land firing'; el.dataset.id = key; el.dataset.ready = '1';
       el.innerHTML = `${[[-10, -4, 0], [8, 3, .6], [-4, 6, 1.1], [12, -6, .3]].map(([x, y, d]) => `<i class="flash" style="left:${x}px;top:${y}px;animation-delay:${d}s"></i>`).join('')}
-        <div class="bubble" data-region="${b.to}" role="button" aria-label="Batalla en ${REGION_BY_ID[b.to].name}" style="animation-delay:0s"><div class="disc">${FX_RIFLES}</div><div class="meter"><b></b><i></i></div></div>`;
+        <div class="bubble" data-lb="${b.to}" role="button" aria-label="Batalla en ${REGION_BY_ID[b.to].name}" style="animation-delay:0s"><div class="disc">${FX_RIFLES}</div><div class="meter"><b></b><i></i></div></div>`;
       box.appendChild(el);
       if (mineB && !(key in fxSeen)) landNew = true;
       fxSeen[key] = 1;
@@ -9543,7 +9698,7 @@ function openPicker(canCancel, dateKey) {
     <h1>FRENTE 1939</h1>
     <div class="lead">Elige la fecha de inicio.</div>
     ${START_DATE_ORDER.map(k => { const d = START_DATES[k];
-      return `<button class="pick" data-date="${k}"><span class="badge date-badge">${d.test ? 'P' : d.year}</span>
+      return `<button class="pick" data-date="${k}"><span class="badge date-badge">${d.test ? '9·39' : d.year}</span>
         <span class="info"><b>${d.label}</b><span>${d.lead}</span></span></button>`; }).join('')}
     ${canCancel ? '<button class="block" data-pick="">Cancelar</button>' : ''}` : `
     <h1>${sd.label}</h1>
@@ -9554,7 +9709,7 @@ function openPicker(canCancel, dateKey) {
       return `<button class="pick" data-pick="${id}">
         <span class="badge" style="background:${c.color}">${c.short}</span>
         <span class="info"><b>${c.name}</b><span>${FACTIONS[factionOf(probe, id)].name} · Estabilidad ${p.stability}% · ${divs ?? '?'} div. · ${ships} buques</span>
-        ${sd.test ? `<span>Ocupa: ${p.testOccupations.map(o => REGION_BY_ID[o.region].name).join(', ')}</span>` : ''}</span>
+        </span>
       </button>`;
     }).join('')}
     <button class="block" data-date="">Cambiar fecha</button>`;
@@ -9695,6 +9850,10 @@ function onAct(el) {
     /* --- Flotas (Fase 5) --- */
     case 'fleetsection': ui.fleetSection = v; return renderFleet();
     case 'openbattle': ui.battleId = parseInt(id, 10); return openSheet('battle', battleSheetHtml());
+    case 'openlb-region': return openRegion(v);
+    case 'openlb': ui.lbTo = v; return openSheet('lbattle', landBattleSheetHtml(v));
+    case 'mvback': { const next = reverseMove(state, +v); if (next === state) return; toast('Media vuelta', 'good'); commit(next); return openSheet('move', moveSheetHtml(+v)); }
+    case 'mvgo': { const m = state.moves.find(x => x.id === +v); if (m) centerOnRegion(m.to); return closeSheet(); }
     case 'openevent': ui.eventId = parseInt(id, 10); return openSheet('event', eventSheetHtml());
     case 'eventopt': {
       const next = resolveEvent(state, parseInt(id, 10), parseInt(v, 10));
@@ -9817,7 +9976,7 @@ function onAct(el) {
 function wireEvents() {
   audio.load();
   document.addEventListener('pointerdown', () => audio.unlock(), { capture: true });
-  $('battle-fx').addEventListener('click', (e) => { const rg = e.target.closest('[data-region]'); if (rg) { centerOnRegion(rg.dataset.region); openRegion(rg.dataset.region); return; } const b = e.target.closest('[data-act="openbattle"]'); if (b) { ui.battleId = parseInt(b.dataset.id, 10); openSheet('battle', battleSheetHtml()); } });
+  $('battle-fx').addEventListener('click', (e) => { const lb = e.target.closest('[data-lb]'); if (lb) { ui.lbTo = lb.dataset.lb; openSheet('lbattle', landBattleSheetHtml(ui.lbTo)); return; } const rg = e.target.closest('[data-region]'); if (rg) { centerOnRegion(rg.dataset.region); openRegion(rg.dataset.region); return; } const b = e.target.closest('[data-act="openbattle"]'); if (b) { ui.battleId = parseInt(b.dataset.id, 10); openSheet('battle', battleSheetHtml()); } });
   $('btn-slow').addEventListener('click', () => setSpeed((ui.speed || 3) - 1));
   $('panel-x').addEventListener('click', () => switchTab('map'));
   $('btn-fast').addEventListener('click', () => setSpeed((ui.speed || 3) + 1));
