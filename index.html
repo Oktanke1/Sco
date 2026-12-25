@@ -301,10 +301,15 @@
   .chips.wrap .chip { color: var(--text); }
   .chips.wrap .chip.on { color: #20180a; }
   .ship-svg { width: 100%; height: auto; display: block; margin-top: 8px; border-radius: 10px; border: 1px solid #2c4150; }
+  .dd-wrap { display: flex; gap: 10px; align-items: flex-start; flex-wrap: wrap; } .dd-left { flex: 1 1 300px; min-width: 0; } .dd-right { flex: 0 1 300px; min-width: 240px; position: sticky; top: 44px; }
+  .dd-stats { width: 100%; border-collapse: collapse; font-size: 14px; background: rgba(255,255,255,.03); border: 1px solid var(--line); border-radius: 8px; }
+  .dd-stats th { text-align: left; color: var(--gold); padding: 5px 6px 2px; font-size: 14px; } .dd-stats td { padding: 2px 6px; border-top: 1px solid rgba(255,255,255,.05); }
+  .dd-stats td:last-child { text-align: right; white-space: nowrap; } .dd-stats td svg { vertical-align: middle; } .dd-stats em { font-style: normal; font-size: 14px; }
   .dd-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
   .dd-col { display: flex; flex-direction: column; gap: 4px; }
   .dd-cell { min-height: 52px; padding: 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; border-style: dashed; color: var(--muted); }
   .dd-cell.full { border-style: solid; border-color: var(--olive); color: var(--text); }
+  .dd-cell .bat-ico { margin-bottom: 1px; }
   .dd-cell small { font-size: 14px; line-height: 1.05; text-align: center; overflow: hidden; text-overflow: ellipsis; max-width: 100%; white-space: nowrap; }
   .dd-name { width: 100%; font-size: 16px; padding: 10px; margin: 4px 0 6px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 10px; }
   .dd-mini { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); font-size: 14px; }
@@ -387,6 +392,8 @@
   .lg-top { display: flex; gap: 8px; align-items: center; } .lg-top b { display: block; font-size: 15px; } .lg-big { font-size: 22px; font-weight: 700; margin-right: 4px; } .lg-top small { color: var(--muted); font-size: 14px; }
   .lg-bar { height: 5px; background: #3a2a2a; border-radius: 3px; margin: 4px 0; overflow: hidden; } .lg-bar i { display: block; height: 100%; background: #7fd36b; }
   .lg-card .kv { padding: 1px 0; font-size: 14px; } .lg-st { margin-top: 3px; font-size: 14px; color: #cfd8c0; } .lg-card.bad .lg-st { color: #ff8a80; } .lg-card.warn .lg-st { color: #f0c75a; }
+  .dp-facs { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px; } .dp-fac { border: 1px solid; border-left-width: 5px; border-radius: 10px; padding: 6px 8px; }
+  .dp-mem { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; } .dp-act { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; } .dp-act button { min-height: 44px; font-size: 14px; padding: 0 8px; }
   .fexcl { fill: #d26a5f; font-size: 18px; text-anchor: middle; font-weight: 700; }
   .fnode { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 4px; padding: 8px 4px; font-size: 14px; line-height: 1.15; text-align: center; overflow: hidden;
     background: linear-gradient(180deg, #2b3542, #1e2630); border: 2px solid #4a5768; border-radius: 10px; }
@@ -585,6 +592,7 @@
     #app.focus-wide .focus-banner { padding: 4px 10px; } #app.focus-wide .focus-banner .mut { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     #app.panel-open #panel-x { display: block; position: absolute; z-index: 10; top: 6px; left: calc(min(580px, 62%) - 52px); width: 44px; padding: 0; border-radius: 22px; }
     .sheet { left: auto; right: 0; top: 0; bottom: 0; margin: 0; width: min(460px, 50vw); max-width: none; max-height: none; border-radius: 0; border-top: 0; border-left: 2px solid var(--gold); transform: translateX(105%); padding-bottom: 18px; }
+    .sheet.wide { width: min(880px, 94vw); }
     .sheet.open { transform: none; }
     .sheet .grab { display: none; }
     .backdrop.open { background: rgba(0,0,0,.12); }
@@ -1313,6 +1321,8 @@ const FOCUS_FX_TEXT = {
   atk: (v) => `espíritu: +${Math.round(v * 100)}% de ataque terrestre`, def: (v) => `espíritu: +${Math.round(v * 100)}% de defensa terrestre`
 };
 FOCUS_FX_TEXT.take2 = FOCUS_FX_TEXT.take3 = FOCUS_FX_TEXT.take;
+FOCUS_FX_TEXT.diplo = (v) => v.appease ? 'sin garantía a Polonia; Francia no declarará la guerra a Alemania si tú no lo haces' : v.pact ? `pacto de no agresión con ${countryName(v.pact)} (${Math.round(v.days / 30)} meses)` : v.faction ? `${countryName(v.faction[0])} pasa a ${v.faction[1] === 'Neutral' ? 'ser neutral' : 'los ' + v.faction[1]}`
+  : v.appease ? 'Francia no declarará la guerra a Alemania si tú no lo haces' : v.guar ? `garantías a ${v.guar.map(countryName).join(' y ')}` : v.noItaWar ? 'Italia no entra en la guerra' : '';
 const F = (id, name, col, row, req, fx, art, extra = {}) => ({ id, name, col, row, req, fx, art, ...extra });
 // v28: árboles ampliados (diseño propio [DISEÑO]). Las fechas de los sucesos políticos son [REAL];
 // en HOI4 un foco dura 70 días [REAL] (aquí 35 para partidas cortas). Nuevos efectos: anexión o cesión pacífica
@@ -1347,8 +1357,8 @@ const FOCUS_TREES = {
     F('deu_anschluss', 'Anschluss', 6.5, 2, ['deu_rhine'], { annex: { from: 'AUT', regions: ['DE_AUSTRIA'] }, manpower: 100, warSupport: 5 }, 'doctrine', { date: [1938, 2, 12], desc: 'Unir Austria a Alemania sin disparar un tiro.', note: 'Unión con Austria, 12 de marzo de 1938 [REAL].' }),
     F('deu_bohemia', 'Protectorado de Bohemia-Moravia', 6.5, 3, ['deu_anschluss'], { take: { from: 'CZE', regions: ['CZ_BOHMEN'], also: { SK: 'SLO' } }, mil: 1 }, 'doctrine', { date: [1939, 2, 15], desc: 'Ocupar Bohemia y Moravia con sus fábricas de armas; Eslovaquia se separa.', note: 'Ocupación del 15 de marzo de 1939; Eslovaquia se separa el día antes [REAL].' }),
     F('deu_danzig', 'Danzig o la guerra', 6.5, 4, ['deu_bohemia'], { wargoal: ['POL'], warSupport: 10 }, 'doctrine', { date: [1939, 2, 21], desc: 'Exigir Danzig y el corredor a Polonia: objetivo de guerra contra Polonia.', note: 'Ultimátum por Danzig, marzo de 1939 [REAL]. Francia y el Reino Unido la garantizan.' }),
-    F('deu_molotov', 'Pacto con Moscú', 6, 5, ['deu_danzig'], { fuel: 300, rubber: 60, stability: 5 }, 'doctrine', { excl: ['deu_antikom'], date: [1939, 7, 23], desc: 'Pacto de no agresión con la URSS: reparto de Polonia y petróleo soviético. El este queda tranquilo… por ahora.', note: 'Pacto Ribbentrop-Mólotov, 23 de agosto de 1939 [REAL].' }),
-    F('deu_antikom', 'Cruzada contra el comunismo', 7, 5, ['deu_danzig'], { wargoal: ['SOV'], warSupport: 10, atk: 0.02 }, 'rifle', { aiSkip: true, excl: ['deu_molotov'], desc: 'Sin pacto con Stalin: objetivo de guerra contra la URSS ya, a riesgo de luchar en dos frentes.' }),
+    F('deu_molotov', 'Pacto con Moscú', 6, 5, ['deu_danzig'], { fuel: 300, rubber: 60, stability: 5, diplo: { pact: 'SOV', days: 660 } }, 'doctrine', { excl: ['deu_antikom'], date: [1939, 7, 23], desc: 'Pacto de no agresión con la URSS: reparto de Polonia y petróleo soviético. La URSS no entrará en guerra contigo mientras dure el pacto (o hasta que lo rompas).', note: 'Pacto Ribbentrop-Mólotov, 23 de agosto de 1939 [REAL].' }),
+    F('deu_antikom', 'Cruzada contra el comunismo', 7, 5, ['deu_danzig'], { wargoal: ['SOV'], warSupport: 10, atk: 0.02, diplo: { faction: ['SOV', 'Aliados'] } }, 'rifle', { aiSkip: true, excl: ['deu_molotov'], desc: 'Sin pacto con Stalin: objetivo de guerra contra la URSS ya. La URSS se une a los Aliados: si atacas a Polonia, entrará en guerra contra ti.' }),
     F('deu_west', 'Fall Gelb', 6, 6, ['deu_danzig'], { wargoal: ['BEL', 'HOL'], atk: 0.03 }, 'medium_tank', { war: true, desc: 'Ofensiva contra el oeste a través de Bélgica y los Países Bajos.', note: 'Ofensiva del 10 de mayo de 1940 [REAL]: objetivos de guerra contra Bélgica y los Países Bajos.' }),
     F('deu_east', 'Operación Barbarroja', 7, 6, ['deu_danzig'], { wargoal: ['SOV'], manpower: 300 }, 'rifle', { date: [1940, 11, 18], war: true, desc: 'Preparar la gran invasión de la Unión Soviética.', note: 'Directiva 21, 18 de diciembre de 1940 [REAL]. Objetivo de guerra contra la URSS.' })
   ],
@@ -1375,8 +1385,8 @@ const FOCUS_TREES = {
     F('gbr_asw', 'Guerra antisubmarina', 4, 3, ['gbr_carriers'], { navalXp: 30, dock: 1 }, 'cruiser', { desc: 'Escoltas, sónar y aviones de patrulla para proteger los convoyes.' }),
     F('gbr_blitz', 'Aguantar el Blitz', 5, 3, ['gbr_fighter'], { def: 0.1, stability: 10 }, 'fighter', { war: true, desc: 'Resistir los bombardeos sin rendirse.', note: 'Espíritu nacional: +10% de defensa terrestre.' }),
     // Política
-    F('gbr_appease', 'Apaciguamiento', 6, 1, ['gbr_rearm'], { stability: 10, civ: 2 }, 'doctrine', { excl: ['gbr_firm'], desc: 'Ceder ante Hitler para ganar tiempo: más estabilidad y economía, menos preparación.', note: 'Múnich, septiembre de 1938 [REAL].' }),
-    F('gbr_firm', 'Firmeza ante Alemania', 7, 1, ['gbr_rearm'], { warSupport: 15, mil: 1 }, 'doctrine', { aiSkip: true, excl: ['gbr_appease'], desc: 'No más concesiones: el país se prepara para la guerra desde ya.' }),
+    F('gbr_appease', 'Apaciguamiento', 6, 1, ['gbr_rearm'], { stability: 10, civ: 2, diplo: { appease: true } }, 'doctrine', { excl: ['gbr_firm'], desc: 'Ceder ante Hitler para ganar tiempo: más estabilidad y economía. Francia seguirá tu política: no declarará la guerra a Alemania hasta que lo hagas tú.', note: 'Múnich, septiembre de 1938 [REAL].' }),
+    F('gbr_firm', 'Firmeza ante Alemania', 7, 1, ['gbr_rearm'], { warSupport: 15, mil: 1, diplo: { guar: ['ROM', 'GRE'] } }, 'doctrine', { aiSkip: true, excl: ['gbr_appease'], desc: 'No más concesiones: más apoyo a la guerra y garantías a Rumanía y Grecia (si alguien las ataca, entras en guerra).' }),
     F('gbr_guarantee', 'Garantía a Polonia', 6.5, 2, [['gbr_appease', 'gbr_firm']], { wargoal: ['DEU'], stability: 5 }, 'doctrine', { date: [1939, 2, 31], desc: 'Si Alemania ataca a Polonia, habrá guerra: objetivo de guerra contra Alemania.', note: '31 de marzo de 1939 [REAL].' }),
     F('gbr_churchill', 'Gobierno de Churchill', 6.5, 3, ['gbr_guarantee'], { warSupport: 15, stability: 10, pp: 50 }, 'doctrine', { war: true, date: [1940, 4, 10], desc: 'Un gobierno de coalición decidido a luchar hasta el final.', note: '10 de mayo de 1940 [REAL].' }),
     F('gbr_atlantic', 'Carta del Atlántico', 6.5, 4, ['gbr_churchill'], { civ: 2, stability: 5 }, 'convoy', { date: [1941, 7, 14], desc: 'Objetivos comunes con Estados Unidos: más ayuda y confianza.', note: '14 de agosto de 1941 [REAL].' })
@@ -1401,7 +1411,7 @@ const FOCUS_TREES = {
     // Política
     F('fra_guarantee', 'Garantía a Polonia', 5.5, 1, ['fra_plan36'], { wargoal: ['DEU'], warSupport: 10 }, 'doctrine', { date: [1939, 2, 31], desc: 'Si Alemania ataca a Polonia, habrá guerra: objetivo de guerra contra Alemania.', note: '31 de marzo de 1939 [REAL].' }),
     F('fra_brit', 'Alianza firme con Londres', 5, 2, ['fra_guarantee'], { warSupport: 10, def: 0.03 }, 'doctrine', { excl: ['fra_italy'], desc: 'Planes y mando conjuntos con el Reino Unido.', note: 'Espíritu: +3% de defensa.' }),
-    F('fra_italy', 'Atraer a Italia', 6, 2, ['fra_guarantee'], { stability: 5, pp: 40, civ: 1 }, 'doctrine', { aiSkip: true, excl: ['fra_brit'], desc: 'Concesiones a Mussolini para mantener tranquila la frontera de los Alpes.' }),
+    F('fra_italy', 'Atraer a Italia', 6, 2, ['fra_guarantee'], { stability: 5, pp: 40, civ: 1, diplo: { noItaWar: true } }, 'doctrine', { aiSkip: true, excl: ['fra_brit'], desc: 'Concesiones a Mussolini: Italia no entrará en la guerra contra Francia y el Reino Unido.' }),
     F('fra_free', 'Resistir desde el Imperio', 5.5, 3, [['fra_brit', 'fra_italy']], { manpower: 100, def: 0.05 }, 'rifle', { war: true, desc: 'Si cae la metrópoli, seguir la guerra desde las colonias.', note: 'Espíritu: +5% de defensa.' })
   ],
   ITA: [
@@ -1422,10 +1432,10 @@ const FOCUS_TREES = {
     F('ita_bomb', 'Bombarderos torpederos', 5, 2, ['ita_air'], { equip: { nav_bomber: 60 } }, 'nav_bomber', { desc: 'Aviones que atacan barcos con torpedos.' }),
     // Política
     F('ita_axis', 'Eje Roma-Berlín', 6, 1, ['ita_autarky'], { stability: 5, warSupport: 10, pp: 30 }, 'doctrine', { excl: ['ita_stresa'], date: [1936, 9, 25], desc: 'Acercarse a la Alemania de Hitler.', note: 'Protocolo del 25 de octubre de 1936 [REAL].' }),
-    F('ita_stresa', 'Frente de Stresa', 7, 1, ['ita_autarky'], { stability: 10, civ: 2 }, 'doctrine', { aiSkip: true, excl: ['ita_axis'], desc: 'Seguir junto a Francia y el Reino Unido contra Alemania, como en 1935.' }),
+    F('ita_stresa', 'Frente de Stresa', 7, 1, ['ita_autarky'], { stability: 10, civ: 2, diplo: { faction: ['ITA', 'Aliados'] } }, 'doctrine', { aiSkip: true, excl: ['ita_axis'], desc: 'Seguir junto a Francia y el Reino Unido contra Alemania, como en 1935: entras en los Aliados.' }),
     F('ita_albania', 'Ocupar Albania', 6.5, 2, [['ita_axis', 'ita_stresa']], { take: { from: 'ALB', regions: ['AL_NORTH', 'AL_SOUTH'] }, manpower: 30 }, 'rifle', { date: [1939, 3, 7], desc: 'Convertir Albania en un protectorado italiano.', note: 'Invasión del 7 de abril de 1939 [REAL].' }),
-    F('ita_steel', 'Pacto de Acero', 6, 3, ['ita_albania'], { warSupport: 10, research: { doc: 0.1 } }, 'doctrine', { excl: ['ita_nonbel'], date: [1939, 4, 22], desc: 'Alianza militar completa con Alemania.', note: '22 de mayo de 1939 [REAL].' }),
-    F('ita_nonbel', 'No beligerancia', 7, 3, ['ita_albania'], { civ: 2, stability: 10 }, 'doctrine', { aiSkip: true, excl: ['ita_steel'], desc: 'Esperar a ver quién gana antes de entrar en la guerra.', note: 'Postura de Italia de septiembre de 1939 a junio de 1940 [REAL].' }),
+    F('ita_steel', 'Pacto de Acero', 6, 3, ['ita_albania'], { warSupport: 10, research: { doc: 0.1 }, diplo: { faction: ['ITA', 'Eje'] } }, 'doctrine', { excl: ['ita_nonbel'], date: [1939, 4, 22], desc: 'Alianza militar completa con Alemania: entras en el Eje y en sus guerras.', note: '22 de mayo de 1939 [REAL].' }),
+    F('ita_nonbel', 'No beligerancia', 7, 3, ['ita_albania'], { civ: 2, stability: 10, diplo: { faction: ['ITA', 'Neutral'] } }, 'doctrine', { aiSkip: true, excl: ['ita_steel'], desc: 'Esperar a ver quién gana: sales del Eje y nadie te arrastra a una guerra.', note: 'Postura de Italia de septiembre de 1939 a junio de 1940 [REAL].' }),
     F('ita_greece', 'Ultimátum a Grecia', 6, 4, ['ita_steel'], { wargoal: ['GRE'] }, 'doctrine', { date: [1940, 9, 28], desc: 'Exigir bases en Grecia: objetivo de guerra contra Grecia.', note: '28 de octubre de 1940 [REAL].' })
   ],
   SOV: [
@@ -1449,8 +1459,8 @@ const FOCUS_TREES = {
     F('sov_cas', 'Aviones de asalto', 4, 2, ['sov_redair'], { equip: { cas: 120 } }, 'cas', { desc: 'Aviones blindados para atacar a las tropas enemigas.' }),
     F('sov_fleet', 'Flota de alta mar', 4, 3, ['sov_cas'], { dock: 2, navalXp: 25 }, 'battleship', { desc: 'Una gran flota soviética.' }),
     // Política exterior
-    F('sov_pact', 'Pacto con Alemania', 5, 1, ['sov_5yp2'], { wargoal: ['POL'], stability: 5 }, 'doctrine', { excl: ['sov_collective'], date: [1939, 7, 23], desc: 'Pacto de no agresión con Hitler y reparto de Polonia: objetivo de guerra contra Polonia.', note: 'Pacto del 23 de agosto de 1939 [REAL].' }),
-    F('sov_collective', 'Seguridad colectiva', 6, 1, ['sov_5yp2'], { warSupport: 10, def: 0.05, stability: 5 }, 'doctrine', { aiSkip: true, excl: ['sov_pact'], desc: 'Aliarse con Francia y el Reino Unido para frenar a Alemania en vez de pactar con ella.', note: 'Política de Litvínov, 1934–1939 [REAL]. Espíritu: +5% de defensa.' }),
+    F('sov_pact', 'Pacto con Alemania', 5, 1, ['sov_5yp2'], { wargoal: ['POL'], stability: 5, diplo: { pact: 'DEU', days: 660 } }, 'doctrine', { excl: ['sov_collective'], date: [1939, 7, 23], desc: 'Pacto de no agresión con Hitler y reparto de Polonia: objetivo de guerra contra Polonia. Alemania no te atacará mientras dure el pacto.', note: 'Pacto del 23 de agosto de 1939 [REAL].' }),
+    F('sov_collective', 'Seguridad colectiva', 6, 1, ['sov_5yp2'], { warSupport: 10, def: 0.05, stability: 5, diplo: { faction: ['SOV', 'Aliados'] } }, 'doctrine', { aiSkip: true, excl: ['sov_pact'], desc: 'Aliarse con Francia y el Reino Unido: entras en los Aliados. Si Alemania ataca a Polonia, estarás en guerra con ella desde el primer día.', note: 'Política de Litvínov, 1934–1939 [REAL]. Espíritu: +5% de defensa.' }),
     F('sov_winter', 'Guerra de Invierno', 5, 2, ['sov_pact'], { wargoal: ['FIN'] }, 'rifle', { date: [1939, 10, 30], desc: 'Exigir territorio a Finlandia: objetivo de guerra contra Finlandia.', note: '30 de noviembre de 1939 [REAL].' }),
     F('sov_baltic', 'Bases en el Báltico', 5, 3, ['sov_winter'], { take: { from: 'EST', regions: ['EST'] }, take2: { from: 'LAT', regions: ['LAT'] }, take3: { from: 'LIT', regions: ['LIT'] } }, 'doctrine', { date: [1940, 5, 15], desc: 'Ocupar Estonia, Letonia y Lituania sin guerra.', note: 'Ocupación de junio de 1940 [REAL].' }),
     F('sov_bess', 'Besarabia', 5, 4, ['sov_baltic'], { take: { from: 'ROM', regions: ['RO_MOLDAVIA'] } }, 'doctrine', { date: [1940, 5, 28], desc: 'Exigir Besarabia a Rumanía.', note: 'Ultimátum a Rumanía, 28 de junio de 1940 [REAL] (aquí se toma la región entera de Moldavia-Besarabia [APROX.]).' }),
@@ -1588,6 +1598,7 @@ function applyFocus(s, f) {
     else if (k === 'wargoal') for (const c of v) { if (COUNTRIES[c] && !isAtWar(s, s.playerCountry, c) && !s.capitulated[c] && ownedRegions(s, c).length) s.wargoals[c] = { daysLeft: 0 }; }
     else if (k === 'research') { fs.fx.research ||= {}; for (const [c, x] of Object.entries(v)) fs.fx.research[c] = (fs.fx.research[c] || 0) + x; }
     else if (k === 'equip') for (const [e, x] of Object.entries(v)) addEquip(s, e, x, researchedModel(s, s.playerCountry, e));
+    else if (k === 'diplo') applyDiplo(s, v);
     else if (k === 'manpower' || k === 'armyXp' || k === 'navalXp' || k === 'fuel' || STOCK_RESOURCES.includes(k)) n[k] = (n[k] || 0) + v;
   }
 }
@@ -4578,6 +4589,57 @@ function setupLand(s) {
 }
 
 // Declarar la guerra: los aliados de bando del atacado se suman a su defensa
+/* ---------- v45: diplomacia con consecuencias ----------
+   s.diplo = { pacts: {país: día de fin}, guar: [países garantizados por el jugador], appease, noItaWar }. Efectos [DISEÑO]. */
+const DIPLO = { pactPP: 50, pactDays: 720, guarPP: 25, joinPP: 50, leaveStab: -10, breakStab: -15 };
+function diplo(s) { return s.diplo ||= { pacts: {}, guar: [] }; }
+function hasPact(s, c) { return (s.diplo?.pacts?.[c] ?? -1) > s.day; }
+function applyDiplo(s, v) {
+  const d = diplo(s), P = s.playerCountry;
+  if (v.pact) d.pacts[v.pact] = s.day + (v.days || DIPLO.pactDays);
+  if (v.faction) s.factionChanges[v.faction[0]] = v.faction[1];
+  if (v.guar) for (const c of v.guar) if (COUNTRIES[c] && c !== P && !d.guar.includes(c)) d.guar.push(c);
+  if (v.appease) { d.appease = true; if (factionOf(s, 'POL') === 'Aliados' && P !== 'POL') s.factionChanges.POL = 'Neutral'; }   // sin garantía a Polonia
+  if (v.noItaWar) d.noItaWar = true;
+}
+function diploWhyNot(s, c, kind) {
+  const P = s.playerCountry, n = s.nation, fP = factionOf(s, P), fC = factionOf(s, c);
+  if (!COUNTRIES[c] || c === P || s.capitulated[c] || !ownedRegions(s, c).length) return 'No disponible';
+  if (kind === 'pact') {
+    if (isAtWar(s, P, c)) return 'Estáis en guerra';
+    if (hasPact(s, c)) return 'Ya hay pacto';
+    if (fP !== 'Neutral' && fP === fC) return 'Ya sois aliados';
+    if (s.wargoals[c]) return 'Tienes un objetivo de guerra contra él';
+    if (s.atWar.some(([a, b]) => (a === c || b === c) && factionOf(s, a === c ? b : a) === fP && fP !== 'Neutral')) return 'Está en guerra con tu bando';
+    if (n.politicalPower < DIPLO.pactPP) return `Faltan PP (${DIPLO.pactPP})`;
+  } else if (kind === 'guar') {
+    if (MAJORS.includes(c)) return 'Solo países pequeños';
+    if ((s.diplo?.guar || []).includes(c)) return 'Ya garantizado';
+    if (isAtWar(s, P, c)) return 'Estáis en guerra';
+    if (n.politicalPower < DIPLO.guarPP) return `Faltan PP (${DIPLO.guarPP})`;
+  }
+  return '';
+}
+function signPact(s0, c) { if (diploWhyNot(s0, c, 'pact')) return s0; const s = clone(s0); s.nation.politicalPower -= DIPLO.pactPP; diplo(s).pacts[c] = s.day + DIPLO.pactDays; addLog(s, `pacto de no agresión con ${countryName(c)} (${DIPLO.pactDays / 30} meses).`); return s; }
+function guarantee(s0, c) { if (diploWhyNot(s0, c, 'guar')) return s0; const s = clone(s0); s.nation.politicalPower -= DIPLO.guarPP; diplo(s).guar.push(c); addLog(s, `garantizas la independencia de ${countryName(c)}.`); return s; }
+function factionWhyNot(s, f) {
+  const P = s.playerCountry;
+  if (factionOf(s, P) === f) return 'Ya estás en este bando';
+  if (f === 'Neutral') return s.atWar.some(w => w.includes(P)) ? 'No puedes salir en plena guerra' : '';
+  const members = Object.keys(COUNTRIES).filter(c => c !== P && factionOf(s, c) === f && ownedRegions(s, c).length && !s.capitulated[c]);
+  if (!members.length) return 'Ese bando ya no existe';
+  if (members.some(c => isAtWar(s, P, c))) return 'Estás en guerra con uno de sus miembros';
+  if (s.atWar.some(([a, b]) => a !== P && b !== P && ((members.includes(a) && isAtWar(s, P, b)) || (members.includes(b) && isAtWar(s, P, a)))) && false) return '';
+  if (s.nation.politicalPower < DIPLO.joinPP) return `Faltan PP (${DIPLO.joinPP})`;
+  return '';
+}
+function joinFaction(s0, f) {
+  if (factionWhyNot(s0, f)) return s0;
+  const s = clone(s0), P = s.playerCountry;
+  if (f === 'Neutral') s.nation.stability = clamp(s.nation.stability + DIPLO.leaveStab, 0, 100); else s.nation.politicalPower -= DIPLO.joinPP;
+  s.factionChanges[P] = f; addLog(s, f === 'Neutral' ? 'abandonas tu bando y vuelves a ser neutral.' : `entras en el bando ${FACTIONS[f].name}.`);
+  return s;
+}
 function declareWar(s, a, b, ev, text, noAllies) {
   if (a === b || isAtWar(s, a, b) || s.capitulated[a] || s.capitulated[b]) return false;
   s.atWar.push([a, b]);
@@ -4585,7 +4647,10 @@ function declareWar(s, a, b, ev, text, noAllies) {
   if (fb !== 'Neutral' && !noAllies) for (const c of Object.keys(COUNTRIES)) {
     if (c !== b && c !== a && factionOf(s, c) === fb && !s.capitulated[c] && ownedRegions(s, c).length && !isAtWar(s, a, c)) { s.atWar.push([a, c]); joined.push(c); }
   }
-  const P = s.playerCountry, involved = [a, b, ...joined].includes(P);
+  const P = s.playerCountry;
+  if (a !== P && (s.diplo?.guar || []).includes(b) && !isAtWar(s, a, P) && !s.capitulated[P]) { s.atWar.push([a, P]); joined.push(P); }   // v45: garantía del jugador
+  if (a === P && hasPact(s, b)) { delete s.diplo.pacts[b]; s.nation.stability = clamp(s.nation.stability + DIPLO.breakStab, 0, 100); ev.push({ type: 'warn', important: true, text: `Rompes el pacto de no agresión con ${countryName(b)} (${DIPLO.breakStab} estabilidad).` }); }
+  const involved = [a, b, ...joined].includes(P);
   ev.push({ type: involved ? 'warn' : 'info', important: true,
     text: (text || `${countryName(a)} declara la guerra a ${countryName(b)}.`) + (joined.length ? ` Se suman a la defensa: ${joined.map(countryName).join(', ')}.` : '') });
   return true;
@@ -4961,10 +5026,17 @@ function timelineDay(s, ev) {
       peacefulTransfer(s, t, ev);
     } else if (t.type === 'faction') {
       if (t.country === P) continue;
+      if (t.key === 'guarantee' && s.diplo?.appease) continue;   // v45: con apaciguamiento no hay garantía a Polonia
       s.factionChanges[t.country] = t.faction;
       ev.push({ type: 'info', important: true, text: t.text });
     } else if (t.type === 'war') {
       if (t.requiresWar && !isAtWar(s, ...t.requiresWar)) continue;   // solo si ya empezó la guerra que la provoca
+      // v45: consecuencias de la diplomacia del jugador
+      const tg = [t.target, ...(t.alsoTargets || [])];
+      if (tg.includes(P) && hasPact(s, t.actor)) { s.timelineDone.pop(); continue; }   // respeta el pacto hasta que caduca
+      if (t.key === 'fra_war' && P === 'GBR' && s.diplo?.appease && !isAtWar(s, 'GBR', 'DEU')) { s.timelineDone.pop(); continue; }   // Francia sigue al Reino Unido
+      if (t.key === 'ita_war' && s.diplo?.noItaWar) { ev.push({ type: 'good', important: true, text: 'Italia se mantiene fuera de la guerra gracias a tu acercamiento.' }); continue; }
+      if (factionOf(s, t.actor) !== 'Neutral' && factionOf(s, t.actor) === factionOf(s, t.target)) continue;   // no ataca a un aliado de bando
       const targets = [t.target, ...(t.alsoTargets || [])].filter(x => ownedRegions(s, x).length && !s.capitulated[x]);
       if (!targets.length) continue;
       if (t.joinFaction) s.factionChanges[t.actor] = t.joinFaction;
@@ -8003,8 +8075,9 @@ function empireHtml() {
   const occ = occupiedRegionIds(state);
   const disp = Object.keys(state.regions).filter(id => state.regions[id].disputed);
   const stabMod = stabilityResistanceModifier(n.stability);
-  const seg = `<div class="seg">${[['nation', 'Nación'], ['focus', 'Focos nacionales']].map(([k, l]) => `<button class="${(ui.empSec || 'nation') === k ? 'on' : ''}" data-act="empsec" data-v="${k}">${l}</button>`).join('')}</div>`;
+  const seg = `<div class="seg">${[['nation', 'Nación'], ['focus', 'Focos nacionales'], ['diplo', 'Diplomacia']].map(([k, l]) => `<button class="${(ui.empSec || 'nation') === k ? 'on' : ''}" data-act="empsec" data-v="${k}">${l}</button>`).join('')}</div>`;
   $('app')?.classList.toggle('focus-wide', ui.tab === 'empire' && ui.empSec === 'focus' && sheetKind !== 'empire');
+  if (ui.empSec === 'diplo' && sheetKind !== 'empire') return `<div class="frow"><h2>${countryDot(state.playerCountry)} ${c.name}</h2>${seg}</div>${state.armies ? diplomacyPanelHtml() : '<div class="empty">Sin diplomacia en este escenario.</div>'}`;
   if (ui.empSec === 'focus' && sheetKind !== 'empire') return `<div class="frow"><h2>${countryDot(state.playerCountry)} ${c.name}</h2>${seg}</div>${focusBannerHtml()}${focusTreeHtml()}`;
   return `
     <h2>${countryDot(state.playerCountry)} ${c.name}</h2>
@@ -8023,7 +8096,7 @@ function empireHtml() {
     <div class="kv"><span>Equipo en reserva (lotes)</span><span>${Object.entries(EQUIPMENT).map(([k, e]) => `${e.name.replace('Equipo de ', '')} ${fmt1(state.equipment[k])}`).join(' · ')}</span></div>
     <div class="section">En guerra con</div>
     <div class="btn-list">${enemies.length ? enemies.map(e => `<span class="tag">${countryDot(e)}${countryName(e)}</span>`).join('') : '<span class="empty">Ningún país. Solo puedes ocupar regiones de países con los que estés en guerra.</span>'}</div>
-    ${state.armies ? diplomacyHtml() : ''}
+    ${state.armies && sheetKind === 'empire' ? diplomacyHtml() : ''}
     <div class="section">Regiones ocupadas (${occ.length})</div>
     ${occ.map(id => { const r = getRegion(state, id), eff = garrisonEfficiency(state, id); return `<div class="card tap" data-go="${id}"><div class="row"><b>${r.name}</b>${eff >= 1 - 1e-9 ? '<span class="tag ok">Guarnición 100%</span>' : `<span class="tag bad">Guarnición ${Math.round(eff * 100)}%</span>`}</div>
       ${bar(`Resistencia (objetivo ${fmt1(resistanceTarget(state, id))})`, r.resistance, resColor(r.resistance), RES_MARKS)}${bar('Cumplimiento', r.compliance, 'var(--good)', COMP_MARKS)}<div class="mut">${LAWS[r.law].name}</div></div>`; }).join('') || '<div class="empty">Ninguna</div>'}
@@ -8087,6 +8160,7 @@ function menuHtml() {
 let sheetKind = null;
 function openSheet(kind, html) {
   sheetKind = kind;
+  $('sheet').classList.toggle('wide', kind === 'divdesign');
   $('sheet-body').innerHTML = html;
   $('sheet').scrollTop = 0;
   $('sheet').classList.add('open');
@@ -8149,21 +8223,28 @@ function toast(msg, type) {
 
 /* ---------- v16: diseñador de divisiones e investigación (UI) ---------- */
 // Símbolos de batallón dibujados con código (estilo de mapa militar genérico)
+// v45: iconos de batallón propios al estilo de los contadores de HOI4: ficha de color por tipo (infantería, apoyo de línea,
+// blindados, apoyo) con un pictograma dibujado a mano: casco, caballo, camión, cañón, antitanque, antiaéreo, tanques, pala y prismáticos.
+const BAT_TILE = { inf: '#55603f', art: '#6e5236', arm: '#3f5f4c', sup: '#4d535d' };
+const BAT_PICTO = {
+  helmet: '<path d="M7 15c0-5.2 3.8-8.6 9-8.6s9 3.4 9 8.6z"/><path d="M4 15.2h24v2.2H4z"/><path d="M11 12.4h10" stroke="#00000055" stroke-width="1"/>',
+  horse: '<path d="M10 20l2.5-7c-1.6-1.2-2.4-3-2-5l5-3.6 1.4-2 .8 2.2c3 1 5 3 6.2 6l-2.6 1.4-2.4-1.6-1.2 2.4 3.4 7.2z"/><circle cx="16.6" cy="7.4" r=".9" fill="#00000088"/>',
+  truck: '<path d="M3 9h16v8H3zM19 11h6l3.5 3.5V17H19z"/><circle cx="8" cy="18.5" r="2.4"/><circle cx="23" cy="18.5" r="2.4"/><path d="M21 12.2h3.4l2 2H21z" fill="#00000055"/>',
+  cannon: '<path d="M9 14.5L27 5l1 1.9L10.6 16.8z"/><path d="M6 13h9l2 3.5H5z"/><circle cx="11" cy="17.5" r="3.4"/><circle cx="11" cy="17.5" r="1.2" fill="#00000077"/><path d="M12 17l-9 3.4.6 1.2 9.4-3z"/>',
+  atgun: '<path d="M10 11.6h19v1.8H10z"/><path d="M8 8h6v9H8z"/><circle cx="11" cy="18" r="3"/><path d="M11 17l-8 3 .6 1.2 8.4-2.8z"/><path d="M4 6l3 2" stroke="currentColor" stroke-width="1.2"/>',
+  aagun: '<path d="M14 13L24 2.5l1.6 1.4L15.6 14.6z"/><path d="M16.6 14L27 4.6l1.2 1.3L17.8 15.6z"/><rect x="10" y="12.5" width="9" height="5" rx="1.5"/><path d="M5 21l10-3.6L25 21v1.2H5z"/>',
+  ltank: '<rect x="6" y="14" width="20" height="5.6" rx="2.8"/><path d="M8 11h15l2 3H7z"/><rect x="12" y="7.6" width="7" height="4" rx="1.4"/><path d="M19 9h7v1.3h-7z"/>',
+  mtank: '<rect x="3" y="14.4" width="26" height="6.4" rx="3.2"/><path d="M5 10.6h21l3.4 3.8H3.4z"/><path d="M10.4 6.2h10l2 4.4H8.6z"/><path d="M22 7.4h9v1.7h-9z"/>',
+  shovel: '<path d="M8 21L20 9l1.6 1.6L9.6 22.6z"/><path d="M20 6.6c2.8-2.2 7-2.2 8 0s-.8 5.4-3 7l-4.4-2.6z"/><path d="M5 8.4l7 .2M8.4 5.2v6.4" stroke="currentColor" stroke-width="1.6"/>',
+  binoc: '<rect x="6" y="7.6" width="8.6" height="11" rx="3.6"/><rect x="17.4" y="7.6" width="8.6" height="11" rx="3.6"/><rect x="13" y="10" width="6" height="3.4"/><circle cx="10.3" cy="15" r="2.2" fill="#00000066"/><circle cx="21.7" cy="15" r="2.2" fill="#00000066"/>'
+};
+const BAT_LOOK = { inf: ['inf', 'helmet'], cav: ['inf', 'horse'], mot: ['inf', 'truck'], art: ['art', 'cannon'], at: ['art', 'atgun'], aa: ['art', 'aagun'],
+  lt: ['arm', 'ltank'], mt: ['arm', 'mtank'], eng: ['sup', 'shovel'], rec: ['sup', 'binoc'] };
 function batIcon(k, size = 28) {
-  const b = (inner) => `<svg class="bat-ico" viewBox="0 0 28 20" width="${size}" height="${size * 20 / 28}"><rect x="1" y="1" width="26" height="18" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"/>${inner}</svg>`;
-  switch (k) {
-    case 'inf': return b('<path d="M1 1L27 19M27 1L1 19" stroke="currentColor" stroke-width="1.4"/>');
-    case 'cav': return b('<path d="M1 19L27 1" stroke="currentColor" stroke-width="1.6"/>');
-    case 'mot': return b('<path d="M1 1L27 19M27 1L1 19" stroke="currentColor" stroke-width="1.4"/><circle cx="9" cy="16" r="1.8" fill="currentColor"/><circle cx="19" cy="16" r="1.8" fill="currentColor"/>');
-    case 'art': return b('<circle cx="14" cy="10" r="3.2" fill="currentColor"/>');
-    case 'at':  return b('<path d="M4 18L14 3L24 18" fill="none" stroke="currentColor" stroke-width="1.6"/>');
-    case 'aa':  return b('<path d="M4 18Q14 -2 24 18" fill="none" stroke="currentColor" stroke-width="1.6"/>');
-    case 'lt':  return b('<rect x="6" y="6" width="16" height="8" rx="4" fill="none" stroke="currentColor" stroke-width="1.6"/>');
-    case 'mt':  return b('<rect x="5" y="5" width="18" height="10" rx="5" fill="currentColor" opacity=".85"/>');
-    case 'eng': return b('<path d="M6 14V7H22V14M14 7V14" fill="none" stroke="currentColor" stroke-width="1.6"/>');
-    case 'rec': return b('<path d="M1 19L27 1" stroke="currentColor" stroke-width="1.6"/><circle cx="21" cy="14" r="1.8" fill="currentColor"/>');
-    default:    return b('');
-  }
+  const [tile, pic] = BAT_LOOK[k] || ['sup', null];
+  const badge = k === 'mot' ? '<path d="M18.5 3.5l4 2.5-4 2.5z" fill="#e8dfc4"/>' : '';
+  return `<svg class="bat-ico" viewBox="0 0 32 24" width="${size}" height="${size * 24 / 32}"><rect x=".6" y=".6" width="30.8" height="22.8" rx="3.2" fill="${BAT_TILE[tile]}" stroke="#0008" stroke-width="1"/>
+    <rect x="1.6" y="1.6" width="28.8" height="2.2" rx="1" fill="#ffffff22"/><g fill="#e8dfc4" color="#e8dfc4" transform="${k === 'mot' ? 'translate(0,1)' : ''}">${pic ? BAT_PICTO[pic] : ''}</g>${badge}</svg>`;
 }
 function batName(k) { return (BATTALIONS[k] || SUPPORT_COMPANIES[k])?.name || '—'; }
 function divLine(d) {
@@ -8227,25 +8308,37 @@ function divDesignerHtml() {
         const wrong = !sup && colGroup && BATTALIONS[k].group !== colGroup, dup = sup && d.sup.some((x, j) => x === k && j !== d.pick.i);
         const st = sup ? null : batStats(state, P, k);
         const why = locked ? `Requiere «${TECHS[def.tech].name}»` : wrong ? `Esta columna es de ${BAT_GROUPS[colGroup].toLowerCase()}` : dup ? 'Ya está en la división' : '';
-        return `<button class="opt" data-act="ddset" data-v="${k}"${why ? ' disabled' : ''}><b>${batIcon(k)} ${def.name}</b>
+        return `<button class="opt" data-act="ddset" data-v="${k}"${why ? ' disabled' : ''}><b>${batIcon(k, 44)} ${def.name}</b>
           <small>${why || (sup ? `${def.fx} · PV ${def.hp} · org. ${def.org} · ${def.mp} hombres` : `ancho ${st.width} · ataque ${fmt1(st.soft)}/${fmt1(st.hard)} · defensa ${fmt1(st.def)} · penetración ${fmt1(st.brk)} · blindaje ${fmt1(st.armor)} · perforación ${fmt1(st.pierce)} · org. ${st.org}`)}</small></button>`;
       }).join('')}
       <button class="opt" data-act="ddset" data-v=""><b>Vaciar casilla</b></button>`;
   }
   const st = divStats(state, P, d), why = validTemplate(state, P, d), cost = tplChangeCost(state, d), xp = state.nation.armyXp || 0;
-  const cell = (k, act, i) => `<button class="dd-cell ${k ? 'full' : ''}" data-act="${act}" data-i="${i}">${k ? `${batIcon(k, 26)}<small>${(BATTALIONS[k] || SUPPORT_COMPANIES[k]).name}</small>` : '<small>+</small>'}</button>`;
-  let h = `<div class="row" style="margin-bottom:8px"><b>Diseñador de divisiones</b><span class="mut">exp. ejército ${fmt1(xp)}</span></div>
+  const cell = (k, act, i) => `<button class="dd-cell ${k ? 'full' : ''}" data-act="${act}" data-i="${i}">${k ? `${batIcon(k, 40)}<small>${(BATTALIONS[k] || SUPPORT_COMPANIES[k]).name}</small>` : '<small>+</small>'}</button>`;
+  const o = d.id && state.divTemplates[d.id] ? divStats(state, P, state.divTemplates[d.id]) : null;
+  const delta = (k, v) => { if (!o || typeof v !== 'number') return ''; const x = v - (o[k] || 0); if (Math.abs(x) < 0.05) return ''; const good = ['width', 'mp', 'train'].includes(k) ? x < 0 : x > 0; return ` <em class="${good ? 'pos' : 'neg'}">${x > 0 ? '+' : ''}${fmt1(x)}</em>`; };
+  const row = (l, k, v, fmtv) => `<tr><td>${l}</td><td><b>${fmtv ?? fmt1(v)}</b>${delta(k, v)}</td></tr>`;
+  const eqRows = Object.entries(st.eq).filter(([, v]) => v > 0).map(([k, v]) => { const have = state.equipment[k] || 0;
+    return `<tr><td>${pic(EQUIP_ART[k], ICON_COLOR[EQUIP_GROUP[k]], 30, 20)} ${EQUIPMENT[k].name}</td><td><b>${fmt1(v)}</b> <small class="${have < v ? 'neg' : 'mut'}">(tienes ${fmt(have)})</small></td></tr>`; }).join('');
+  let h = `<div class="row" style="margin-bottom:6px"><b>Diseñador de divisiones</b><span class="mut">exp. ejército ${fmt1(xp)}</span></div>
+    <div class="dd-wrap"><div class="dd-left">
     <label class="mut" for="dd-name">Nombre</label><input id="dd-name" class="dd-name" maxlength="30" value="${d.name.replace(/"/g, '&quot;')}">
     <div class="section">Batallones (5 columnas × 5)</div>
     <div class="dd-grid">${Array.from({ length: DIV.cols }, (_, c) => `<div class="dd-col">${Array.from({ length: DIV.rows }, (_, r) => cell(d.bats[c * DIV.rows + r], 'ddbat', c * DIV.rows + r)).join('')}</div>`).join('')}</div>
     <div class="section">Compañías de apoyo</div>
     <div class="dd-grid">${d.sup.map((k, i) => `<div class="dd-col">${cell(k, 'ddsup', i)}</div>`).join('')}</div>
-    <div class="section">Estadísticas</div>
-    <div class="grid3">
-      ${[['Ancho', st.width], ['Ataque blando', st.soft], ['Ataque duro', st.hard], ['Defensa', st.def], ['Penetración', st.brk], ['Organización', st.org], ['PV', st.hp], ['Dureza', Math.round(st.hardness * 100) + '%'], ['Blindaje', st.armor], ['Perforación', st.pierce], ['Velocidad', st.speed + ' km/h'], ['Entrenamiento', st.train + ' d']]
-        .map(([l, v]) => `<div class="stat"><div class="lbl">${l}</div><div class="val">${typeof v === 'number' ? fmt1(v) : v}</div></div>`).join('')}
-    </div>
-    <div class="note">Costo por división: ${divCostLine(st)}. Ancho de combate del frente: llanura ${TERRAIN.plains.width}, bosque ${TERRAIN.forest.width}, colinas ${TERRAIN.hills.width}, montaña ${TERRAIN.mountain.width}, urbano ${TERRAIN.urban.width} (por provincia; cada región ≈ ${LAND.widthScale} provincias).</div>
+    </div><div class="dd-right">
+    <table class="dd-stats"><tr><th colspan="2">Combate</th></tr>
+      ${row('Organización', 'org', st.org)}${row('Vida (PV)', 'hp', st.hp)}${row('Ataque suave', 'soft', st.soft)}${row('Ataque duro', 'hard', st.hard)}
+      ${row('Defensa', 'def', st.def)}${row('Penetración', 'brk', st.brk)}${row('Blindaje', 'armor', st.armor)}${row('Perforación', 'pierce', st.pierce)}
+      ${row('Dureza', 'hardness', st.hardness * 100, Math.round(st.hardness * 100) + '%')}
+      <tr><th colspan="2">General</th></tr>
+      ${row('Ancho de combate', 'width', st.width)}${row('Velocidad', 'speed', st.speed, fmt1(st.speed) + ' km/h')}${row('Mano de obra', 'mp', st.mp, fmt1(st.mp) + 'k')}${row('Entrenamiento', 'train', st.train, st.train + ' días')}
+      <tr><th colspan="2">Equipo necesario</th></tr>${eqRows || '<tr><td colspan="2" class="mut">—</td></tr>'}
+    </table>
+    ${o ? '<div class="mut" style="font-size:14px">Verde/rojo: cambio respecto a la plantilla guardada.</div>' : ''}
+    </div></div>
+    <div class="note">Ancho de combate del frente: llanura ${TERRAIN.plains.width}, bosque ${TERRAIN.forest.width}, colinas ${TERRAIN.hills.width}, montaña ${TERRAIN.mountain.width}, urbano ${TERRAIN.urban.width}. Ataque suave: contra infantería; ataque duro: contra tanques; la penetración contra la defensa del enemigo decide cuánto daño recibes al atacar.</div>
     ${d.id && tplInUse(state, d.id) ? '<div class="note">Las divisiones con esta plantilla cambian al guardar: pierden la fuerza de los batallones nuevos y la reponen con equipo.</div>' : ''}
     <button class="big gold" data-act="ddsave"${why || xp < cost || !cost ? ' disabled' : ''}>${why || (!cost ? 'Sin cambios' : xp < cost ? `Faltan ${fmt1(cost - xp)} de experiencia` : `Guardar (${cost} exp.)`)}</button>
     ${d.id ? `<button class="danger" data-act="dddelete"${tplInUse(state, d.id) || playerTemplates(state).length <= 1 ? ' disabled' : ''}>Borrar plantilla${tplInUse(state, d.id) ? ' (en uso)' : ''}</button>` : ''}`;
@@ -9083,6 +9176,23 @@ function landArmyHtml() {
   h += `<div class="section">Dónde están</div>${stacks.map(({ id, a }) => `<div class="alert"><div class="txt">${REGION_BY_ID[id].name}<small>${compText(state, P, a)}</small><small>fuerza ${Math.round(a.hp / a.n * 100)}% · org. ${Math.round(a.org * 100)}%${supplyRatio(state, P, id) < 0.995 ? ` · <span style="color:${supplyRatio(state, P, id) < 0.5 ? 'var(--bad)' : 'var(--warn)'}">suministro ${Math.round(supplyRatio(state, P, id) * 100)}%</span>` : ''}${inBattleFrom(state, id, P) ? ' · atacando' : ''}</small></div><button data-go="${id}">Ver</button></div>`).join('') || '<div class="empty">No tienes divisiones.</div>'}`;
   return h;
 }
+function diplomacyPanelHtml() {
+  const P = state.playerCountry, d = state.diplo || { pacts: {}, guar: [] }, fP = factionOf(state, P);
+  const alive = (c) => ownedRegions(state, c).length && !state.capitulated[c];
+  const facs = ['Aliados', 'Eje', 'Comintern'].map(f => { const mem = Object.keys(COUNTRIES).filter(c => alive(c) && factionOf(state, c) === f), why = factionWhyNot(state, f);
+    return `<div class="dp-fac" style="border-color:${FACTIONS[f].color}"><div class="row"><b style="color:${FACTIONS[f].color}">${FACTIONS[f].name}</b>${fP === f ? '<span class="tag ok">Tu bando</span>' : `<button data-act="dipjoin" data-v="${f}"${why ? ' disabled' : ''}>${why || `Unirse (${DIPLO.joinPP} PP)`}</button>`}</div>
+      <div class="dp-mem">${mem.map(c => `<span class="tag${isAtWar(state, P, c) ? ' bad' : ''}">${countryDot(c)}${countryName(c)}</span>`).join('') || '<span class="mut">sin miembros</span>'}</div></div>`; }).join('');
+  const pacts = Object.entries(d.pacts || {}).filter(([, u]) => u > state.day);
+  return `<div class="section">Bandos</div><div class="note">Si alguien declara la guerra a un miembro de tu bando, entras en esa guerra. Salir de un bando: ${DIPLO.leaveStab} estabilidad.</div>
+    <div class="dp-facs">${facs}</div>${fP !== 'Neutral' ? `<button data-act="dipjoin" data-v="Neutral"${factionWhyNot(state, 'Neutral') ? ' disabled' : ''}>${factionWhyNot(state, 'Neutral') || 'Volver a ser neutral'}</button>` : ''}
+    <div class="section">Tus acuerdos</div>
+    ${pacts.map(([c, u]) => `<div class="alert"><div class="txt">🤝 Pacto de no agresión con ${countryName(c)}<small>no te declarará la guerra hasta dentro de ${u - state.day} días · romperlo: ${DIPLO.breakStab} estabilidad</small></div></div>`).join('')}
+    ${(d.guar || []).filter(alive).map(c => `<div class="alert"><div class="txt">🛡 Garantía a ${countryName(c)}<small>si alguien lo ataca, entras en guerra con el agresor</small></div></div>`).join('')}
+    ${d.appease ? '<div class="alert"><div class="txt">Apaciguamiento<small>Francia no declarará la guerra a Alemania hasta que lo hagas tú</small></div></div>' : ''}
+    ${d.noItaWar ? '<div class="alert"><div class="txt">Acercamiento a Italia<small>Italia no entrará en la guerra</small></div></div>' : ''}
+    ${!pacts.length && !(d.guar || []).length && !d.appease && !d.noItaWar ? '<div class="empty">Ningún acuerdo. Firma pactos o garantías abajo, o elige focos de política exterior.</div>' : ''}
+    ${diplomacyHtml()}`;
+}
 function diplomacyHtml() {
   const P = state.playerCountry;
   const list = Object.keys(COUNTRIES).filter(c => c !== P && ownedRegions(state, c).length && !state.capitulated[c])
@@ -9096,7 +9206,9 @@ function diplomacyHtml() {
         : g ? `<button data-act="declarewar" data-v="${c}">Declarar la guerra</button>`
         : canJustify(state, c) ? `<button data-act="justify" data-v="${c}">Justificar (${LAND.justifyPP} PP)</button>`
         : `<span class="mut">${factionOf(state, c) === factionOf(state, P) && factionOf(state, P) !== 'Neutral' ? 'Aliado' : `faltan PP`}</span>`;
-      return `<div class="alert"><div class="txt">${countryDot(c)} ${countryName(c)}<small>${FACTIONS[factionOf(state, c)].name} · ${countryDivisions(state, c)} div. · ${ownedRegions(state, c).length} estados</small></div>${act}</div>`;
+      const pw = diploWhyNot(state, c, 'pact'), gw = diploWhyNot(state, c, 'guar');
+      const ally = factionOf(state, c) === factionOf(state, P) && factionOf(state, P) !== 'Neutral', extra = war || ally ? '' : `${hasPact(state, c) ? '<span class="tag ok">🤝 Pacto</span>' : `<button data-act="dippact" data-v="${c}"${pw ? ` disabled title="${pw}"` : ''}>🤝 Pacto (${DIPLO.pactPP})</button>`}${MAJORS.includes(c) ? '' : (state.diplo?.guar || []).includes(c) ? '<span class="tag ok">🛡</span>' : `<button data-act="dipguar" data-v="${c}"${gw ? ` disabled title="${gw}"` : ''}>🛡 Garantizar (${DIPLO.guarPP})</button>`}`;
+      return `<div class="alert"><div class="txt">${countryDot(c)} ${countryName(c)}<small>${FACTIONS[factionOf(state, c)].name} · ${countryDivisions(state, c)} div. · ${ownedRegions(state, c).length} estados</small></div><div class="dp-act">${extra}${act}</div></div>`;
     }).join('')}`;
 }
 function gameOverHtml() {
@@ -9602,6 +9714,9 @@ function onAct(el) {
     /* --- Producción (1C) --- */
     case 'prodtab': ui.prodTab = v; return renderProduction();
     case 'tradeopen': return openSheet('trade', tradeSheetHtml());
+    case 'dippact': { const next = signPact(state, v); if (next === state) return toast(diploWhyNot(state, v, 'pact'), 'warn'); toast(`Pacto de no agresión con ${countryName(v)}`, 'good'); return commit(next); }
+    case 'dipguar': { const next = guarantee(state, v); if (next === state) return toast(diploWhyNot(state, v, 'guar'), 'warn'); toast(`Garantizas a ${countryName(v)}`, 'good'); return commit(next); }
+    case 'dipjoin': { const next = joinFaction(state, v); if (next === state) return toast(factionWhyNot(state, v), 'warn'); toast(v === 'Neutral' ? 'Ahora eres neutral' : `Te unes a los ${v}`, 'good'); return commit(next); }
     case 'grppick': { const id2 = ui.planSel, a = armyAt(state, id2, state.playerCountry); if (!a) return;
       if (ui.divPick?.id === id2 && ui.divPick.gk === v) { ui.divPick = null; return refresh(); }
       ui.divPick = { id: id2, t: { ...grp(a)[v] }, gk: v }; const gen = genByKey(v);
