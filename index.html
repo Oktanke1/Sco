@@ -392,6 +392,8 @@
   .lg-top { display: flex; gap: 8px; align-items: center; } .lg-top b { display: block; font-size: 15px; } .lg-big { font-size: 22px; font-weight: 700; margin-right: 4px; } .lg-top small { color: var(--muted); font-size: 14px; }
   .lg-bar { height: 5px; background: #3a2a2a; border-radius: 3px; margin: 4px 0; overflow: hidden; } .lg-bar i { display: block; height: 100%; background: #7fd36b; }
   .lg-card .kv { padding: 1px 0; font-size: 14px; } .lg-st { margin-top: 3px; font-size: 14px; color: #cfd8c0; } .lg-card.bad .lg-st { color: #ff8a80; } .lg-card.warn .lg-st { color: #f0c75a; }
+  .tens { display: flex; align-items: center; gap: 8px; font-weight: 700; } .tens-bar { position: relative; flex: 1; height: 12px; border-radius: 6px; background: rgba(255,255,255,.08); overflow: hidden; }
+  .tens-bar i { position: absolute; left: 0; top: 0; bottom: 0; } .tens-bar b { position: absolute; top: 0; bottom: 0; width: 2px; background: rgba(0,0,0,.6); }
   .dp-facs { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px; } .dp-fac { border: 1px solid; border-left-width: 5px; border-radius: 10px; padding: 6px 8px; }
   .dp-mem { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; } .dp-act { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; } .dp-act button { min-height: 44px; font-size: 14px; padding: 0 8px; }
   .fexcl { fill: #d26a5f; font-size: 18px; text-anchor: middle; font-weight: 700; }
@@ -785,8 +787,8 @@ const START_DATES = {
   '1936': { label: '1 de enero de 1936', year: 1936, utc: Date.UTC(1936, 0, 1), wars: [],
     lead: 'Paz en Europa. Austria, Checoslovaquia y Albania son independientes.',
     owners: { DE_AUSTRIA: 'AUT', CZ_BOHMEN: 'CZE', SK: 'CZE', AL_NORTH: 'ALB', AL_SOUTH: 'ALB' },
-    factions: { POL: 'Neutral', ITA: 'Neutral' } },   // [NO VERIFICADO] Polonia sin bando hasta la garantía (marzo de 1939); Italia fuera de la guerra hasta junio de 1940
-  '1939': { label: '1 de enero de 1939', year: 1939, utc: Date.UTC(1939, 0, 1), wars: [],
+    tension: 5, factions: { POL: 'Neutral', ITA: 'Neutral' } },   // [NO VERIFICADO] Polonia sin bando hasta la garantía (marzo de 1939); Italia fuera de la guerra hasta junio de 1940
+  '1939': { label: '1 de enero de 1939', year: 1939, utc: Date.UTC(1939, 0, 1), wars: [], tension: 30,   // v46 [DISEÑO] tras Austria y Múnich
     lead: 'Alemania ya tiene Austria y los Sudetes. Checoslovaquia y Albania siguen independientes.',
     owners: { CZ_BOHMEN: 'CZE', SK: 'CZE', AL_NORTH: 'ALB', AL_SOUTH: 'ALB' },
     factions: { POL: 'Neutral', ITA: 'Neutral' } },
@@ -1036,6 +1038,7 @@ const LAND = {
   mudAttack: 0.6,           // [DISEÑO] v25: barro (rasputitsa): del 10 oct al 20 nov y en abril, atacar en Europa del Este rinde 60%
   mudMove: 1.6,             // [DISEÑO] v25: y moverse hacia allí cuesta 1,6 veces más
   homeDefense: 1.15,
+  lastStand: 0.5,     // v46 [DISEÑO] defensa desesperada: hasta +50% de defensa en tus estados propios según lo cerca que estés de capitular
   depthPenalty: 0.07, depthFree: 2, depthMin: 0.5,   // [DISEÑO] v28: −7% por cada estado más allá de 2 desde casa (mínimo 50%)
   digMax: 0.25, digDays: 20, // [DISEÑO] v25: atrincheramiento: hasta +25% de defensa tras 20 días sin atacar (en HOI4 el mecanismo existe [REAL]; los números son propios)
   surpriseDef: 0.95,
@@ -1079,7 +1082,7 @@ const REGION_DEFENSE = {
 // [DISEÑO] Calidad del ejército (doctrina y mandos; la tecnología ya la da la investigación). [APROX.] orden relativo.
 const ARMY_QUALITY = { DEU: 1.25, GBR: 1.05, FRA: 1.0, FIN: 1.1, SOV: 0.9, ITA: 0.8, POL: 0.85, default: 0.85 };
 // [DISEÑO] el Ejército Rojo mejora con la guerra (purgas superadas, nuevas armas)
-const ARMY_QUALITY_BY_YEAR = { SOV: { 1942: 1.05, 1943: 1.15, 1944: 1.25 }, DEU: { 1944: 1.15 } };   // v26: mejora soviética más gradual (antes 1,05 en 1942 y 1,2 en 1943)
+const ARMY_QUALITY_BY_YEAR = { SOV: { 1942: 1.05, 1943: 1.2, 1944: 1.3 }, DEU: { 1944: 1.1 } };   // v46: el Ejército Rojo gana más en 1943–44 y Alemania se desgasta (antes 1,15/1,25 y 1,15)
 function gameYear(s) { return s ? new Date(startDef(s).utc + s.day * 86400000).getUTCFullYear() : 1939; }
 function armyQuality(c, s) {
   let q = ARMY_QUALITY[c] ?? ARMY_QUALITY.default;
@@ -4504,7 +4507,7 @@ function landExchange(s, owner, from, to, att, defs, W, rA = 1, rD = 1) {
   for (const d of defs) {
     const st = stackStats(s, d.c, d.a), w = d.a.hp / Math.max(1e-9, defHp);
     for (const k of Object.keys(SD)) SD[k] += st[k] * w;
-    defQ += armyQuality(d.c, s) * supplyEff(supplyRatio(s, d.c, to)) * cmdDef(s, d.c, to) * surpriseDef(s, owner, d.c) * depthFactor(s, d.c, to) * (1 + countryFocusFx(s, d.c, 'def')) * (s.regions[to].coreOf === d.c ? LAND.homeDefense : 1) * (surpriseDef(s, owner, d.c) < 1 ? 1 : 1 + LAND.digMax * (d.a.dig || 0)) * w;   // v26: sorprendido = sin atrincherar   // v25: defensa de la patria
+    defQ += armyQuality(d.c, s) * supplyEff(supplyRatio(s, d.c, to)) * cmdDef(s, d.c, to) * surpriseDef(s, owner, d.c) * depthFactor(s, d.c, to) * (1 + countryFocusFx(s, d.c, 'def')) * (s.regions[to].coreOf === d.c ? LAND.homeDefense * lastStand(s, d.c) : 1) * (surpriseDef(s, owner, d.c) < 1 ? 1 : 1 + LAND.digMax * (d.a.dig || 0)) * w;   // v26: sorprendido = sin atrincherar   // v25: defensa de la patria
   }
   const engA = Math.min(att.hp, W.total / W.k / Math.max(1, SA.width));
   const engD = Math.min(defHp, W.total / Math.max(1, SD.width)) / W.k;
@@ -4629,6 +4632,7 @@ function factionWhyNot(s, f) {
   const members = Object.keys(COUNTRIES).filter(c => c !== P && factionOf(s, c) === f && ownedRegions(s, c).length && !s.capitulated[c]);
   if (!members.length) return 'Ese bando ya no existe';
   if (members.some(c => isAtWar(s, P, c))) return 'Estás en guerra con uno de sus miembros';
+  if (isDemocracy(P) && tension(s) < TENSION.demJoin && !s.atWar.some(w => w.includes(P))) return `Tu parlamento exige tensión ${TENSION.demJoin}%`;
   if (s.atWar.some(([a, b]) => a !== P && b !== P && ((members.includes(a) && isAtWar(s, P, b)) || (members.includes(b) && isAtWar(s, P, a)))) && false) return '';
   if (s.nation.politicalPower < DIPLO.joinPP) return `Faltan PP (${DIPLO.joinPP})`;
   return '';
@@ -4640,9 +4644,23 @@ function joinFaction(s0, f) {
   s.factionChanges[P] = f; addLog(s, f === 'Neutral' ? 'abandonas tu bando y vuelves a ser neutral.' : `entras en el bando ${FACTIONS[f].name}.`);
   return s;
 }
+/* ---------- v46: tensión mundial (0–100) ----------
+   Sube con cada anexión, cesión, justificación, declaración de guerra y capitulación; baja muy despacio en paz.
+   Las democracias necesitan tensión para justificar guerras y entrar en bandos; su apoyo a la guerra sube con ella. Valores [DISEÑO]. */
+const TENSION = { annex: 8, take: 5, justify: 3, war: 7, capitulate: 4, decay: 0.02, demJustify: 50, demJoin: 25, warSupportPer: 0.3,
+  marks: [[25, 'Europa se inquieta'], [50, 'Las democracias se rearman'], [75, 'El mundo al borde de la guerra total']] };
+function tension(s) { return s.tension ?? startDef(s).tension ?? 0; }
+function isDemocracy(c) { return PLAYABLE[c]?.ideology === 'democracy'; }
+function addTension(s, x, why, ev) {
+  const t0 = tension(s), t1 = clamp(t0 + x, 0, 100); s.tension = t1;
+  if (x > 0) { (s.tensionLog ||= []).unshift({ day: s.day, x, why }); s.tensionLog.length = Math.min(s.tensionLog.length, 8);
+    if (isDemocracy(s.playerCountry)) s.nation.warSupport = clamp(s.nation.warSupport + x * TENSION.warSupportPer, 0, 100); }
+  for (const [m, txt] of TENSION.marks) if (t0 < m && t1 >= m) (ev || s.pendingEvents || []).push({ type: 'warn', important: true, text: `Tensión mundial ${m}%: ${txt}.` });
+}
 function declareWar(s, a, b, ev, text, noAllies) {
   if (a === b || isAtWar(s, a, b) || s.capitulated[a] || s.capitulated[b]) return false;
   s.atWar.push([a, b]);
+  addTension(s, TENSION.war, `${countryName(a)} declara la guerra a ${countryName(b)}`, ev);
   const fb = factionOf(s, b), joined = [];
   if (fb !== 'Neutral' && !noAllies) for (const c of Object.keys(COUNTRIES)) {
     if (c !== b && c !== a && factionOf(s, c) === fb && !s.capitulated[c] && ownedRegions(s, c).length && !isAtWar(s, a, c)) { s.atWar.push([a, c]); joined.push(c); }
@@ -4660,13 +4678,20 @@ function canJustify(s, c) {
   if (!COUNTRIES[c] || c === P || isAtWar(s, P, c) || s.capitulated[c] || !ownedRegions(s, c).length) return false;
   if (s.wargoals[c]) return false;
   if (friendly(s, P, c) && factionOf(s, P) !== 'Neutral' && factionOf(s, P) === factionOf(s, c)) return false;
+  if (justifyTensionBlock(s, c)) return false;
   return s.nation.politicalPower >= LAND.justifyPP;
+}
+// v46: una democracia solo justifica guerras con tensión alta, salvo contra quien está en guerra con su bando
+function justifyTensionBlock(s, c) {
+  const P = s.playerCountry, f = factionOf(s, P);
+  if (!isDemocracy(P) || tension(s) >= TENSION.demJustify) return false;
+  return !(f !== 'Neutral' && s.atWar.some(w => w.includes(c) && factionOf(s, w.find(x => x !== c)) === f));
 }
 function justifyWar(s0, c) {
   if (!canJustify(s0, c)) return s0;
   const s = clone(s0);
   s.nation.politicalPower -= LAND.justifyPP;
-  s.wargoals[c] = { daysLeft: LAND.justifyDays };
+  s.wargoals[c] = { daysLeft: LAND.justifyDays }; addTension(s, TENSION.justify, `${countryName(s.playerCountry)} justifica una guerra contra ${countryName(c)}`);
   addLog(s, `empieza la justificación de un objetivo de guerra contra ${countryName(c)} (${LAND.justifyDays} días).`);
   return s;
 }
@@ -4911,6 +4936,8 @@ function landBattleCore(s, b, ev, att, real, f = 1) {
   return 'go';
 }
 // Capitulación: sus regiones pasan al enemigo que más puntos de victoria suyos controla
+// v46: cuanto más cerca de capitular, mejor se defiende el territorio propio (corrige las partidas desbocadas, como la voluntad de resistir)
+function lastStand(s, c) { const lim = surrenderLimit(c); return 1 + LAND.lastStand * clamp(surrenderProgress(s, c) / Math.max(1e-9, lim), 0, 1); }
 function checkCapitulations(s, ev) {
   const P = s.playerCountry;
   for (const c of [...new Set(s.atWar.flat())]) {
@@ -4919,7 +4946,7 @@ function checkCapitulations(s, ev) {
     for (const id of coreRegions(s, c)) { const o = s.regions[id].ownerCountry; if (o !== c && isAtWar(s, c, o)) held[o] = (held[o] || 0) + REGION_BY_ID[id].vp; }
     const winner = Object.keys(held).sort((a, b) => held[b] - held[a])[0];
     if (!winner) continue;
-    s.capitulated[c] = s.day;
+    s.capitulated[c] = s.day; addTension(s, TENSION.capitulate, `${countryName(c)} capitula`, ev);
     for (const id of ownedRegions(s, c)) {   // cada región restante, al enemigo que más regiones vecinas controla (si no, al que más VP tomó)
       const cnt = {};
       for (const nb of REGION_BY_ID[id].neighbors) { const o = s.regions[nb].ownerCountry; if (o !== c && isAtWar(s, c, o)) cnt[o] = (cnt[o] || 0) + 1; }
@@ -4953,6 +4980,7 @@ function peacefulTransfer(s, t, ev) {
   }
   if (!ownedRegions(s, t.from).length) s.capitulated[t.from] = s.day;
   ev.push({ type: 'info', important: true, text: t.text });
+  addTension(s, t.type === 'annex' ? TENSION.annex : TENSION.take, `${countryName(t.actor)} se anexiona territorio de ${countryName(t.from)}`, ev);
   if (t.regions.some(id => REGION_BY_ID[id])) syncBuildings(s);
   return true;
 }
@@ -5016,6 +5044,7 @@ function aiConstructDay(s, ev) {
   }
 }
 function timelineDay(s, ev) {
+  if (s.tension != null && !s.atWar.length) s.tension = Math.max(0, s.tension - TENSION.decay);
   aiFortsDay(s, ev); aiConstructDay(s, ev);
   const P = s.playerCountry;
   for (const t of TIMELINE) {
@@ -9183,7 +9212,12 @@ function diplomacyPanelHtml() {
     return `<div class="dp-fac" style="border-color:${FACTIONS[f].color}"><div class="row"><b style="color:${FACTIONS[f].color}">${FACTIONS[f].name}</b>${fP === f ? '<span class="tag ok">Tu bando</span>' : `<button data-act="dipjoin" data-v="${f}"${why ? ' disabled' : ''}>${why || `Unirse (${DIPLO.joinPP} PP)`}</button>`}</div>
       <div class="dp-mem">${mem.map(c => `<span class="tag${isAtWar(state, P, c) ? ' bad' : ''}">${countryDot(c)}${countryName(c)}</span>`).join('') || '<span class="mut">sin miembros</span>'}</div></div>`; }).join('');
   const pacts = Object.entries(d.pacts || {}).filter(([, u]) => u > state.day);
-  return `<div class="section">Bandos</div><div class="note">Si alguien declara la guerra a un miembro de tu bando, entras en esa guerra. Salir de un bando: ${DIPLO.leaveStab} estabilidad.</div>
+  const T = tension(state), tcol = T >= 75 ? 'var(--red)' : T >= 50 ? '#d08a3a' : T >= 25 ? 'var(--gold)' : 'var(--olive)';
+  const tlog = (state.tensionLog || []).slice(0, 5).map(x => `<div class="mut" style="font-size:14px">+${x.x} · ${formatDate(x.day)} · ${x.why}</div>`).join('');
+  return `<div class="section">Tensión mundial</div>
+    <div class="tens"><div class="tens-bar"><i style="width:${T}%;background:${tcol}"></i>${TENSION.marks.map(([m]) => `<b style="left:${m}%"></b>`).join('')}</div><span style="color:${tcol}">🌍 ${Math.round(T)}%</span></div>
+    <div class="note">Sube con anexiones (+${TENSION.annex}), cesiones (+${TENSION.take}), justificaciones (+${TENSION.justify}), declaraciones de guerra (+${TENSION.war}) y capitulaciones (+${TENSION.capitulate}).${isDemocracy(P) ? ` Como democracia necesitas ${TENSION.demJustify}% para justificar guerras y ${TENSION.demJoin}% para entrar en un bando; cada punto te da +${TENSION.warSupportPer} de apoyo a la guerra.` : ''}</div>${tlog}
+    <div class="section">Bandos</div><div class="note">Si alguien declara la guerra a un miembro de tu bando, entras en esa guerra. Salir de un bando: ${DIPLO.leaveStab} estabilidad.</div>
     <div class="dp-facs">${facs}</div>${fP !== 'Neutral' ? `<button data-act="dipjoin" data-v="Neutral"${factionWhyNot(state, 'Neutral') ? ' disabled' : ''}>${factionWhyNot(state, 'Neutral') || 'Volver a ser neutral'}</button>` : ''}
     <div class="section">Tus acuerdos</div>
     ${pacts.map(([c, u]) => `<div class="alert"><div class="txt">🤝 Pacto de no agresión con ${countryName(c)}<small>no te declarará la guerra hasta dentro de ${u - state.day} días · romperlo: ${DIPLO.breakStab} estabilidad</small></div></div>`).join('')}
@@ -9205,7 +9239,7 @@ function diplomacyHtml() {
         : g && g.daysLeft > 0 ? `<span class="tag">Justificando: ${g.daysLeft} d</span>`
         : g ? `<button data-act="declarewar" data-v="${c}">Declarar la guerra</button>`
         : canJustify(state, c) ? `<button data-act="justify" data-v="${c}">Justificar (${LAND.justifyPP} PP)</button>`
-        : `<span class="mut">${factionOf(state, c) === factionOf(state, P) && factionOf(state, P) !== 'Neutral' ? 'Aliado' : `faltan PP`}</span>`;
+        : `<span class="mut">${factionOf(state, c) === factionOf(state, P) && factionOf(state, P) !== 'Neutral' ? 'Aliado' : justifyTensionBlock(state, c) ? `democracia: tensión ${TENSION.demJustify}%` : `faltan PP`}</span>`;
       const pw = diploWhyNot(state, c, 'pact'), gw = diploWhyNot(state, c, 'guar');
       const ally = factionOf(state, c) === factionOf(state, P) && factionOf(state, P) !== 'Neutral', extra = war || ally ? '' : `${hasPact(state, c) ? '<span class="tag ok">🤝 Pacto</span>' : `<button data-act="dippact" data-v="${c}"${pw ? ` disabled title="${pw}"` : ''}>🤝 Pacto (${DIPLO.pactPP})</button>`}${MAJORS.includes(c) ? '' : (state.diplo?.guar || []).includes(c) ? '<span class="tag ok">🛡</span>' : `<button data-act="dipguar" data-v="${c}"${gw ? ` disabled title="${gw}"` : ''}>🛡 Garantizar (${DIPLO.guarPP})</button>`}`;
       return `<div class="alert"><div class="txt">${countryDot(c)} ${countryName(c)}<small>${FACTIONS[factionOf(state, c)].name} · ${countryDivisions(state, c)} div. · ${ownedRegions(state, c).length} estados</small></div><div class="dp-act">${extra}${act}</div></div>`;
@@ -9480,7 +9514,7 @@ function setPlaying(on) {
   renderHud();
 }
 function setSpeed(v) { ui.speed = clamp(v, 1, 5); renderHud(); }
-function renderClock() { const d = $('date'); if (d) d.innerHTML = `<b>${String(ui.hour || 0).padStart(2, '0')}:00 · ${formatDate(state.day)}</b><span>Día ${state.day} · velocidad ${ui.speed}</span>`; }
+function renderClock() { const d = $('date'); if (d) d.innerHTML = `<b>${String(ui.hour || 0).padStart(2, '0')}:00 · ${formatDate(state.day)}</b><span>${state.armies ? `Día ${state.day} · x${ui.speed} · 🌍 ${Math.round(tension(state))}%` : `Día ${state.day} · velocidad ${ui.speed}`}</span>`; }
 
 /* ---------- Pestañas ---------- */
 const TABS = [['map', 'Mapa'], ['army', 'Ejército'], ['research', 'Invest.'], ['production', 'Prod.'], ['fleet', 'Flota'], ['intel', 'Intel.'], ['empire', 'Imperio']];
