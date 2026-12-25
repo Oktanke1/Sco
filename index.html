@@ -372,6 +372,21 @@
   .ftree > svg { position: absolute; left: 0; top: 0; pointer-events: none; }
   .fline { fill: none; stroke: #4a5768; stroke-width: 2.5; }
   .fline.ok { stroke: #6cbf6a; }
+  .fbranch { fill: var(--gold); font-size: 15px; font-weight: 700; text-anchor: middle; letter-spacing: .5px; } .fsep { stroke: rgba(255,255,255,.12); stroke-width: 1; stroke-dasharray: 4 4; }
+  .fexbox { fill: rgba(210,106,95,.08); stroke: #d26a5f; stroke-width: 1.5; stroke-dasharray: 5 3; } .fexlbl { fill: #e08b80; font-size: 14px; text-anchor: middle; font-style: italic; }
+  .fline.any { stroke-dasharray: 5 4; } .fdesc { font-size: 15px; line-height: 1.35; margin: 6px 0 8px; color: #e6dcc0; font-style: italic; } .warn-note { border-left: 3px solid #d26a5f; }
+  .lg-tab { margin: 6px 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .lg-row { display: grid; grid-template-columns: 46px minmax(120px, 1fr) repeat(5, minmax(52px, 72px)); align-items: center; gap: 4px; padding: 2px 6px; font-size: 14px; border-top: 1px solid rgba(255,255,255,.06); text-align: right; }
+  .lg-row .lg-n { text-align: left; display: flex; flex-direction: column; line-height: 1.15; min-width: 0; } .lg-row .lg-n b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .lg-row .lg-n small { color: #b8c4a8; font-size: 14px; }
+  .lg-row.lg-h { background: rgba(255,255,255,.05); color: var(--muted); border-top: 0; padding: 5px 6px; } .lg-row.lg-h .lg-n { color: var(--gold); font-weight: 700; }
+  .lg-row.bad { background: rgba(210,106,95,.12); } .lg-row.bad .lg-n small { color: #ff8a80; } .lg-row.warn .lg-n small { color: #f0c75a; }
+  .lg-sum { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0; } .lg-sum > div { flex: 1 1 90px; background: var(--card, #232a33); border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; display: flex; flex-direction: column; }
+  .lg-sum b { font-size: 20px; } .lg-sum small { font-size: 14px; color: var(--muted); }
+  .lg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px; }
+  .lg-card { border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; background: rgba(255,255,255,.03); font-size: 14px; } .lg-card.bad { border-color: #d26a5f; } .lg-card.warn { border-color: #d9a54a; }
+  .lg-top { display: flex; gap: 8px; align-items: center; } .lg-top b { display: block; font-size: 15px; } .lg-big { font-size: 22px; font-weight: 700; margin-right: 4px; } .lg-top small { color: var(--muted); font-size: 14px; }
+  .lg-bar { height: 5px; background: #3a2a2a; border-radius: 3px; margin: 4px 0; overflow: hidden; } .lg-bar i { display: block; height: 100%; background: #7fd36b; }
+  .lg-card .kv { padding: 1px 0; font-size: 14px; } .lg-st { margin-top: 3px; font-size: 14px; color: #cfd8c0; } .lg-card.bad .lg-st { color: #ff8a80; } .lg-card.warn .lg-st { color: #f0c75a; }
   .fexcl { fill: #d26a5f; font-size: 18px; text-anchor: middle; font-weight: 700; }
   .fnode { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 4px; padding: 8px 4px; font-size: 14px; line-height: 1.15; text-align: center; overflow: hidden;
     background: linear-gradient(180deg, #2b3542, #1e2630); border: 2px solid #4a5768; border-radius: 10px; }
@@ -392,6 +407,11 @@
   .drag-over { fill: rgba(255,255,255,.12); stroke-width: 2; vector-effect: non-scaling-stroke; } .drag-over.go { stroke: #6fd36b; } .drag-over.hit { stroke: #ff5a4a; fill: rgba(255,80,60,.18); } .drag-over.no { stroke: #888; }
   .soldier.own.sel .sold-fig { filter: drop-shadow(0 0 2px #ffe27a) drop-shadow(0 0 3px #ffe27a); }
   .sold-gen.army { fill: #e8d9a8; font-weight: 400; }
+  .thrust { fill: none; stroke: #ff4d4d; stroke-width: 3; stroke-dasharray: 7 4; opacity: .85; pointer-events: none; animation: thrustdash 1.2s linear infinite; }
+  @keyframes thrustdash { to { stroke-dashoffset: -22; } }
+  .thrust-ring { fill: rgba(255,77,77,.12); stroke: #ff4d4d; stroke-width: 1.5; stroke-dasharray: 3 2; pointer-events: none; }
+  .thrust-lbl, .mission-lbl { font-size: 9px; font-weight: 700; text-anchor: middle; paint-order: stroke; stroke: #111; stroke-width: 2.5px; pointer-events: none; } .thrust-lbl { fill: #ff8080; } .mission-lbl { fill: #f0c75a; }
+  .mission-ring { fill: none; stroke: #f0c75a; stroke-width: 1.6; pointer-events: none; }
   .army-pip { stroke: #111; stroke-width: .6; pointer-events: none; }
   .army-link { stroke-width: 1.6; stroke-dasharray: 3 2; opacity: .85; pointer-events: none; fill: none; }
   .army-hl { fill: rgba(240,199,90,.18); stroke: #f0c75a; stroke-width: 1.4; stroke-dasharray: 3 2; pointer-events: none; }
@@ -555,6 +575,14 @@
     main { grid-row: 2; grid-column: 2; }
     #view-map { display: block !important; }
     .view:not(#view-map).active { right: auto; width: min(580px, 62%); z-index: 9; background: var(--panel-solid); border-right: 2px solid var(--gold); box-shadow: 8px 0 20px rgba(0,0,0,.5); }
+    #app.focus-wide #view-empire.active, #app.logi-wide #view-production.active { width: auto; right: 0; }
+    #app.logi-wide #panel-x { left: auto !important; right: 8px; }
+    #app.focus-wide #panel-x { left: auto !important; right: 8px; }
+    #app.focus-wide .ftree-wrap { max-height: calc(100vh - 168px); overflow: auto; }
+    .frow { display: flex; align-items: center; gap: 12px; padding-right: 52px; } .frow h2 { margin: 0; white-space: nowrap; } .frow .seg { flex: 1; margin: 0; }
+    #app.focus-wide .fnode { padding: 4px 3px; gap: 2px; } #app.focus-wide .fnode svg { width: 44px; height: 29px; }
+    #app.focus-wide .focus-banner { margin: 4px 0; }
+    #app.focus-wide .focus-banner { padding: 4px 10px; } #app.focus-wide .focus-banner .mut { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     #app.panel-open #panel-x { display: block; position: absolute; z-index: 10; top: 6px; left: calc(min(580px, 62%) - 52px); width: 44px; padding: 0; border-radius: 22px; }
     .sheet { left: auto; right: 0; top: 0; bottom: 0; margin: 0; width: min(460px, 50vw); max-width: none; max-height: none; border-radius: 0; border-top: 0; border-left: 2px solid var(--gold); transform: translateX(105%); padding-bottom: 18px; }
     .sheet.open { transform: none; }
@@ -835,6 +863,7 @@ function addEquip(s, k, q, tier) {
 function takeEquip(s, k, q) {   // gasta primero los modelos más nuevos; devuelve el modelo medio gastado
   if (EQUIP_MODELS[k]) syncEqTiers(s);
   s.equipment[k] = (s.equipment[k] || 0) - q;
+  if (q > 0) (s.eqUse ||= {})[k] = (s.eqUse[k] || 0) + q;   // v44: gasto del día (panel de logística)
   if (!EQUIP_MODELS[k]) return 0;
   const arr = s.eqTiers[k]; let left = q, sum = 0;
   for (let i = arr.length - 1; i >= 0 && left > 1e-9; i--) { const t = Math.min(arr[i], left); arr[i] -= t; left -= t; sum += t * i; }
@@ -1291,114 +1320,169 @@ const F = (id, name, col, row, req, fx, art, extra = {}) => ({ id, name, col, ro
 // Requisitos: date (no antes de esa fecha, meses 0-11) y war (estar en guerra).
 const FOCUS_TREES = {
   DEU: [
-    F('deu_rearm', 'Rearme abierto', 2, 0, [], { mil: 2, warSupport: 5 }, 'factory'),
-    F('deu_4yp', 'Plan Cuatrienal', 0, 1, ['deu_rearm'], { civ: 2, steel: 150 }, 'factory', { note: 'Plan económico de Göring, octubre de 1936 [REAL].' }),
-    F('deu_army', 'Expansión del ejército', 1, 1, ['deu_rearm'], { manpower: 150, armyXp: 20 }, 'rifle'),
-    F('deu_air', 'Arma aérea independiente', 3, 1, ['deu_rearm'], { research: { air: 0.1 }, equip: { fighter: 100 } }, 'fighter'),
-    F('deu_rhine', 'Remilitarizar Renania', 4, 1, ['deu_rearm'], { warSupport: 10, stability: 5, pp: 30 }, 'doctrine', { date: [1936, 2, 7], note: '7 de marzo de 1936 [REAL].' }),
-    F('deu_synth', 'Combustible sintético', 0, 2, ['deu_4yp'], { fuel: 300, rubber: 60 }, 'factory'),
-    F('deu_panzer', 'Divisiones acorazadas', 1, 2, ['deu_army'], { research: { arm: 0.15 } }, 'medium_tank'),
-    F('deu_cas', 'Bombardeo en picado', 3, 2, ['deu_air'], { research: { air: 0.1 }, equip: { cas: 80 } }, 'cas'),
-    F('deu_anschluss', 'Anschluss', 4, 2, ['deu_rhine'], { annex: { from: 'AUT', regions: ['DE_AUSTRIA'] }, manpower: 100, warSupport: 5 }, 'doctrine', { date: [1938, 2, 12], note: 'Unión con Austria, 12 de marzo de 1938 [REAL].' }),
-    F('deu_planz', 'Gran flota de superficie', 0, 3, ['deu_synth'], { dock: 3, research: { nav: 0.15 } }, 'battleship', { aiSkip: true, excl: ['deu_uboat'] }),
-    F('deu_uboat', 'Guerra submarina', 1, 3, ['deu_synth'], { dock: 1, navalXp: 40, research: { nav: 0.1 } }, 'submarine', { excl: ['deu_planz'] }),
-    F('deu_maneuver', 'Guerra de maniobra', 2, 3, ['deu_panzer', 'deu_cas'], { research: { doc: 0.2 }, armyXp: 30 }, 'doctrine'),
-    F('deu_bohemia', 'Protectorado de Bohemia-Moravia', 4, 3, ['deu_anschluss'], { take: { from: 'CZE', regions: ['CZ_BOHMEN'], also: { SK: 'SLO' } }, mil: 1 }, 'doctrine', { date: [1939, 2, 15], note: 'Ocupación del 15 de marzo de 1939; Eslovaquia se separa [REAL].' }),
-    F('deu_blitz', 'Blitzkrieg', 1, 4, ['deu_maneuver'], { atk: 0.05, armyXp: 20 }, 'medium_tank', { note: 'Espíritu nacional: +5% de ataque terrestre.' }),
-    F('deu_wareco', 'Economía de guerra', 2, 4, ['deu_maneuver'], { mil: 4, effCap: 0.1 }, 'factory'),
-    F('deu_westwall', 'Muro del Oeste', 3, 4, ['deu_maneuver'], { def: 0.05, steel: 60 }, 'howitzer', { note: 'Espíritu nacional: +5% de defensa terrestre.' }),
-    F('deu_danzig', 'Danzig o la guerra', 4, 4, ['deu_bohemia'], { wargoal: ['POL'], warSupport: 10 }, 'doctrine', { date: [1939, 2, 21], note: 'Ultimátum por Danzig, marzo de 1939 [REAL]. Da un objetivo de guerra contra Polonia (Francia y el Reino Unido la garantizan).' }),
-    F('deu_speer', 'Ministerio Speer', 2, 5, ['deu_wareco'], { mil: 3, effGain: 0.3 }, 'factory', { date: [1942, 1, 8], note: 'Albert Speer, ministro de Armamento desde febrero de 1942 [REAL].' }),
-    F('deu_west', 'Fall Gelb', 3, 5, ['deu_danzig', 'deu_westwall'], { wargoal: ['BEL', 'HOL'], atk: 0.03 }, 'medium_tank', { war: true, note: 'Ofensiva del 10 de mayo de 1940 [REAL]: objetivos de guerra contra Bélgica y los Países Bajos.' }),
-    F('deu_east', 'Operación Barbarroja', 4, 5, ['deu_danzig'], { wargoal: ['SOV'], manpower: 300 }, 'rifle', { date: [1940, 11, 18], war: true, note: 'Directiva 21, 18 de diciembre de 1940 [REAL]. Objetivo de guerra contra la URSS.' }),
-    F('deu_total', 'Guerra total', 2, 6, ['deu_speer'], { manpower: 500, warSupport: 15, mil: 2 }, 'doctrine', { date: [1943, 1, 18], war: true, note: 'Discurso del Sportpalast, 18 de febrero de 1943 [REAL].' })
+    F('deu_rearm', 'Rearme abierto', 3.5, 0, [], { mil: 2, warSupport: 5 }, 'factory', { desc: 'Romper abiertamente las limitaciones de Versalles y rearmar el país.' }),
+    // Economía
+    F('deu_4yp', 'Plan Cuatrienal', 0.5, 1, ['deu_rearm'], { civ: 2, steel: 150 }, 'factory', { desc: 'Preparar la economía para la guerra en cuatro años y depender menos de las importaciones.', note: 'Plan económico de Göring, octubre de 1936 [REAL].' }),
+    F('deu_synth', 'Combustible sintético', 0.5, 2, ['deu_4yp'], { fuel: 300, rubber: 60 }, 'factory', { desc: 'Plantas que convierten carbón en combustible y caucho, para no tener que importarlos.' }),
+    F('deu_wareco', 'Economía de guerra', 0, 3, ['deu_synth'], { mil: 4, effCap: 0.1 }, 'factory', { excl: ['deu_butter'], desc: 'Todo para el frente: muchas más fábricas militares a costa del consumo civil.' }),
+    F('deu_butter', 'Cañones y mantequilla', 1, 3, ['deu_synth'], { civ: 3, stability: 10 }, 'factory', { aiSkip: true, excl: ['deu_wareco'], desc: 'Rearmar sin sacrificar el nivel de vida: más economía civil y estabilidad, menos armas.' }),
+    F('deu_speer', 'Ministerio Speer', 0.5, 4, [['deu_wareco', 'deu_butter']], { mil: 3, effGain: 0.3 }, 'factory', { date: [1942, 1, 8], desc: 'Un ministerio fuerte que racionaliza toda la producción de armamento.', note: 'Albert Speer, ministro de Armamento desde febrero de 1942 [REAL].' }),
+    F('deu_total', 'Guerra total', 0.5, 5, ['deu_speer'], { manpower: 500, warSupport: 15, mil: 2 }, 'doctrine', { date: [1943, 1, 18], war: true, desc: 'Movilizar a toda la sociedad: más reclutas, más fábricas y más apoyo a la guerra.', note: 'Discurso del Sportpalast, 18 de febrero de 1943 [REAL].' }),
+    // Ejército y aviación
+    F('deu_army', 'Expansión del ejército', 2, 1, ['deu_rearm'], { manpower: 150, armyXp: 20 }, 'rifle', { desc: 'Servicio militar obligatorio y muchas divisiones nuevas.' }),
+    F('deu_air', 'Arma aérea independiente', 3, 1, ['deu_rearm'], { research: { air: 0.1 }, equip: { fighter: 100 } }, 'fighter', { desc: 'Una fuerza aérea propia, separada del ejército y de la marina.' }),
+    F('deu_panzer', 'Divisiones acorazadas', 2, 2, ['deu_army'], { research: { arm: 0.15 } }, 'medium_tank', { desc: 'Agrupar los tanques en divisiones propias en vez de repartirlos entre la infantería.' }),
+    F('deu_cas', 'Bombardeo en picado', 3, 2, ['deu_air'], { research: { air: 0.1 }, equip: { cas: 80 } }, 'cas', { desc: 'Aviones de apoyo que golpean las defensas justo delante de las tropas.' }),
+    F('deu_maneuver', 'Guerra de maniobra', 2.5, 3, ['deu_panzer', 'deu_cas'], { research: { doc: 0.2 }, armyXp: 30 }, 'doctrine', { desc: 'Tanques, aviones y radio coordinados para romper el frente y avanzar rápido.' }),
+    F('deu_blitz', 'Blitzkrieg', 2, 4, ['deu_maneuver'], { atk: 0.05, armyXp: 20 }, 'medium_tank', { aiSkip: true, excl: ['deu_westwall'], desc: 'Doctrina ofensiva: golpear rápido y en profundidad antes de que el enemigo reaccione.', note: 'Espíritu nacional: +5% de ataque terrestre.' }),
+    F('deu_westwall', 'Muro del Oeste', 3, 4, ['deu_maneuver'], { def: 0.05, steel: 60 }, 'howitzer', { excl: ['deu_blitz'], desc: 'Doctrina defensiva: fortificar las fronteras y dejar que el enemigo se desgaste.', note: 'Espíritu nacional: +5% de defensa terrestre.' }),
+    // Marina
+    F('deu_navy', 'Rearme naval', 4.5, 1, ['deu_rearm'], { dock: 1, navalXp: 20 }, 'cruiser', { desc: 'Superar los límites de los tratados navales y ampliar los astilleros.' }),
+    F('deu_planz', 'Gran flota de superficie', 4, 2, ['deu_navy'], { dock: 3, research: { nav: 0.15 } }, 'battleship', { aiSkip: true, excl: ['deu_uboat'], desc: 'Plan Z: acorazados y portaaviones para disputar el mar a la Royal Navy. Caro y lento.' }),
+    F('deu_uboat', 'Guerra submarina', 5, 2, ['deu_navy'], { dock: 1, navalXp: 40, research: { nav: 0.1 } }, 'submarine', { excl: ['deu_planz'], desc: 'Submarinos baratos para hundir los convoyes que abastecen al enemigo.' }),
+    F('deu_bismarck', 'Acorazados rápidos', 4, 3, ['deu_planz'], { dock: 2, navalXp: 20 }, 'battleship', { desc: 'Terminar los grandes acorazados para salir a cazar convoyes al Atlántico.' }),
+    F('deu_wolfpack', 'Manadas de lobos', 5, 3, ['deu_uboat'], { navalXp: 30, research: { nav: 0.1 } }, 'submarine', { desc: 'Los submarinos atacan en grupo a los convoyes, coordinados por radio.' }),
+    // Política exterior
+    F('deu_rhine', 'Remilitarizar Renania', 6.5, 1, ['deu_rearm'], { warSupport: 10, stability: 5, pp: 30 }, 'doctrine', { date: [1936, 2, 7], desc: 'Volver a meter tropas en Renania desafiando a Francia.', note: '7 de marzo de 1936 [REAL].' }),
+    F('deu_anschluss', 'Anschluss', 6.5, 2, ['deu_rhine'], { annex: { from: 'AUT', regions: ['DE_AUSTRIA'] }, manpower: 100, warSupport: 5 }, 'doctrine', { date: [1938, 2, 12], desc: 'Unir Austria a Alemania sin disparar un tiro.', note: 'Unión con Austria, 12 de marzo de 1938 [REAL].' }),
+    F('deu_bohemia', 'Protectorado de Bohemia-Moravia', 6.5, 3, ['deu_anschluss'], { take: { from: 'CZE', regions: ['CZ_BOHMEN'], also: { SK: 'SLO' } }, mil: 1 }, 'doctrine', { date: [1939, 2, 15], desc: 'Ocupar Bohemia y Moravia con sus fábricas de armas; Eslovaquia se separa.', note: 'Ocupación del 15 de marzo de 1939; Eslovaquia se separa el día antes [REAL].' }),
+    F('deu_danzig', 'Danzig o la guerra', 6.5, 4, ['deu_bohemia'], { wargoal: ['POL'], warSupport: 10 }, 'doctrine', { date: [1939, 2, 21], desc: 'Exigir Danzig y el corredor a Polonia: objetivo de guerra contra Polonia.', note: 'Ultimátum por Danzig, marzo de 1939 [REAL]. Francia y el Reino Unido la garantizan.' }),
+    F('deu_molotov', 'Pacto con Moscú', 6, 5, ['deu_danzig'], { fuel: 300, rubber: 60, stability: 5 }, 'doctrine', { excl: ['deu_antikom'], date: [1939, 7, 23], desc: 'Pacto de no agresión con la URSS: reparto de Polonia y petróleo soviético. El este queda tranquilo… por ahora.', note: 'Pacto Ribbentrop-Mólotov, 23 de agosto de 1939 [REAL].' }),
+    F('deu_antikom', 'Cruzada contra el comunismo', 7, 5, ['deu_danzig'], { wargoal: ['SOV'], warSupport: 10, atk: 0.02 }, 'rifle', { aiSkip: true, excl: ['deu_molotov'], desc: 'Sin pacto con Stalin: objetivo de guerra contra la URSS ya, a riesgo de luchar en dos frentes.' }),
+    F('deu_west', 'Fall Gelb', 6, 6, ['deu_danzig'], { wargoal: ['BEL', 'HOL'], atk: 0.03 }, 'medium_tank', { war: true, desc: 'Ofensiva contra el oeste a través de Bélgica y los Países Bajos.', note: 'Ofensiva del 10 de mayo de 1940 [REAL]: objetivos de guerra contra Bélgica y los Países Bajos.' }),
+    F('deu_east', 'Operación Barbarroja', 7, 6, ['deu_danzig'], { wargoal: ['SOV'], manpower: 300 }, 'rifle', { date: [1940, 11, 18], war: true, desc: 'Preparar la gran invasión de la Unión Soviética.', note: 'Directiva 21, 18 de diciembre de 1940 [REAL]. Objetivo de guerra contra la URSS.' })
   ],
   GBR: [
-    F('gbr_rearm', 'Programa de rearme', 2, 0, [], { mil: 2 }, 'factory'),
-    F('gbr_navy', 'Supremacía naval', 0, 1, ['gbr_rearm'], { dock: 2, research: { nav: 0.15 } }, 'battleship'),
-    F('gbr_radar', 'Red de radares costeros', 1, 1, ['gbr_rearm'], { research: { air: 0.15 }, stability: 3 }, 'radar', { note: 'Chain Home, operativa en 1938–39 [REAL].' }),
-    F('gbr_army', 'Fuerza expedicionaria', 3, 1, ['gbr_rearm'], { armyXp: 25, research: { inf: 0.1 } }, 'rifle'),
-    F('gbr_appease', 'Apaciguamiento', 4, 1, ['gbr_rearm'], { stability: 10, civ: 2 }, 'doctrine', { excl: ['gbr_firm'], note: 'Múnich, septiembre de 1938 [REAL]. Más estabilidad y economía, menos preparación.' }),
-    F('gbr_firm', 'Firmeza ante Alemania', 4, 2, ['gbr_rearm'], { warSupport: 15, mil: 1 }, 'doctrine', { aiSkip: true, excl: ['gbr_appease'], note: 'Más apoyo a la guerra desde el principio.' }),
-    F('gbr_carriers', 'Aviación embarcada', 0, 2, ['gbr_navy'], { dock: 1, equip: { nav_bomber: 60 } }, 'carrier'),
-    F('gbr_fighter', 'Defensa aérea nacional', 1, 2, ['gbr_radar'], { equip: { fighter: 150 } }, 'fighter'),
-    F('gbr_conscr', 'Servicio militar obligatorio', 3, 2, ['gbr_army'], { manpower: 250, warSupport: 10 }, 'doctrine', { date: [1939, 4, 26], note: 'Ley de Entrenamiento Militar, 26 de mayo de 1939 [REAL].' }),
-    F('gbr_empire', 'Recursos del Imperio', 0, 3, ['gbr_carriers'], { steel: 150, rubber: 80, chromium: 40 }, 'convoy'),
-    F('gbr_shadow', 'Fábricas en la sombra', 1, 3, ['gbr_fighter'], { mil: 3, effGain: 0.25 }, 'factory'),
-    F('gbr_guarantee', 'Garantía a Polonia', 3, 3, ['gbr_conscr'], { wargoal: ['DEU'], stability: 5 }, 'doctrine', { date: [1939, 2, 31], note: '31 de marzo de 1939 [REAL]. Objetivo de guerra contra Alemania.' }),
-    F('gbr_blitz', 'Aguantar el Blitz', 1, 4, ['gbr_shadow'], { def: 0.1, stability: 10 }, 'fighter', { war: true, note: 'Espíritu nacional: +10% de defensa terrestre.' }),
-    F('gbr_total', 'Movilización total', 2, 4, ['gbr_conscr', 'gbr_shadow'], { mil: 3, civ: 1, warSupport: 10 }, 'factory', { war: true }),
-    F('gbr_lendlease', 'Préstamo y Arriendo', 0, 4, ['gbr_empire'], { equip: { fighter: 200, medium_tank: 100 }, fuel: 300 }, 'convoy', { date: [1941, 2, 11], war: true, note: 'Ley estadounidense del 11 de marzo de 1941 [REAL].' }),
-    F('gbr_desert', 'Octava Armada', 3, 4, ['gbr_guarantee'], { atk: 0.05, armyXp: 30 }, 'medium_tank', { war: true, note: 'Espíritu nacional: +5% de ataque terrestre.' }),
-    F('gbr_overlord', 'Operación Overlord', 2, 5, ['gbr_total', 'gbr_desert'], { atk: 0.05, manpower: 200 }, 'rifle', { date: [1944, 0, 15], war: true, note: 'Planificada desde enero de 1944; desembarco el 6 de junio [REAL].' })
+    F('gbr_rearm', 'Programa de rearme', 3.5, 0, [], { mil: 2 }, 'factory', { desc: 'Rearmar el país ante el ascenso de Alemania.' }),
+    // Industria
+    F('gbr_shadow', 'Fábricas en la sombra', 0.5, 1, ['gbr_rearm'], { mil: 3, effGain: 0.25 }, 'factory', { desc: 'La industria del automóvil construye fábricas de armas pagadas por el Estado.' }),
+    F('gbr_empire', 'Recursos del Imperio', 0, 2, ['gbr_shadow'], { steel: 150, rubber: 80, chromium: 40 }, 'convoy', { desc: 'Acero, caucho y cromo de las colonias y los dominios.' }),
+    F('gbr_tube', 'Ciencia para la defensa', 1, 2, ['gbr_shadow'], { research: { ele: 0.15, ind: 0.1 } }, 'radar', { desc: 'Universidades y laboratorios al servicio de la guerra: radar, motores y descifrado.' }),
+    F('gbr_total', 'Movilización total', 0.5, 3, [['gbr_empire', 'gbr_tube']], { mil: 3, civ: 1, warSupport: 10 }, 'factory', { war: true, desc: 'Racionamiento, trabajo obligatorio y toda la industria para la guerra.' }),
+    F('gbr_lendlease', 'Préstamo y Arriendo', 0.5, 4, ['gbr_total'], { equip: { fighter: 200, medium_tank: 100 }, fuel: 300 }, 'convoy', { date: [1941, 2, 11], war: true, desc: 'Armas y combustible estadounidenses a crédito.', note: 'Ley estadounidense del 11 de marzo de 1941 [REAL].' }),
+    // Ejército
+    F('gbr_army', 'Fuerza expedicionaria', 2.5, 1, ['gbr_rearm'], { armyXp: 25, research: { inf: 0.1 } }, 'rifle', { desc: 'Preparar un ejército capaz de luchar en el continente.' }),
+    F('gbr_conscr', 'Servicio militar obligatorio', 2, 2, ['gbr_army'], { manpower: 250, warSupport: 10 }, 'doctrine', { date: [1939, 4, 26], desc: 'Por primera vez en tiempo de paz, los jóvenes deben hacer el servicio militar.', note: 'Ley de Entrenamiento Militar, 26 de mayo de 1939 [REAL].' }),
+    F('gbr_commandos', 'Comandos', 3, 2, ['gbr_army'], { armyXp: 20, atk: 0.02 }, 'rifle', { desc: 'Unidades de élite para incursiones y desembarcos.', note: 'Creados en junio de 1940 [REAL]. Espíritu: +2% de ataque.' }),
+    F('gbr_desert', 'Octavo Ejército', 2, 3, ['gbr_conscr'], { atk: 0.05, armyXp: 30 }, 'medium_tank', { war: true, excl: ['gbr_isles'], desc: 'Un ejército móvil y ofensivo para el desierto y la reconquista.', note: 'Espíritu nacional: +5% de ataque terrestre.' }),
+    F('gbr_isles', 'Defensa de las islas', 3, 3, ['gbr_conscr'], { def: 0.08, manpower: 100 }, 'howitzer', { aiSkip: true, excl: ['gbr_desert'], desc: 'Guardia Nacional y defensas costeras: que la invasión sea imposible.', note: 'Espíritu nacional: +8% de defensa terrestre.' }),
+    F('gbr_overlord', 'Operación Overlord', 2.5, 4, [['gbr_desert', 'gbr_isles'], 'gbr_total'], { atk: 0.05, manpower: 200 }, 'rifle', { date: [1944, 0, 15], war: true, desc: 'Preparar el gran desembarco para liberar Europa.', note: 'Planificada desde enero de 1944; desembarco el 6 de junio [REAL].' }),
+    // Marina y aire
+    F('gbr_navy', 'Supremacía naval', 4, 1, ['gbr_rearm'], { dock: 2, research: { nav: 0.15 } }, 'battleship', { desc: 'Mantener la mayor flota del mundo.' }),
+    F('gbr_radar', 'Red de radares costeros', 5, 1, ['gbr_rearm'], { research: { air: 0.15 }, stability: 3 }, 'radar', { desc: 'Estaciones de radar que avisan de los ataques aéreos a tiempo.', note: 'Chain Home, operativa en 1938–39 [REAL].' }),
+    F('gbr_carriers', 'Aviación embarcada', 4, 2, ['gbr_navy'], { dock: 1, equip: { nav_bomber: 60 } }, 'carrier', { desc: 'Portaaviones y torpederos para atacar a la flota enemiga en puerto.' }),
+    F('gbr_fighter', 'Defensa aérea nacional', 5, 2, ['gbr_radar'], { equip: { fighter: 150 } }, 'fighter', { desc: 'Cazas modernos guiados por radar.' }),
+    F('gbr_asw', 'Guerra antisubmarina', 4, 3, ['gbr_carriers'], { navalXp: 30, dock: 1 }, 'cruiser', { desc: 'Escoltas, sónar y aviones de patrulla para proteger los convoyes.' }),
+    F('gbr_blitz', 'Aguantar el Blitz', 5, 3, ['gbr_fighter'], { def: 0.1, stability: 10 }, 'fighter', { war: true, desc: 'Resistir los bombardeos sin rendirse.', note: 'Espíritu nacional: +10% de defensa terrestre.' }),
+    // Política
+    F('gbr_appease', 'Apaciguamiento', 6, 1, ['gbr_rearm'], { stability: 10, civ: 2 }, 'doctrine', { excl: ['gbr_firm'], desc: 'Ceder ante Hitler para ganar tiempo: más estabilidad y economía, menos preparación.', note: 'Múnich, septiembre de 1938 [REAL].' }),
+    F('gbr_firm', 'Firmeza ante Alemania', 7, 1, ['gbr_rearm'], { warSupport: 15, mil: 1 }, 'doctrine', { aiSkip: true, excl: ['gbr_appease'], desc: 'No más concesiones: el país se prepara para la guerra desde ya.' }),
+    F('gbr_guarantee', 'Garantía a Polonia', 6.5, 2, [['gbr_appease', 'gbr_firm']], { wargoal: ['DEU'], stability: 5 }, 'doctrine', { date: [1939, 2, 31], desc: 'Si Alemania ataca a Polonia, habrá guerra: objetivo de guerra contra Alemania.', note: '31 de marzo de 1939 [REAL].' }),
+    F('gbr_churchill', 'Gobierno de Churchill', 6.5, 3, ['gbr_guarantee'], { warSupport: 15, stability: 10, pp: 50 }, 'doctrine', { war: true, date: [1940, 4, 10], desc: 'Un gobierno de coalición decidido a luchar hasta el final.', note: '10 de mayo de 1940 [REAL].' }),
+    F('gbr_atlantic', 'Carta del Atlántico', 6.5, 4, ['gbr_churchill'], { civ: 2, stability: 5 }, 'convoy', { date: [1941, 7, 14], desc: 'Objetivos comunes con Estados Unidos: más ayuda y confianza.', note: '14 de agosto de 1941 [REAL].' })
   ],
   FRA: [
-    F('fra_plan36', 'Plan de rearme de 1936', 2, 0, [], { mil: 2 }, 'factory', { note: 'Plan de 14 000 millones de francos, septiembre de 1936 [REAL].' }),
-    F('fra_nation', 'Nacionalizar la industria de armas', 0, 1, ['fra_plan36'], { mil: 2, stability: -5 }, 'factory', { aiSkip: true, excl: ['fra_social'] }),
-    F('fra_fort', 'Completar las fortificaciones', 2, 1, ['fra_plan36'], { research: { art: 0.15 }, steel: 80 }, 'howitzer'),
-    F('fra_social', 'Acuerdos sociales', 4, 1, ['fra_plan36'], { civ: 2, stability: 10 }, 'doctrine', { excl: ['fra_nation'], note: 'Acuerdos de Matignon, junio de 1936 [REAL].' }),
-    F('fra_air', 'Reorganizar la aviación', 0, 2, ['fra_nation'], { research: { air: 0.15 }, equip: { fighter: 80 } }, 'fighter'),
-    F('fra_maginot', 'Espíritu de la Línea Maginot', 1, 2, ['fra_fort'], { def: 0.1 }, 'howitzer', { note: 'Espíritu nacional: +10% de defensa terrestre.' }),
-    F('fra_armee', 'Divisiones mecanizadas', 3, 2, ['fra_fort'], { research: { arm: 0.15 }, armyXp: 20 }, 'medium_tank'),
-    F('fra_navy', 'Flota del Mediterráneo', 4, 2, ['fra_social'], { dock: 2, navalXp: 25 }, 'cruiser'),
-    F('fra_dyle', 'Plan Dyle', 2, 3, ['fra_maginot', 'fra_armee'], { atk: 0.05, armyXp: 20 }, 'rifle', { note: 'Avance a Bélgica previsto para 1940 [REAL]. Espíritu: +5% de ataque.' }),
-    F('fra_guarantee', 'Garantía a Polonia', 3, 3, ['fra_armee'], { wargoal: ['DEU'], warSupport: 10 }, 'doctrine', { date: [1939, 2, 31], note: '31 de marzo de 1939 [REAL]. Objetivo de guerra contra Alemania.' }),
-    F('fra_colon', 'Ejército colonial', 4, 3, ['fra_navy'], { manpower: 200 }, 'rifle'),
-    F('fra_mob', 'Movilización general', 2, 4, ['fra_dyle'], { mil: 3, warSupport: 15 }, 'doctrine', { date: [1939, 8, 1], note: '1 de septiembre de 1939 [REAL].' }),
-    F('fra_dgaulle', 'Divisiones acorazadas de De Gaulle', 3, 4, ['fra_guarantee'], { atk: 0.05, research: { arm: 0.1 } }, 'medium_tank', { war: true })
+    F('fra_plan36', 'Plan de rearme de 1936', 3, 0, [], { mil: 2 }, 'factory', { desc: 'Un gran presupuesto para modernizar el ejército.', note: 'Plan de 14 000 millones de francos, septiembre de 1936 [REAL].' }),
+    // Economía
+    F('fra_nation', 'Nacionalizar las armas', 0, 1, ['fra_plan36'], { mil: 2, stability: -5 }, 'factory', { aiSkip: true, excl: ['fra_social'], desc: 'El Estado toma las fábricas de armas para producir más, aunque haya protestas.' }),
+    F('fra_social', 'Acuerdos sociales', 1, 1, ['fra_plan36'], { civ: 2, stability: 10 }, 'doctrine', { excl: ['fra_nation'], desc: 'Semana de 40 horas y vacaciones pagadas: paz social y más consumo.', note: 'Acuerdos de Matignon, junio de 1936 [REAL].' }),
+    F('fra_air', 'Reorganizar la aviación', 0, 2, ['fra_nation'], { research: { air: 0.15 }, equip: { fighter: 80 } }, 'fighter', { desc: 'Concentrar la industria aeronáutica para tener cazas modernos.' }),
+    F('fra_reynaud', 'Decretos Reynaud', 1, 2, ['fra_social'], { civ: 2, effGain: 0.2 }, 'factory', { desc: 'Alargar la jornada laboral y relanzar la industria.', note: 'Noviembre de 1938 [REAL].' }),
+    F('fra_mob', 'Movilización general', 0.5, 3, [['fra_air', 'fra_reynaud']], { mil: 3, warSupport: 15 }, 'doctrine', { date: [1939, 8, 1], desc: 'Llamar a filas a los reservistas y poner la industria en pie de guerra.', note: '1 de septiembre de 1939 [REAL].' }),
+    // Ejército
+    F('fra_fort', 'Completar las fortificaciones', 2.5, 1, ['fra_plan36'], { research: { art: 0.15 }, steel: 80 }, 'howitzer', { desc: 'Terminar las obras de la frontera del este.' }),
+    F('fra_maginot', 'Espíritu de la Línea Maginot', 2, 2, ['fra_fort'], { def: 0.1 }, 'howitzer', { excl: ['fra_armee'], desc: 'Doctrina defensiva: confiar en las fortificaciones y en una guerra larga.', note: 'Espíritu nacional: +10% de defensa terrestre.' }),
+    F('fra_armee', 'Divisiones mecanizadas', 3, 2, ['fra_fort'], { research: { arm: 0.15 }, armyXp: 20 }, 'medium_tank', { excl: ['fra_maginot'], desc: 'Doctrina móvil: tanques agrupados, como pedía De Gaulle.' }),
+    F('fra_dyle', 'Plan Dyle', 2, 3, ['fra_maginot'], { atk: 0.05, armyXp: 20 }, 'rifle', { desc: 'Avanzar hasta el río Dyle en Bélgica para frenar allí al enemigo.', note: 'Plan de 1940 [REAL]. Espíritu: +5% de ataque.' }),
+    F('fra_dgaulle', 'Divisiones acorazadas de De Gaulle', 3, 3, ['fra_armee'], { atk: 0.05, research: { arm: 0.1 } }, 'medium_tank', { desc: 'Divisiones acorazadas de reserva para contraatacar las rupturas.', note: 'Espíritu: +5% de ataque.' }),
+    // Marina
+    F('fra_navy', 'Flota del Mediterráneo', 4, 1, ['fra_plan36'], { dock: 2, navalXp: 25 }, 'cruiser', { desc: 'Controlar el Mediterráneo frente a Italia.' }),
+    F('fra_colon', 'Ejército colonial', 4, 2, ['fra_navy'], { manpower: 200 }, 'rifle', { desc: 'Reclutar divisiones en el norte de África y en las colonias.' }),
+    // Política
+    F('fra_guarantee', 'Garantía a Polonia', 5.5, 1, ['fra_plan36'], { wargoal: ['DEU'], warSupport: 10 }, 'doctrine', { date: [1939, 2, 31], desc: 'Si Alemania ataca a Polonia, habrá guerra: objetivo de guerra contra Alemania.', note: '31 de marzo de 1939 [REAL].' }),
+    F('fra_brit', 'Alianza firme con Londres', 5, 2, ['fra_guarantee'], { warSupport: 10, def: 0.03 }, 'doctrine', { excl: ['fra_italy'], desc: 'Planes y mando conjuntos con el Reino Unido.', note: 'Espíritu: +3% de defensa.' }),
+    F('fra_italy', 'Atraer a Italia', 6, 2, ['fra_guarantee'], { stability: 5, pp: 40, civ: 1 }, 'doctrine', { aiSkip: true, excl: ['fra_brit'], desc: 'Concesiones a Mussolini para mantener tranquila la frontera de los Alpes.' }),
+    F('fra_free', 'Resistir desde el Imperio', 5.5, 3, [['fra_brit', 'fra_italy']], { manpower: 100, def: 0.05 }, 'rifle', { war: true, desc: 'Si cae la metrópoli, seguir la guerra desde las colonias.', note: 'Espíritu: +5% de defensa.' })
   ],
   ITA: [
-    F('ita_autarky', 'Autarquía', 2, 0, [], { steel: 100, aluminium: 60 }, 'factory'),
-    F('ita_north', 'Industria del norte', 0, 1, ['ita_autarky'], { civ: 2, mil: 1 }, 'factory'),
-    F('ita_navy', 'Dominio del Mediterráneo', 1, 1, ['ita_autarky'], { dock: 2, research: { nav: 0.15 } }, 'battleship'),
-    F('ita_air', 'Aviación de récords', 3, 1, ['ita_autarky'], { research: { air: 0.15 }, equip: { fighter: 60 } }, 'fighter'),
-    F('ita_axis', 'Eje Roma-Berlín', 4, 1, ['ita_autarky'], { stability: 5, warSupport: 10, pp: 30 }, 'doctrine', { date: [1936, 9, 25], note: 'Protocolo del 25 de octubre de 1936 [REAL].' }),
-    F('ita_army', 'Reforma de las divisiones', 0, 2, ['ita_north'], { research: { inf: 0.15 }, armyXp: 20 }, 'rifle', { note: 'División binaria de Pariani, 1938 [REAL].' }),
-    F('ita_subs', 'Flotilla submarina', 1, 2, ['ita_navy'], { navalXp: 30, dock: 1 }, 'submarine'),
-    F('ita_bomb', 'Bombarderos torpederos', 3, 2, ['ita_air'], { equip: { nav_bomber: 60 } }, 'nav_bomber'),
-    F('ita_albania', 'Ocupar Albania', 4, 2, ['ita_axis'], { take: { from: 'ALB', regions: ['AL_NORTH', 'AL_SOUTH'] }, manpower: 30 }, 'rifle', { date: [1939, 3, 7], note: 'Invasión del 7 de abril de 1939 [REAL].' }),
-    F('ita_arm', 'Tanques modernos', 0, 3, ['ita_army'], { research: { arm: 0.15 }, chromium: 40 }, 'light_tank'),
-    F('ita_steel', 'Pacto de Acero', 4, 3, ['ita_albania'], { warSupport: 10, research: { doc: 0.1 } }, 'doctrine', { date: [1939, 4, 22], note: '22 de mayo de 1939 [REAL].' }),
-    F('ita_war', 'Preparación para la guerra', 1, 4, ['ita_subs', 'ita_arm'], { mil: 3, warSupport: 10 }, 'doctrine'),
-    F('ita_alpini', 'Tropas alpinas', 0, 4, ['ita_arm'], { def: 0.05, armyXp: 15 }, 'rifle', { note: 'Espíritu nacional: +5% de defensa terrestre.' }),
-    F('ita_greece', 'Ultimátum a Grecia', 4, 4, ['ita_steel'], { wargoal: ['GRE'] }, 'doctrine', { date: [1940, 9, 28], note: '28 de octubre de 1940 [REAL]. Objetivo de guerra contra Grecia.' }),
-    F('ita_africa', 'Cuerpo de África', 3, 4, ['ita_steel'], { atk: 0.05, manpower: 100 }, 'medium_tank', { war: true })
+    F('ita_autarky', 'Autarquía', 3.5, 0, [], { steel: 100, aluminium: 60 }, 'factory', { desc: 'Producir en casa lo necesario para no depender de nadie.' }),
+    // Economía
+    F('ita_north', 'Industria del norte', 0.5, 1, ['ita_autarky'], { civ: 2, mil: 1 }, 'factory', { desc: 'Invertir en las fábricas de Turín, Milán y Génova.' }),
+    F('ita_war', 'Preparación para la guerra', 0.5, 2, ['ita_north'], { mil: 3, warSupport: 10 }, 'doctrine', { desc: 'Pasar la industria a la producción de armas.' }),
+    F('ita_iri', 'Industria del Estado', 0.5, 3, ['ita_war'], { mil: 2, effCap: 0.05 }, 'factory', { desc: 'El Estado dirige la industria pesada a través del IRI.' }),
+    // Ejército
+    F('ita_army', 'Reforma de las divisiones', 2.5, 1, ['ita_autarky'], { research: { inf: 0.15 }, armyXp: 20 }, 'rifle', { desc: 'Divisiones más pequeñas y numerosas.', note: 'División binaria de Pariani, 1938 [REAL].' }),
+    F('ita_arm', 'Tanques modernos', 2, 2, ['ita_army'], { research: { arm: 0.15 }, chromium: 40 }, 'light_tank', { desc: 'Sustituir las tanquetas por tanques de verdad.' }),
+    F('ita_alpini', 'Tropas alpinas', 3, 2, ['ita_army'], { def: 0.05, armyXp: 15 }, 'rifle', { desc: 'Tropas de montaña para defender los Alpes.', note: 'Espíritu nacional: +5% de defensa terrestre.' }),
+    F('ita_africa', 'Cuerpo de África', 2.5, 3, ['ita_arm'], { atk: 0.05, manpower: 100 }, 'medium_tank', { war: true, desc: 'Fuerzas motorizadas para la guerra en el desierto.', note: 'Espíritu: +5% de ataque.' }),
+    // Marina y aire
+    F('ita_navy', 'Dominio del Mediterráneo', 4, 1, ['ita_autarky'], { dock: 2, research: { nav: 0.15 } }, 'battleship', { desc: 'El «mare nostrum»: una flota que mande en el Mediterráneo.' }),
+    F('ita_air', 'Aviación de récords', 5, 1, ['ita_autarky'], { research: { air: 0.15 }, equip: { fighter: 60 } }, 'fighter', { desc: 'Aprovechar el prestigio de la aviación italiana.' }),
+    F('ita_subs', 'Flotilla submarina', 4, 2, ['ita_navy'], { navalXp: 30, dock: 1 }, 'submarine', { desc: 'Una de las mayores flotas submarinas del mundo.' }),
+    F('ita_bomb', 'Bombarderos torpederos', 5, 2, ['ita_air'], { equip: { nav_bomber: 60 } }, 'nav_bomber', { desc: 'Aviones que atacan barcos con torpedos.' }),
+    // Política
+    F('ita_axis', 'Eje Roma-Berlín', 6, 1, ['ita_autarky'], { stability: 5, warSupport: 10, pp: 30 }, 'doctrine', { excl: ['ita_stresa'], date: [1936, 9, 25], desc: 'Acercarse a la Alemania de Hitler.', note: 'Protocolo del 25 de octubre de 1936 [REAL].' }),
+    F('ita_stresa', 'Frente de Stresa', 7, 1, ['ita_autarky'], { stability: 10, civ: 2 }, 'doctrine', { aiSkip: true, excl: ['ita_axis'], desc: 'Seguir junto a Francia y el Reino Unido contra Alemania, como en 1935.' }),
+    F('ita_albania', 'Ocupar Albania', 6.5, 2, [['ita_axis', 'ita_stresa']], { take: { from: 'ALB', regions: ['AL_NORTH', 'AL_SOUTH'] }, manpower: 30 }, 'rifle', { date: [1939, 3, 7], desc: 'Convertir Albania en un protectorado italiano.', note: 'Invasión del 7 de abril de 1939 [REAL].' }),
+    F('ita_steel', 'Pacto de Acero', 6, 3, ['ita_albania'], { warSupport: 10, research: { doc: 0.1 } }, 'doctrine', { excl: ['ita_nonbel'], date: [1939, 4, 22], desc: 'Alianza militar completa con Alemania.', note: '22 de mayo de 1939 [REAL].' }),
+    F('ita_nonbel', 'No beligerancia', 7, 3, ['ita_albania'], { civ: 2, stability: 10 }, 'doctrine', { aiSkip: true, excl: ['ita_steel'], desc: 'Esperar a ver quién gana antes de entrar en la guerra.', note: 'Postura de Italia de septiembre de 1939 a junio de 1940 [REAL].' }),
+    F('ita_greece', 'Ultimátum a Grecia', 6, 4, ['ita_steel'], { wargoal: ['GRE'] }, 'doctrine', { date: [1940, 9, 28], desc: 'Exigir bases en Grecia: objetivo de guerra contra Grecia.', note: '28 de octubre de 1940 [REAL].' })
   ],
   SOV: [
-    F('sov_5yp2', 'Segundo plan quinquenal', 2, 0, [], { civ: 2, mil: 1 }, 'factory'),
-    F('sov_stakh', 'Movimiento estajanovista', 0, 1, ['sov_5yp2'], { effGain: 0.3, stability: 3 }, 'factory', { note: 'Desde agosto de 1935 [REAL].' }),
-    F('sov_urals', 'Industria tras los Urales', 1, 1, ['sov_5yp2'], { mil: 2, steel: 120 }, 'factory'),
-    F('sov_redair', 'Fuerza aérea roja', 3, 1, ['sov_5yp2'], { research: { air: 0.1 }, equip: { fighter: 120 } }, 'fighter'),
-    F('sov_purge', 'Gran Purga', 4, 1, ['sov_5yp2'], { stability: 10, armyXp: -20, pp: 50 }, 'doctrine', { excl: ['sov_tukh'], note: '1936–38 [REAL]: más control político, peor ejército.' }),
-    F('sov_tukh', 'Proteger a Tujachevski', 4, 2, ['sov_5yp2'], { research: { doc: 0.15, arm: 0.1 }, stability: -10 }, 'medium_tank', { aiSkip: true, excl: ['sov_purge'], note: 'Alternativa: conservar la doctrina de batalla profunda.' }),
-    F('sov_5yp3', 'Tercer plan quinquenal', 0, 2, ['sov_stakh', 'sov_urals'], { mil: 3, effCap: 0.1 }, 'factory', { date: [1938, 0, 1], note: '1938–1942 [REAL].' }),
-    F('sov_tanks', 'Tanques en masa', 1, 2, ['sov_urals'], { research: { arm: 0.15 }, chromium: 50 }, 'medium_tank'),
-    F('sov_cas', 'Aviones de asalto', 3, 2, ['sov_redair'], { equip: { cas: 120 } }, 'cas'),
-    F('sov_mob', 'Defensa de la patria', 0, 3, ['sov_5yp3'], { manpower: 400, warSupport: 15 }, 'rifle'),
-    F('sov_reform', 'Reforma del Ejército Rojo', 1, 3, ['sov_tanks'], { research: { doc: 0.2 }, armyXp: 30, stability: 5 }, 'doctrine', { note: 'Tras la Guerra de Invierno, 1940 [REAL].' }),
-    F('sov_fleet', 'Flota de alta mar', 3, 3, ['sov_cas'], { dock: 2, navalXp: 25 }, 'battleship'),
-    F('sov_pact', 'Pacto con Alemania', 4, 3, ['sov_purge'], { wargoal: ['POL'], stability: 5 }, 'doctrine', { date: [1939, 7, 23], note: 'Pacto del 23 de agosto de 1939 [REAL]. Objetivo de guerra contra Polonia.' }),
-    F('sov_winter', 'Guerra de Invierno', 3, 4, ['sov_pact'], { wargoal: ['FIN'] }, 'rifle', { date: [1939, 10, 30], note: '30 de noviembre de 1939 [REAL]. Objetivo de guerra contra Finlandia.' }),
-    F('sov_baltic', 'Bases en el Báltico', 4, 4, ['sov_pact'], { take: { from: 'EST', regions: ['EST'] }, take2: { from: 'LAT', regions: ['LAT'] }, take3: { from: 'LIT', regions: ['LIT'] } }, 'doctrine', { date: [1940, 5, 15], note: 'Ocupación de junio de 1940 [REAL].' }),
-    F('sov_bess', 'Besarabia', 4, 5, ['sov_baltic'], { take: { from: 'ROM', regions: ['RO_MOLDAVIA'] } }, 'doctrine', { date: [1940, 5, 28], note: 'Ultimátum a Rumanía, 28 de junio de 1940 [REAL] (aquí se toma la región entera de Moldavia-Besarabia [APROX.]).' }),
-    F('sov_evac', 'Evacuar la industria', 0, 4, ['sov_mob'], { mil: 3, effCap: 0.05 }, 'factory', { war: true, note: 'Más de 1500 fábricas trasladadas al este en 1941 [REAL].' }),
-    F('sov_noback', 'Ni un paso atrás', 1, 4, ['sov_reform'], { def: 0.1, warSupport: 10 }, 'rifle', { war: true, date: [1942, 6, 28], note: 'Orden n.º 227, 28 de julio de 1942 [REAL]. Espíritu: +10% de defensa.' }),
-    F('sov_deep', 'Operaciones en profundidad', 1, 5, ['sov_noback'], { atk: 0.1, research: { doc: 0.1 } }, 'medium_tank', { war: true, date: [1942, 10, 19], note: 'Operación Urano, 19 de noviembre de 1942 [REAL]. Espíritu: +10% de ataque.' })
+    F('sov_5yp2', 'Segundo plan quinquenal', 3, 0, [], { civ: 2, mil: 1 }, 'factory', { desc: 'Seguir industrializando el país a marchas forzadas.' }),
+    // Industria
+    F('sov_stakh', 'Movimiento estajanovista', 0, 1, ['sov_5yp2'], { effGain: 0.3, stability: 3 }, 'factory', { desc: 'Premiar a los obreros que superan las normas de producción.', note: 'Desde agosto de 1935 [REAL].' }),
+    F('sov_urals', 'Industria tras los Urales', 1, 1, ['sov_5yp2'], { mil: 2, steel: 120 }, 'factory', { desc: 'Nuevas fábricas lejos de la frontera, fuera del alcance del enemigo.' }),
+    F('sov_5yp3', 'Tercer plan quinquenal', 0.5, 2, ['sov_stakh', 'sov_urals'], { mil: 3, effCap: 0.1 }, 'factory', { date: [1938, 0, 1], desc: 'Un plan centrado en la industria de defensa.', note: '1938–1942 [REAL].' }),
+    F('sov_mob', 'Defensa de la patria', 0, 3, ['sov_5yp3'], { manpower: 400, warSupport: 15 }, 'rifle', { desc: 'Preparar la movilización de millones de soldados.' }),
+    F('sov_evac', 'Evacuar la industria', 1, 3, ['sov_5yp3'], { mil: 3, effCap: 0.05 }, 'factory', { war: true, desc: 'Desmontar las fábricas amenazadas y volver a montarlas en el este.', note: 'Más de 1500 fábricas trasladadas al este en 1941 [REAL].' }),
+    // Ejército
+    F('sov_purge', 'Gran Purga', 2, 1, ['sov_5yp2'], { stability: 10, armyXp: -20, pp: 50 }, 'doctrine', { excl: ['sov_tukh'], desc: 'Eliminar a cualquier posible rival: más control político y un ejército sin sus mejores mandos.', note: '1936–38 [REAL].' }),
+    F('sov_tukh', 'Proteger a Tujachevski', 3, 1, ['sov_5yp2'], { research: { doc: 0.15, arm: 0.1 }, stability: -10 }, 'medium_tank', { aiSkip: true, excl: ['sov_purge'], desc: 'Conservar a los mandos y la doctrina de batalla profunda, a costa de estabilidad.' }),
+    F('sov_tanks', 'Tanques en masa', 2.5, 2, [['sov_purge', 'sov_tukh']], { research: { arm: 0.15 }, chromium: 50 }, 'medium_tank', { desc: 'Producir tanques sencillos en cantidades enormes.' }),
+    F('sov_reform', 'Reforma del Ejército Rojo', 2, 3, ['sov_tanks'], { research: { doc: 0.2 }, armyXp: 30, stability: 5 }, 'doctrine', { desc: 'Aprender de los errores y reorganizar el mando.', note: 'Tras la Guerra de Invierno, 1940 [REAL].' }),
+    F('sov_guards', 'Divisiones de la Guardia', 3, 3, ['sov_tanks'], { armyXp: 30, atk: 0.03 }, 'rifle', { war: true, date: [1941, 8, 18], desc: 'Las divisiones que mejor luchan reciben el título de Guardia.', note: 'Primeras divisiones de la Guardia, 18 de septiembre de 1941 [REAL]. Espíritu: +3% de ataque.' }),
+    F('sov_noback', 'Ni un paso atrás', 2, 4, ['sov_reform'], { def: 0.1, warSupport: 10 }, 'rifle', { war: true, date: [1942, 6, 28], desc: 'Prohibido retroceder sin orden.', note: 'Orden n.º 227, 28 de julio de 1942 [REAL]. Espíritu: +10% de defensa.' }),
+    F('sov_deep', 'Operaciones en profundidad', 2, 5, ['sov_noback'], { atk: 0.1, research: { doc: 0.1 } }, 'medium_tank', { war: true, date: [1942, 10, 19], desc: 'Grandes ofensivas que rompen el frente y cercan al enemigo.', note: 'Operación Urano, 19 de noviembre de 1942 [REAL]. Espíritu: +10% de ataque.' }),
+    // Aire y mar
+    F('sov_redair', 'Fuerza aérea roja', 4, 1, ['sov_5yp2'], { research: { air: 0.1 }, equip: { fighter: 120 } }, 'fighter', { desc: 'Miles de aviones sencillos y robustos.' }),
+    F('sov_cas', 'Aviones de asalto', 4, 2, ['sov_redair'], { equip: { cas: 120 } }, 'cas', { desc: 'Aviones blindados para atacar a las tropas enemigas.' }),
+    F('sov_fleet', 'Flota de alta mar', 4, 3, ['sov_cas'], { dock: 2, navalXp: 25 }, 'battleship', { desc: 'Una gran flota soviética.' }),
+    // Política exterior
+    F('sov_pact', 'Pacto con Alemania', 5, 1, ['sov_5yp2'], { wargoal: ['POL'], stability: 5 }, 'doctrine', { excl: ['sov_collective'], date: [1939, 7, 23], desc: 'Pacto de no agresión con Hitler y reparto de Polonia: objetivo de guerra contra Polonia.', note: 'Pacto del 23 de agosto de 1939 [REAL].' }),
+    F('sov_collective', 'Seguridad colectiva', 6, 1, ['sov_5yp2'], { warSupport: 10, def: 0.05, stability: 5 }, 'doctrine', { aiSkip: true, excl: ['sov_pact'], desc: 'Aliarse con Francia y el Reino Unido para frenar a Alemania en vez de pactar con ella.', note: 'Política de Litvínov, 1934–1939 [REAL]. Espíritu: +5% de defensa.' }),
+    F('sov_winter', 'Guerra de Invierno', 5, 2, ['sov_pact'], { wargoal: ['FIN'] }, 'rifle', { date: [1939, 10, 30], desc: 'Exigir territorio a Finlandia: objetivo de guerra contra Finlandia.', note: '30 de noviembre de 1939 [REAL].' }),
+    F('sov_baltic', 'Bases en el Báltico', 5, 3, ['sov_winter'], { take: { from: 'EST', regions: ['EST'] }, take2: { from: 'LAT', regions: ['LAT'] }, take3: { from: 'LIT', regions: ['LIT'] } }, 'doctrine', { date: [1940, 5, 15], desc: 'Ocupar Estonia, Letonia y Lituania sin guerra.', note: 'Ocupación de junio de 1940 [REAL].' }),
+    F('sov_bess', 'Besarabia', 5, 4, ['sov_baltic'], { take: { from: 'ROM', regions: ['RO_MOLDAVIA'] } }, 'doctrine', { date: [1940, 5, 28], desc: 'Exigir Besarabia a Rumanía.', note: 'Ultimátum a Rumanía, 28 de junio de 1940 [REAL] (aquí se toma la región entera de Moldavia-Besarabia [APROX.]).' }),
+    F('sov_spain', 'Ayuda a la República española', 6, 2, ['sov_collective'], { armyXp: 20, research: { doc: 0.1 } }, 'fighter', { desc: 'Asesores, tanques y aviones para España: experiencia real de combate.', note: '1936–1939 [REAL].' }),
+    F('sov_aid', 'Convoyes aliados', 6, 3, ['sov_spain'], { equip: { fighter: 100, motorized: 150 }, fuel: 200 }, 'convoy', { war: true, desc: 'Aviones, camiones y combustible de los aliados por Múrmansk e Irán.' })
   ],
   generic: [
-    F('gen_ind', 'Desarrollo industrial', 1, 0, [], { civ: 1, mil: 1 }, 'factory'),
-    F('gen_army', 'Modernizar el ejército', 0, 1, ['gen_ind'], { research: { inf: 0.15 }, armyXp: 15 }, 'rifle'),
-    F('gen_mil', 'Fábricas de armamento', 1, 1, ['gen_ind'], { mil: 2 }, 'factory'),
-    F('gen_air', 'Aviación nacional', 2, 1, ['gen_ind'], { research: { air: 0.15 }, equip: { fighter: 40 } }, 'fighter'),
-    F('gen_art', 'Artillería moderna', 0, 2, ['gen_army'], { research: { art: 0.15 } }, 'howitzer'),
-    F('gen_eff', 'Métodos de producción', 1, 2, ['gen_mil'], { effGain: 0.25, effCap: 0.05 }, 'factory'),
-    F('gen_mob', 'Movilización', 2, 2, ['gen_air'], { manpower: 100, warSupport: 10 }, 'doctrine'),
-    F('gen_fort', 'Fortificar las fronteras', 0, 3, ['gen_art'], { def: 0.1, steel: 40 }, 'howitzer', { note: 'Espíritu nacional: +10% de defensa terrestre.' }),
-    F('gen_neutral', 'Neutralidad armada', 1, 3, ['gen_eff'], { stability: 10, civ: 1 }, 'doctrine', { excl: ['gen_offense'] }),
-    F('gen_offense', 'Ejército ofensivo', 2, 3, ['gen_mob'], { atk: 0.05, armyXp: 20 }, 'rifle', { aiSkip: true, excl: ['gen_neutral'] }),
-    F('gen_total', 'Guerra total', 1, 4, ['gen_fort'], { mil: 2, manpower: 100, warSupport: 10 }, 'factory', { war: true })
+    F('gen_ind', 'Desarrollo industrial', 1, 0, [], { civ: 1, mil: 1 }, 'factory', { desc: 'Modernizar la industria nacional.' }),
+    F('gen_army', 'Modernizar el ejército', 0, 1, ['gen_ind'], { research: { inf: 0.15 }, armyXp: 15 }, 'rifle', { desc: 'Nuevo equipo y adiestramiento para la infantería.' }),
+    F('gen_mil', 'Fábricas de armamento', 1, 1, ['gen_ind'], { mil: 2 }, 'factory', { desc: 'Construir fábricas de armas propias.' }),
+    F('gen_air', 'Aviación nacional', 2, 1, ['gen_ind'], { research: { air: 0.15 }, equip: { fighter: 40 } }, 'fighter', { desc: 'Una pequeña fuerza aérea moderna.' }),
+    F('gen_art', 'Artillería moderna', 0, 2, ['gen_army'], { research: { art: 0.15 } }, 'howitzer', { desc: 'Cañones modernos para apoyar a la infantería.' }),
+    F('gen_eff', 'Métodos de producción', 1, 2, ['gen_mil'], { effGain: 0.25, effCap: 0.05 }, 'factory', { desc: 'Producción en cadena y mejor organización de las fábricas.' }),
+    F('gen_mob', 'Movilización', 2, 2, ['gen_air'], { manpower: 100, warSupport: 10 }, 'doctrine', { desc: 'Preparar a los reservistas.' }),
+    F('gen_fort', 'Fortificar las fronteras', 0, 3, ['gen_art'], { def: 0.1, steel: 40 }, 'howitzer', { desc: 'Búnkeres y trincheras en la frontera.', note: 'Espíritu nacional: +10% de defensa terrestre.' }),
+    F('gen_neutral', 'Neutralidad armada', 1, 3, ['gen_eff'], { stability: 10, civ: 1 }, 'doctrine', { excl: ['gen_offense'], desc: 'Mantenerse fuera de la guerra, pero bien armado.' }),
+    F('gen_offense', 'Ejército ofensivo', 2, 3, ['gen_mob'], { atk: 0.05, armyXp: 20 }, 'rifle', { aiSkip: true, excl: ['gen_neutral'], desc: 'Prepararse para atacar a los vecinos.', note: 'Espíritu: +5% de ataque.' }),
+    F('gen_total', 'Guerra total', 1, 4, ['gen_fort'], { mil: 2, manpower: 100, warSupport: 10 }, 'factory', { war: true, desc: 'Todo el país al servicio de la guerra.' })
   ]
 };
+// v44: ramas del árbol (nombre, primera y última columna), como las secciones de los árboles de HOI4
+const FOCUS_BRANCHES = {
+  DEU: [['Economía', 0, 1], ['Ejército y aviación', 2, 3], ['Marina', 4, 5], ['Política exterior', 6, 7]],
+  GBR: [['Industria', 0, 1], ['Ejército', 2, 3], ['Marina y aire', 4, 5], ['Política', 6, 7]],
+  FRA: [['Economía', 0, 1], ['Ejército', 2, 3], ['Marina', 4, 4], ['Política', 5, 6]],
+  ITA: [['Economía', 0, 1], ['Ejército', 2, 3], ['Marina y aire', 4, 5], ['Política', 6, 7]],
+  SOV: [['Industria', 0, 1], ['Ejército Rojo', 2, 3], ['Aire y mar', 4, 4], ['Política exterior', 5, 6]],
+  generic: [['Ejército', 0, 0], ['Industria', 1, 1], ['Aire y política', 2, 2]]
+};
+// requisito: un id, o una lista de ids de los que basta uno (ramas excluyentes que vuelven a juntarse)
+function reqMet(q, isDone) { return Array.isArray(q) ? q.some(isDone) : isDone(q); }
+function reqName(q) { return Array.isArray(q) ? q.map(x => FOCUS_BY_ID[x].name).join(' o ') : FOCUS_BY_ID[q].name; }
 const FOCUS_BY_ID = {}; for (const tree of Object.values(FOCUS_TREES)) for (const f of tree) FOCUS_BY_ID[f.id] = f;
 function focusTree(s) { return FOCUS_TREES[s.playerCountry] || FOCUS_TREES.generic; }
 /* ---------- v29: focos de la IA ----------
@@ -1408,12 +1492,14 @@ function focusTree(s) { return FOCUS_TREES[s.playerCountry] || FOCUS_TREES.gener
    La cronología de la IA ya hace las anexiones y las guerras históricas, así que los efectos territoriales y los objetivos de guerra no se aplican a la IA. */
 const AI_FOCUS = { days: 70, preDays: 70 };   // [REAL] 70 días por foco en HOI4
 function aiFocusOf(s, c) { return ((s.aiFocus ||= {})[c] ||= { current: null, progress: 0, done: [], fx: {} }); }
-function countryFocusFx(s, c, k) { return c === s.playerCountry ? focusFx(s, k) : (s.aiFocus?.[c]?.fx?.[k] || 0); }
+function countryFocusFx(s, c, k) { return (c === s.playerCountry ? focusFx(s, k) : (s.aiFocus?.[c]?.fx?.[k] || 0)) + tempFx(s, c, k); }
+// v44: espíritus temporales de las decisiones de guerra ({c, k, v, until, name})
+function tempFx(s, c, k) { let t = 0; for (const x of s.tempFx || []) if (x.c === c && x.k === k && s.day < x.until) t += x.v; return t; }
 function countryFocusResearch(s, c, cat) { return c === s.playerCountry ? focusResearch(s, cat) : (s.aiFocus?.[c]?.fx?.research?.[cat] || 0); }
 function aiFocusOpen(s, c, f, af, day) {
   if (af.done.includes(f.id) || af.current === f.id || f.aiSkip) return false;
   if ((f.excl || []).some(x => af.done.includes(x) || af.current === x)) return false;
-  if (!f.req.every(q => af.done.includes(q))) return false;
+  if (!f.req.every(q => reqMet(q, x => af.done.includes(x)))) return false;
   if (f.date && day < dayOf(s, f.date)) return false;
   if (f.war && !s.atWar.some(w => w.includes(c))) return false;
   return true;
@@ -1467,7 +1553,7 @@ function focusMoot(s, f) {
 }
 function focusWhyLocked(s, f) {
   const out = [], fs = focusState(s);
-  const miss = f.req.filter(q => focusStatus(s, q) !== 'done'); if (miss.length) out.push('requiere ' + miss.map(q => FOCUS_BY_ID[q].name).join(', '));
+  const miss = f.req.filter(q => !reqMet(q, x => focusStatus(s, x) === 'done')); if (miss.length) out.push('requiere ' + miss.map(reqName).join(', '));
   if (f.date && s.day < dayOf(s, f.date)) out.push(`no antes del ${f.date[2]} ${MONTHS_SHORT[f.date[1]]} ${f.date[0]}`);
   if (f.war && !s.atWar.some(w => w.includes(s.playerCountry))) out.push('hay que estar en guerra');
   return out;
@@ -3991,7 +4077,7 @@ function removeSunk(s, b, units) {
     r.merchants = r.merchants.filter(m => !dead.has('convoy:' + m.id));
     const lost = before - r.merchants.length;
     r.sunkTotal += lost;
-    if (lost && r.owner === s.playerCountry) s.lastConvoyLoss = { route: r.id, day: s.day, lost };
+    if (lost && r.owner === s.playerCountry) { s.lastConvoyLoss = { route: r.id, day: s.day, lost }; s.convoyLost = (s.convoyLost || 0) + lost; (s.eqUse ||= {}).convoy = (s.eqUse.convoy || 0) + lost; }
     for (let i = 0; i < lost; i++) r.pending.push(NAVAL.merchantReplaceDays);
   }
 }
@@ -4188,16 +4274,129 @@ const EVENTS = {
       { label: 'Ignorarlo', cost: 'sin costo', effect: 'resistencia +8', can: () => true, apply: (s, d) => bumpResistance(s, d.region, 8) }
     ] }
 };
+/* ---------- v44: decisiones de guerra de 1941–42 (Barbarroja, invierno, Caso Azul, Moscú, Stalingrado) ----------
+   Fechas y hechos [REAL]; efectos [DISEÑO]. Las misiones dan un premio si se cumplen a tiempo y una penalización si no. */
+const dAt = (s, d) => s.day >= dayOf(s, d);
+const holdsSU = (s, c) => Object.keys(s.regions).some(id => id.startsWith('SU_') && s.regions[id].ownerCountry === c);
+function addTempFx(s, c, k, v, days, name) { (s.tempFx ||= []).push({ c, k, v, until: s.day + days, name }); }
+function grant(s, r) {
+  const n = s.nation, P = s.playerCountry;
+  for (const [k, v] of Object.entries(r || {})) {
+    if (k === 'pp') n.politicalPower = Math.max(0, n.politicalPower + v);
+    else if (k === 'stability' || k === 'warSupport') n[k] = clamp(n[k] + v, 0, 100);
+    else if (k === 'atk' || k === 'def') addTempFx(s, P, k, v[0], v[1], v[2] || 'Decisión');
+    else n[k] = Math.max(0, (n[k] || 0) + v);
+  }
+}
+function grantText(r) {
+  return Object.entries(r).map(([k, v]) => k === 'pp' ? `${signed(v)} PP` : k === 'stability' ? `${signed(v)} estabilidad` : k === 'warSupport' ? `${signed(v)}% apoyo a la guerra`
+    : k === 'atk' ? `+${Math.round(v[0] * 100)}% ataque ${v[1]} días` : k === 'def' ? `+${Math.round(v[0] * 100)}% defensa ${v[1]} días` : k === 'fuel' ? `${signed(v)} combustible`
+    : k === 'manpower' ? `${signed(v)} mil de mano de obra` : `${signed(v)} ${RESOURCES[k]?.name.toLowerCase() || k}`).join(', ');
+}
+function addMission(s, m) { (s.missions ||= []).push({ id: s.nextId++, start: s.day, ...m, until: s.day + m.days }); }
+function missionsDay(s, ev) {
+  const P = s.playerCountry;
+  for (const m of [...(s.missions || [])]) {
+    const own = m.regions.every(id => s.regions[id].ownerCountry === P);
+    const ok = m.mode === 'hold' ? s.day >= m.until && own : own;
+    const fail = m.mode === 'hold' ? !own : s.day >= m.until;
+    if (!ok && !fail) continue;
+    s.missions = s.missions.filter(x => x !== m);
+    grant(s, ok ? m.reward : m.fail);
+    ev.push({ type: ok ? 'good' : 'bad', important: true, text: `Misión «${m.name}» ${ok ? 'cumplida' : 'fracasada'}: ${grantText(ok ? m.reward : m.fail) || 'sin efectos'}.` });
+  }
+}
+const MISSION_FAIL = { warSupport: -10, stability: -5 };
+function missionOpt(label, name, regions, days, reward, extra = {}) {
+  return { label, cost: extra.cost || 'sin costo', effect: `Misión: ${extra.mode === 'hold' ? 'conservar' : 'tomar'} ${regions.map(sName).join(' y ')} ${extra.mode === 'hold' ? 'durante' : 'en'} ${days} días → ${grantText(reward)}${extra.now ? ' · ya: ' + grantText(extra.now) : ''}. Si fracasa: ${grantText(extra.fail || MISSION_FAIL)}`,
+    can: extra.can || (() => true), apply: (s) => { if (extra.pay) extra.pay(s); if (extra.now) grant(s, extra.now); addMission(s, { name, regions, days, reward, fail: extra.fail || MISSION_FAIL, mode: extra.mode || 'take' }); } };
+}
+Object.assign(EVENTS, {
+  w_barb: { once: true, title: 'Barbarroja: el eje principal', chance: () => 1,
+    cond: (s) => s.playerCountry === 'DEU' && isAtWar(s, 'DEU', 'SOV') ? {} : null,
+    text: () => 'La invasión de la Unión Soviética ha empezado. El Alto Mando pide decidir dónde va el esfuerzo principal: el norte, el centro o el sur. En 1941 [REAL] Hitler repartió las fuerzas entre los tres grupos de ejércitos y luego desvió los tanques del centro hacia Kiev.',
+    options: [
+      missionOpt('Norte: Leningrado', 'Tomar Leningrado', ['SU_LENINGRAD'], 150, { pp: 50, warSupport: 10 }, { now: { atk: [0.05, 60, 'Barbarroja'] } }),
+      missionOpt('Centro: Moscú', 'Tomar Moscú', ['SU_MOSCOW'], 180, { pp: 100, warSupport: 15, stability: 10 }, { now: { atk: [0.05, 60, 'Barbarroja'] } }),
+      missionOpt('Sur: Ucrania', 'Tomar Kiev', ['SU_KIEV'], 120, { steel: 400, manpower: 150 }, { now: { atk: [0.05, 60, 'Barbarroja'] } })
+    ] },
+  w_winter: { once: true, title: 'El invierno ruso', chance: () => 1,
+    cond: (s) => s.playerCountry === 'DEU' && isAtWar(s, 'DEU', 'SOV') && dAt(s, [1941, 11, 5]) && !dAt(s, [1942, 2, 1]) && holdsSU(s, 'DEU') ? {} : null,
+    text: () => 'Las temperaturas bajan de −30 °C, los motores no arrancan y el Ejército Rojo contraataca frente a Moscú (5 de diciembre de 1941) [REAL]. Las tropas no tienen ropa de invierno.',
+    options: [
+      { label: 'Enviar ropa de invierno urgente', cost: '−75 PP, −150 combustible', effect: 'el desgaste del invierno ruso se reduce a la mitad hasta abril', can: (s) => s.nation.politicalPower >= 75 && s.nation.fuel >= 150,
+        apply: (s) => { s.nation.politicalPower -= 75; s.nation.fuel -= 150; addTempFx(s, s.playerCountry, 'winter', 1, dayOf(s, [1942, 3, 1]) - s.day, 'Ropa de invierno'); } },
+      { label: 'Orden de no retroceder', cost: '−5 estabilidad', effect: '+15% de defensa terrestre durante 90 días', can: () => true,
+        apply: (s) => { s.nation.stability = clamp(s.nation.stability - 5, 0, 100); addTempFx(s, s.playerCountry, 'def', 0.15, 90, 'Orden de no retroceder'); } },
+      { label: 'Aguantar como se pueda', cost: 'sin costo', effect: 'sin cambios', can: () => true, apply: () => {} }
+    ] },
+  w_blue: { once: true, title: 'Caso Azul', chance: () => 1,
+    cond: (s) => s.playerCountry === 'DEU' && isAtWar(s, 'DEU', 'SOV') && dAt(s, [1942, 3, 5]) && !dAt(s, [1943, 0, 1]) ? {} : null,
+    text: () => 'Directiva n.º 41 (5 de abril de 1942) [REAL]: la ofensiva de verano debe decidir la guerra en el este. Hitler quería el petróleo del Cáucaso y cortar el Volga en Stalingrado a la vez.',
+    options: [
+      missionOpt('El petróleo del Cáucaso', 'Petróleo del Cáucaso', ['SU_CAUCASUS'], 200, { fuel: 1500, pp: 50 }, { now: { atk: [0.05, 90, 'Caso Azul'] } }),
+      missionOpt('Stalingrado y el Volga', 'Cortar el Volga', ['SU_STALINGRAD'], 150, { warSupport: 15, pp: 75 }, { now: { atk: [0.05, 90, 'Caso Azul'] } }),
+      missionOpt('Otra vez Moscú', 'Tomar Moscú', ['SU_MOSCOW'], 150, { pp: 100, stability: 10 }, { now: { atk: [0.05, 90, 'Caso Azul'] } })
+    ] },
+  w_s_barb: { once: true, title: 'La Gran Guerra Patria', chance: () => 1,
+    cond: (s) => s.playerCountry === 'SOV' && isAtWar(s, 'SOV', 'DEU') ? {} : null,
+    text: () => 'Alemania nos ha atacado por sorpresa. La Directiva n.º 3 (22 de junio de 1941) [REAL] ordenó contraatacar en todo el frente, con resultados desastrosos. ¿Qué hacemos?',
+    options: [
+      { label: 'Contraatacar en todo el frente', cost: 'sin costo', effect: '+10% de ataque terrestre durante 30 días', can: () => true, apply: (s) => addTempFx(s, 'SOV', 'atk', 0.1, 30, 'Directiva n.º 3') },
+      { label: 'Defensa elástica: ceder terreno y ganar tiempo', cost: '−5 estabilidad', effect: '+10% de defensa terrestre durante 90 días', can: () => true,
+        apply: (s) => { s.nation.stability = clamp(s.nation.stability - 5, 0, 100); addTempFx(s, 'SOV', 'def', 0.1, 90, 'Defensa elástica'); } }
+    ] },
+  w_s_sib: { once: true, title: 'Informe de Sorge: Japón no atacará', chance: () => 1,
+    cond: (s) => s.playerCountry === 'SOV' && isAtWar(s, 'SOV', 'DEU') && dAt(s, [1941, 8, 14]) ? {} : null,
+    text: () => 'Nuestro espía en Tokio, Richard Sorge, informa de que Japón no atacará Siberia (septiembre de 1941) [REAL]. Las divisiones del Extremo Oriente podrían venir a defender Moscú.',
+    options: [
+      { label: 'Traer las divisiones de Siberia', cost: '−50 PP', effect: '+10 divisiones de infantería frescas en Moscú (o en tu estado más al este) [APROX.]', can: (s) => s.nation.politicalPower >= 50,
+        apply: (s) => { s.nation.politicalPower -= 50; const id = ['SU_MOSCOW', 'SU_GORKY', 'SU_URALS'].find(x => s.regions[x].ownerCountry === 'SOV') || ownedRegions(s, 'SOV')[0]; if (id) addArmy(s, id, 'SOV', 10, 10, 1); } },
+      { label: 'Mantenerlas en el Extremo Oriente', cost: 'sin costo', effect: '+10 estabilidad (la frontera con Japón queda cubierta)', can: () => true, apply: (s) => { s.nation.stability = clamp(s.nation.stability + 10, 0, 100); } }
+    ] },
+  w_s_stal: { once: true, title: 'Stalingrado', chance: () => 1,
+    cond: (s) => s.playerCountry === 'SOV' && isAtWar(s, 'SOV', 'DEU') && dAt(s, [1942, 7, 23]) && !dAt(s, [1943, 0, 1]) && s.regions.SU_STALINGRAD.ownerCountry === 'SOV' ? {} : null,
+    text: () => 'El 6.º Ejército alemán llega al Volga (23 de agosto de 1942) [REAL]. La ciudad que lleva el nombre de Stalin está en primera línea.',
+    options: [
+      missionOpt('Defender la ciudad a toda costa', 'Conservar Stalingrado', ['SU_STALINGRAD'], 90, { atk: [0.1, 90, 'Operación Urano'], warSupport: 15 }, { mode: 'hold', now: { def: [0.15, 90, 'Ni un paso atrás'] } }),
+      { label: 'Retirarse tras el Volga', cost: 'sin costo', effect: '+10 estabilidad, sin misión', can: () => true, apply: (s) => { s.nation.stability = clamp(s.nation.stability + 10, 0, 100); } }
+    ] }
+});
+/* ---------- v44: ejes de las grandes ofensivas de la IA ----------
+   La IA prefiere atacar hacia estos objetivos (no ataca más, solo elige hacia dónde). El jugador en guerra con ella las ve en el mapa. */
+const AI_THRUSTS = [
+  { actor: 'DEU', target: 'SOV', from: [1941, 5, 22], until: [1941, 7, 20], regions: ['SU_LENINGRAD', 'SU_SMOLENSK', 'SU_KIEV'], name: 'Barbarroja' },
+  { actor: 'DEU', target: 'SOV', from: [1941, 7, 21], until: [1941, 8, 26], regions: ['SU_KIEV'], name: 'la bolsa de Kiev' },
+  { actor: 'DEU', target: 'SOV', from: [1941, 8, 30], until: [1941, 11, 5], regions: ['SU_MOSCOW'], name: 'Operación Tifón' },
+  { actor: 'DEU', target: 'SOV', from: [1942, 5, 28], until: [1942, 10, 18], regions: ['SU_STALINGRAD', 'SU_CAUCASUS'], name: 'Caso Azul' },
+  { actor: 'SOV', target: 'DEU', from: [1942, 10, 19], until: [1943, 1, 2], regions: ['SU_STALINGRAD', 'SU_ROSTOV'], name: 'Operación Urano' },
+  { actor: 'SOV', target: 'DEU', from: [1944, 5, 22], until: [1944, 7, 29], regions: ['SU_BELARUS'], name: 'Operación Bagratión' }
+];
+function activeThrusts(s, c) { return AI_THRUSTS.filter(x => (!c || x.actor === c) && x.actor !== s.playerCountry && !s.capitulated[x.actor] && dAt(s, x.from) && !dAt(s, x.until) && isAtWar(s, x.actor, x.target)); }
+function thrustBias(s, c) {
+  const th = activeThrusts(s, c); if (!th.length) return null;
+  const d = {}, q = [];
+  for (const x of th) for (const id of x.regions) if (s.regions[id].ownerCountry !== c) { d[id] = 0; q.push(id); }
+  while (q.length) { const id = q.shift(); if (d[id] >= 2) continue; for (const nb of REGION_BY_ID[id].neighbors) if (d[nb] == null) { d[nb] = d[id] + 1; q.push(nb); } }
+  return d;
+}
+function thrustsDay(s, ev) {
+  const P = s.playerCountry;
+  for (const x of activeThrusts(s)) if (!(s.thrustSeen ||= {})[x.name] && (isAtWar(s, P, x.actor) || P === x.target) && (s.thrustSeen[x.name] = s.day))
+    ev.push({ type: 'warn', important: true, text: `Inteligencia: ${countryName(x.actor)} lanza ${x.name} hacia ${x.regions.map(sName).join(', ')}. Mira el mapa: la flecha roja marca su objetivo.` });
+}
 function eventsDay(s, ev) {
   s.pendingEvents ||= []; s.eventCooldown ||= {};
   for (const [key, def] of Object.entries(EVENTS)) {
     if (s.pendingEvents.length >= EVENT_RULES.maxQueue) break;
     if ((s.eventCooldown[key] || 0) > s.day || s.pendingEvents.some(e => e.key === key)) continue;
+    if (def.once && s.eventOnce?.[key] != null) continue;
     const data = def.cond(s);
     if (!data || rnd(s) >= def.chance()) continue;
     s.pendingEvents.push({ id: s.nextId++, key, data, day: s.day });
     s.eventCooldown[key] = s.day + EVENT_RULES.cooldownDays;
-    ev.push({ type: 'warn', important: true, gameEvent: true, text: `Evento: ${def.title}.` });
+    if (def.once) (s.eventOnce ||= {})[key] = s.day;
+    ev.push({ type: 'warn', important: true, gameEvent: true, text: `${def.once ? 'Decisión' : 'Evento'}: ${def.title}.` });
   }
 }
 function resolveEvent(state, eventId, optIdx) {
@@ -4910,7 +5109,7 @@ function aiPosture(s, c) {
 function aiOffensive(s, c, front) {
   const ready = new Set(front.filter(id => { const a = armyAt(s, id, c); return a && a.n >= 2 && a.org >= LAND.aiMinOrg && !inBattleFrom(s, id, c); }));
   if (!ready.size) return;
-  const thr = aiThreshold(s, c, front) * aiPosture(s, c);
+  const thr = aiThreshold(s, c, front) * aiPosture(s, c), tb = thrustBias(s, c);
   for (let guard = 0; guard < 12 && ready.size; guard++) {
     const targets = [...new Set([...ready].flatMap(id => attackTargets(s, id, c)))].filter(t => !aiHeld(s, c, s.regions[t].ownerCountry));
     let best = null;
@@ -4919,7 +5118,8 @@ function aiOffensive(s, c, front) {
       const r = battleOddsMulti(s, c, froms, t);
       // contraataque: recuperar regiones propias (núcleo) se intenta con menos ventaja
       const need = (s.regions[t].coreOf === c ? thr * LAND.aiCounterFactor : thr) * aiOffenseMult(s, c, s.regions[t].ownerCountry);
-      if (r >= need && (!best || r / need > best.score)) best = { t, froms, score: r / need };
+      const bias = tb ? (tb[t] === 0 ? 1.15 : tb[t] === 1 ? 1.06 : 1) : 1;   // v44: preferir el eje de la gran ofensiva
+      if (r >= need && (!best || r / need * bias > best.score)) best = { t, froms, score: r / need * bias };
     }
     if (!best) break;
     for (const f of best.froms) { s.landBattles.push({ id: s.nextId++, owner: c, from: f, to: best.t, startDay: s.day, days: 0, dmgA: 0, dmgD: 0 }); ready.delete(f); }
@@ -5579,7 +5779,7 @@ function supplyRatio(s, c, id) {
 function supplyEff(r) { return SUPPLY.minEff + (1 - SUPPLY.minEff) * r; }
 function winterAttritionAt(s, id, c) {
   const m = new Date(startDef(s).utc + s.day * 86400000).getUTCMonth();
-  return (m === 11 || m <= 1) && /^(SU_|FI_)/.test(id) && c !== 'SOV' && c !== 'FIN' && !(c === s.playerCountry && s.plans?.length && cmdTrait(s, id, 'invierno')) ? SUPPLY.winterAttrition : 0;
+  return (m === 11 || m <= 1) && /^(SU_|FI_)/.test(id) && c !== 'SOV' && c !== 'FIN' && !(c === s.playerCountry && s.plans?.length && cmdTrait(s, id, 'invierno')) ? SUPPLY.winterAttrition * (tempFx(s, c, 'winter') > 0 ? 0.5 : 1) : 0;
 }
 
 /* ---------- Guerra aérea (v18) ---------- */
@@ -5865,6 +6065,7 @@ function advanceDay(s0) {
   s.hour = 0;
   syncBuildings(s);
   applyDailyIncome(s.nation, computeDailyIncome(s0));
+  logisticsDay(s);
   tradeDay(s, ev);
   buildDay(s, ev);
   occupationDay(s0, s, ev);
@@ -5882,6 +6083,8 @@ function advanceDay(s0) {
   for (const e of ev) addLog(s, e.text);
   s.day = s0.day + 1;
   eventsDay(s, ev);
+  missionsDay(s, ev); thrustsDay(s, ev);
+  if (s.tempFx?.length) s.tempFx = s.tempFx.filter(x => s.day < x.until);
   if (s.day % 7 === 0) { s.nation.navalXp += SHIPYARD.navalXpPerWeek; s.nation.armyXp = (s.nation.armyXp || 0) + LAND.armyXpPerWeek; }   // ejercicios
   return { state: s, events: ev };
 }
@@ -7566,12 +7769,14 @@ function newLineSheetHtml() {
 function productionViewHtml() {
   const PL = state.productionLines, cnt = (g) => PL.filter(l => lineGroup(l) === g).length;
   const tab = ui.prodTab === 'lines' ? 'land' : ui.prodTab;
-  const tabs = [['land', `Tierra (${cnt('land')})`], ['air', `Aire (${cnt('air')})`], ['naval', `Naval (${cnt('naval')})`], ['build', `Obras (${(state.build || []).length})`], ['resources', 'Recursos']];
+  $('app')?.classList.toggle('logi-wide', ui.tab === 'production' && tab === 'logi');
+  const tabs = [['land', `Tierra (${cnt('land')})`], ['air', `Aire (${cnt('air')})`], ['naval', `Naval (${cnt('naval')})`], ['build', `Obras (${(state.build || []).length})`], ['logi', 'Logística'], ['resources', 'Recursos']];
   let h = `<h2>Producción</h2>
     <div class="prod-top"><div>${art('factory', ICON_COLOR.ind, 40, 27)}<span><b>${freeMil(state)}</b>/${state.nation.milFactories}<small>fábricas libres</small></span></div>
       <div>${art('cruiser', ICON_COLOR.nav, 40, 27)}<span><b>${freeDock(state)}</b>/${state.nation.dockyards}<small>astilleros libres</small></span></div></div>
     <div class="seg">${tabs.map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" data-act="prodtab" data-v="${k}">${l}</button>`).join('')}</div>`;
   if (tab === 'build') h += buildTabHtml();
+  else if (tab === 'logi') h += logisticsHtml();
   else if (tab !== 'resources') {
     const shorts = lineShortages(state), mine = PL.map((l, i) => ({ l, i })).filter(x => lineGroup(x.l) === tab);
     // la prioridad es global (orden de la lista); aquí se muestran las de esta pestaña con su número de prioridad
@@ -7596,6 +7801,72 @@ function productionViewHtml() {
       <div class="kv"><span>Convoyes</span><span>${fmt(state.nation.convoys)} en reserva + ${convoysInRoutes(state)} en rutas</span></div>`;
   }
   return h;
+}
+/* ---------- v44: panel de logística (como el de HOI4): reservas, producción, gasto y lo que falta en las divisiones ---------- */
+function logisticsDay(s) {   // media móvil de 7 días del gasto diario
+  const u = s.eqUse || {}, a = (s.eqAvg ||= {});
+  for (const k of new Set([...Object.keys(a), ...Object.keys(u)])) { a[k] = round6((a[k] || 0) * 6 / 7 + (u[k] || 0) / 7); if (a[k] < 1e-4) delete a[k]; }
+  s.eqUse = {};
+}
+function logisticsData(s) {
+  const P = s.playerCountry, prod = {}, need = {}, field = {}; let mp = 0;
+  for (const l of s.productionLines) { if (l.kind === 'ship') continue; const it = lineItem(s, l), k = l.kind === 'convoy' ? 'convoy' : l.item; prod[k] = (prod[k] || 0) + lineOutput(s, l) / Math.max(1e-9, it.cost); }
+  const stacks = [...Object.values(s.armies || {}).map(st => st[P]).filter(Boolean), ...(s.moves || []).filter(m => m.owner === P)];
+  for (const a of stacks) { const st = stackStats(s, P, a), miss = Math.max(0, a.n - a.hp); mp += miss * st.mp;
+    for (const [k, v] of Object.entries(st.eq)) { field[k] = (field[k] || 0) + a.hp * v; if (miss > 1e-6) need[k] = (need[k] || 0) + miss * v; } }
+  for (const w of s.airWings || []) field[w.type] = (field[w.type] || 0) + w.planes;
+  return { prod, need, field, mp, use: s.eqAvg || {} };
+}
+function logiCard(icon, color, name, stock, d, k, unit = '') {
+  const pr = d.prod[k] || 0, us = d.use[k] || 0, nd = d.need[k] || 0, fl = d.field[k] || 0, net = pr - us;
+  const short = nd > stock + 1e-6, low = !short && net < -1e-6 && stock / -net < 30;
+  const fill = nd > 0 ? clamp(stock / nd, 0, 1) : 1;
+  return `<div class="lg-card${short ? ' bad' : low ? ' warn' : ''}"><div class="lg-top">${pic(icon, color, 54, 36)}<div><b>${name}</b><span class="lg-big">${fmt(stock)}${unit}</span><small>en reserva</small></div></div>
+    <div class="lg-bar" title="Reserva frente a lo que falta en las divisiones"><i style="width:${fill * 100}%"></i></div>
+    <div class="kv"><span>En tropas</span><span>${fmt(fl)}</span></div>
+    <div class="kv"><span>Producción</span><span class="${pr > 0 ? 'pos' : ''}">+${fmt1(pr)}/día</span></div>
+    <div class="kv"><span>Gasto (7 días)</span><span class="${us > 0 ? 'neg' : ''}">−${fmt1(us)}/día</span></div>
+    <div class="kv"><span>Faltan en divisiones</span><span class="${short ? 'neg' : ''}">${fmt(nd)}</span></div>
+    <div class="lg-st">${short ? `⚠ Déficit: faltan ${fmt(nd - stock)} para completar las divisiones` : low ? `⚠ Se acaba en ${Math.ceil(stock / -net)} días al ritmo actual` : nd > 0 ? '✓ Hay reserva para completar las divisiones' : net >= 0 ? '✓ Estable' : `Dura ${stock / -net > 999 ? 'mucho' : Math.ceil(stock / -net) + ' días'}`}</div></div>`;
+}
+function logiRow(k, name, stock, d) {
+  const pr = d.prod[k] || 0, us = d.use[k] || 0, nd = d.need[k] || 0, fl = d.field[k] || 0, net = pr - us;
+  const short = nd > stock + 1e-6, low = !short && net < -1e-6 && stock / -net < 30;
+  const st = short ? `⚠ faltan ${fmt(nd - stock)}` : low ? `⚠ se acaba en ${Math.ceil(stock / -net)} d` : nd > 0 ? '✓ cubre las bajas' : net >= 0 ? '✓ estable' : `dura ${stock / -net > 999 ? 'mucho' : Math.ceil(stock / -net) + ' d'}`;
+  return `<div class="lg-row${short ? ' bad' : low ? ' warn' : ''}">${pic(EQUIP_ART[k], ICON_COLOR[EQUIP_GROUP[k]], 42, 28)}<span class="lg-n"><b>${name}</b><small>${st}</small></span>
+    <span><b>${fmt(stock)}</b></span><span>${fmt(fl)}</span><span class="${pr > 0 ? 'pos' : ''}">+${fmt1(pr)}</span><span class="${us > 0 ? 'neg' : ''}">−${fmt1(us)}</span><span class="${short ? 'neg' : ''}">${fmt(nd)}</span></div>`;
+}
+function logisticsHtml() {
+  const s = state, d = logisticsData(s), n = s.nation, inc = computeDailyIncome(s);
+  const land = Object.keys(EQUIPMENT).filter(k => !EQUIPMENT[k].plane), air = Object.keys(EQUIPMENT).filter(k => EQUIPMENT[k].plane);
+  const shown = (k) => (s.equipment[k] || 0) > 0.5 || d.field[k] > 0.5 || d.prod[k] > 0 || d.need[k] > 0.5;
+  const tf = land.reduce((t, k) => t + (d.field[k] || 0), 0), tn = land.reduce((t, k) => t + (d.need[k] || 0), 0);
+  const deficits = [...land, ...air].filter(k => (d.need[k] || 0) > (s.equipment[k] || 0) + 1e-6);
+  const fleetFuel = playerFleets(s).filter(f => f.mission).flatMap(f => fleetShips(s, f)).reduce((t, x) => t + shipFuelWeek(x.hull, x.st), 0) / 7;
+  const routes = convoysInRoutes(s), trade = (s.trade || []).reduce((t, x) => t + (x.convoys || 0), 0);
+  const card = (k) => logiRow(k, EQUIP_MODELS[k] ? modelName(k, Math.round(s.fieldTier?.[k] ?? researchedModel(s, s.playerCountry, k))) : EQUIPMENT[k].name, s.equipment[k] || 0, d);
+  const head = (t2) => `<div class="lg-row lg-h"><span></span><span class="lg-n">${t2}</span><span>Reserva</span><span>En tropas</span><span>Prod./día</span><span>Gasto/día</span><span>Faltan</span></div>`;
+  return `<div class="lg-sum"><div><b>${tf + tn > 0 ? Math.round(tf / (tf + tn) * 100) : 100}%</b><small>equipo de las divisiones</small></div>
+      <div><b class="${deficits.length ? 'neg' : 'pos'}">${deficits.length}</b><small>tipos con déficit</small></div>
+      <div><b>${fmt(n.manpower)}k</b><small>mano de obra${d.mp > 0.5 ? ` (faltan ${fmt(d.mp)}k)` : ''}</small></div>
+      <div><b>${fmt(n.convoys)}</b><small>convoyes libres</small></div>
+      <div><b class="${inc.fuel - fleetFuel < 0 ? 'neg' : ''}">${fmt(n.fuel)}</b><small>combustible</small></div></div>
+    ${deficits.length ? `<div class="note warn-note">Déficit de ${deficits.map(k => EQUIPMENT[k].name.replace('Equipo de ', '').toLowerCase()).join(', ')}: las divisiones dañadas no se reforzarán del todo. Añade fábricas a esas líneas de producción.</div>` : ''}
+    <div class="lg-tab">${head('Equipo terrestre')}${land.filter(shown).map(card).join('') || '<div class="empty">Sin equipo.</div>'}</div>
+    <div class="lg-tab">${head('Aviones (en tropas = en alas)')}${air.filter(shown).map(card).join('') || '<div class="empty">Sin aviones.</div>'}</div>
+    <div class="section">Mar y suministros</div><div class="lg-grid">
+      <div class="lg-card"><div class="lg-top">${pic('convoy', ICON_COLOR.nav, 54, 36)}<div><b>Convoyes</b><span class="lg-big">${fmt(n.convoys)}</span><small>libres en reserva</small></div></div>
+        <div class="kv"><span>En rutas de suministro</span><span>${routes - trade}</span></div><div class="kv"><span>En comercio</span><span>${trade}</span></div>
+        <div class="kv"><span>Producción</span><span class="${d.prod.convoy ? 'pos' : ''}">+${fmt1(d.prod.convoy || 0)}/día</span></div>
+        <div class="kv"><span>Hundidos (7 días)</span><span class="${d.use.convoy ? 'neg' : ''}">−${fmt1(d.use.convoy || 0)}/día</span></div><div class="kv"><span>Hundidos en total</span><span>${fmt(s.convoyLost || 0)}</span></div></div>
+      <div class="lg-card"><div class="lg-top">${pic('truck', ICON_COLOR.inf, 54, 36)}<div><b>Combustible</b><span class="lg-big">${fmt(n.fuel)}</span><small>en reserva</small></div></div>
+        <div class="kv"><span>Del petróleo</span><span class="pos">+${fmt1(inc.fuel)}/día</span></div><div class="kv"><span>Flotas en misión</span><span class="neg">−${fmt1(fleetFuel)}/día</span></div>
+        <div class="lg-st">${inc.fuel - fleetFuel >= 0 ? '✓ Estable' : `⚠ Se acaba en ${Math.ceil(n.fuel / (fleetFuel - inc.fuel))} días`}</div></div>
+      <div class="lg-card${d.mp > n.manpower ? ' bad' : ''}"><div class="lg-top">${pic('rifle', ICON_COLOR.inf, 54, 36)}<div><b>Mano de obra</b><span class="lg-big">${fmt(n.manpower)}k</span><small>reclutable</small></div></div>
+        <div class="kv"><span>Nuevos reclutas</span><span class="pos">+${fmt1(inc.manpower)}k/día</span></div><div class="kv"><span>Faltan en divisiones</span><span class="${d.mp > n.manpower ? 'neg' : ''}">${fmt(d.mp)}k</span></div></div>
+      <div class="lg-card"><div class="lg-top">${pic('cruiser', ICON_COLOR.nav, 54, 36)}<div><b>Barcos</b><span class="lg-big">${s.ships.length}</span><small>en servicio</small></div></div>
+        ${['destroyer', 'cruiser', 'battleship', 'carrier', 'submarine'].map(hk => `<div class="kv"><span>${HULLS[hk]?.name || hk}</span><span>${s.ships.filter(x => x.hull === hk).length}</span></div>`).join('')}</div></div>
+    <div class="note">Gasto = equipo sacado de la reserva para reforzar, entrenar y reponer aviones (media de 7 días). «Faltan en divisiones» = equipo que necesitan tus divisiones dañadas para volver al 100%.</div>`;
 }
 function civTxt(n) { return `${n} fábrica${n === 1 ? '' : 's'} civil${n === 1 ? '' : 'es'}`; }
 function tradeSectionHtml(inc, use) {
@@ -7683,6 +7954,7 @@ function renderFleet() { if (ui.tab === 'fleet') $('fleet-view').innerHTML = fle
 /* ---------- Imperio, resumen y menú ---------- */
 /* ---------- Focos nacionales: interfaz (v21) ---------- */
 const FOCUS_UI = { colW: 118, rowH: 128, cardW: 108, cardH: 112 };
+const FOCUS_UI_LAND = { colW: 112, rowH: 104, cardW: 102, cardH: 86 };   // v44: en horizontal, tarjetas más bajas
 function focusBannerHtml() {
   const fs = focusState(state), f = fs.current && FOCUS_BY_ID[fs.current];
   return `<div class="focus-banner">${f ? art(f.art, '#d8c36a', 52, 35) : art('doctrine', '#5d6b7c', 52, 35)}
@@ -7690,19 +7962,21 @@ function focusBannerHtml() {
       ${f ? `<div class="bar"><i style="width:${fs.progress * 100}%"></i></div><div class="mut">${Math.ceil((1 - fs.progress) * FOCUS.days)} días · ${focusFxText(f.fx)}</div>` : '<div class="mut" style="color:var(--warn)">Elige un foco: cada uno da bonificaciones permanentes.</div>'}</div></div>`;
 }
 function focusTreeHtml() {
-  const tree = focusTree(state), U = FOCUS_UI, fs = focusState(state);
-  const rows = Math.max(...tree.map(f => f.row)) + 1, W = U.colW * (Math.max(...tree.map(f => f.col)) + 1), H = U.rowH * rows;
-  const cx = (f) => f.col * U.colW + U.colW / 2, top = (f) => f.row * U.rowH, bot = (f) => f.row * U.rowH + U.cardH;
-  const lines = tree.flatMap(f => f.req.map(q => { const p = FOCUS_BY_ID[q], ok = fs.done.includes(q);
-    return `<path d="M${cx(p)} ${bot(p)} V${(bot(p) + top(f)) / 2} H${cx(f)} V${top(f)}" class="fline${ok ? ' ok' : ''}"/>`; })).join('');
-  const excl = tree.filter(f => (f.excl || []).length).flatMap(f => f.excl.filter(x => FOCUS_BY_ID[x].col > f.col).map(x => { const o = FOCUS_BY_ID[x];
-    return `<text x="${(cx(f) + cx(o)) / 2}" y="${top(f) + U.cardH / 2 + 5}" class="fexcl">⇄</text>`; })).join('');
+  const tree = focusTree(state), U = innerHeight < 520 ? FOCUS_UI_LAND : FOCUS_UI, fs = focusState(state), HB = 34, br = FOCUS_BRANCHES[state.playerCountry] || (FOCUS_TREES[state.playerCountry] ? [] : FOCUS_BRANCHES.generic);
+  const rows = Math.max(...tree.map(f => f.row)) + 1, W = U.colW * (Math.ceil(Math.max(...tree.map(f => f.col))) + 1), H = U.rowH * rows + HB;
+  const cx = (f) => f.col * U.colW + U.colW / 2, top = (f) => HB + f.row * U.rowH, bot = (f) => HB + f.row * U.rowH + U.cardH;
+  const heads = br.map(([n, a, b], i) => `${i ? `<line x1="${a * U.colW}" y1="4" x2="${a * U.colW}" y2="${H}" class="fsep"/>` : ''}<text x="${(a + b + 1) / 2 * U.colW}" y="22" class="fbranch">${n}</text>`).join('');
+  const lines = tree.flatMap(f => f.req.flatMap(q => (Array.isArray(q) ? q : [q]).map(x => { const p = FOCUS_BY_ID[x], ok = fs.done.includes(x);
+    return `<path d="M${cx(p)} ${bot(p)} V${(bot(p) + top(f)) / 2} H${cx(f)} V${top(f)}" class="fline${ok ? ' ok' : ''}${Array.isArray(q) ? ' any' : ''}"/>`; }))).join('');
+  // v44: las dos opciones excluyentes quedan dentro de un recuadro rojo «elige una»
+  const excl = tree.filter(f => (f.excl || []).length).flatMap(f => f.excl.filter(x => FOCUS_BY_ID[x].col > f.col && FOCUS_BY_ID[x].row === f.row).map(x => { const o = FOCUS_BY_ID[x], x0 = f.col * U.colW + 2, x1 = (o.col + 1) * U.colW - 2;
+    return `<rect x="${x0}" y="${top(f) - 7}" width="${x1 - x0}" height="${U.cardH + 14}" rx="10" class="fexbox"/><text x="${(cx(f) + cx(o)) / 2}" y="${top(f) + U.cardH / 2 + 6}" class="fexcl">⇄</text><text x="${(x0 + x1) / 2}" y="${top(f) + U.cardH + 18}" class="fexlbl">elige una</text>`; })).join('');
   const cards = tree.map(f => { const st = focusStatus(state, f.id);
-    return `<button class="fnode ${st}" style="left:${f.col * U.colW + (U.colW - U.cardW) / 2}px;top:${top(f)}px;width:${U.cardW}px;height:${U.cardH}px" data-act="focusopen" data-v="${f.id}">
+    return `<button class="fnode ${st}${f.excl ? ' xc' : ''}" style="left:${f.col * U.colW + (U.colW - U.cardW) / 2}px;top:${top(f)}px;width:${U.cardW}px;height:${U.cardH}px" data-act="focusopen" data-v="${f.id}">
       ${art(f.art, st === 'done' ? '#7fcf7a' : st === 'going' ? '#e2c05e' : st === 'open' ? '#8fbbe8' : '#6b7684', 56, 37)}
       <span>${f.name}</span>${st === 'going' ? `<i style="width:${fs.progress * 100}%"></i>` : ''}${st === 'done' ? '<em>✓</em>' : st === 'blocked' ? '<em>✕</em>' : ''}</button>`; }).join('');
-  return `<div class="ftree-wrap"><div class="ftree" style="width:${W}px;height:${H}px"><svg width="${W}" height="${H}">${lines}${excl}</svg>${cards}</div></div>
-    <div class="mut" style="margin-top:6px">Verde: completado · dorado: en curso · azul: disponible · gris: bloqueado. ⇄ = excluyentes (solo puedes elegir uno). ${FOCUS.days} días por foco (70 en HOI4). Desliza a los lados para ver todo el árbol.</div>`;
+  return `<div class="ftree-wrap"><div class="ftree" style="width:${W}px;height:${H}px"><svg width="${W}" height="${H}">${heads}${excl}${lines}</svg>${cards}</div></div>
+    <div class="mut" style="margin-top:6px">Verde: completado · dorado: en curso · azul: disponible · gris: bloqueado o descartado. Recuadro rojo ⇄: dos caminos excluyentes, al elegir uno el otro se cierra para siempre. Línea discontinua: basta con uno de los dos. ${FOCUS.days} días por foco (70 en HOI4). Toca un foco para leer qué hace; desliza a los lados para ver todas las ramas.</div>`;
 }
 function focusSheetHtml() {
   const f = FOCUS_BY_ID[ui.focusSel]; if (!f) return '';
@@ -7713,11 +7987,14 @@ function focusSheetHtml() {
     : st === 'locked' ? `<div class="tag">${focusWhyLocked(state, f).map(x => x[0].toUpperCase() + x.slice(1)).join(' · ')}</div>`
     : fs.current ? `<div class="tag warn">Ya hay un foco en curso: «${FOCUS_BY_ID[fs.current].name}»</div>`
     : `<button class="big" data-act="focusstart" data-v="${f.id}">Empezar (${FOCUS.days} días)</button>`;
-  return `<div class="focus-head">${art(f.art, '#d8c36a', 96, 64)}<div><h2>${f.name}</h2><div class="sub">Foco nacional · ${FOCUS.days} días</div></div></div>
+  const brn = (FOCUS_BRANCHES[state.playerCountry] || FOCUS_BRANCHES.generic).find(([, a, b]) => f.col >= a && f.col < b + 1)?.[0];
+  return `<div class="focus-head">${art(f.art, '#d8c36a', 96, 64)}<div><h2>${f.name}</h2><div class="sub">Foco nacional${brn ? ' · rama ' + brn : ''} · ${FOCUS.days} días</div></div></div>
+    ${f.desc ? `<div class="fdesc">${f.desc}</div>` : ''}
     <div class="card"><b>Efectos</b><div>${focusFxText(f.fx).split(' · ').map(x => `<div class="kv"><span>• ${x}</span></div>`).join('')}</div></div>
     ${f.note ? `<div class="note">${f.note}</div>` : ''}
     ${st === 'done' && focusMoot(state, f) && !fs.done.includes(f.id) ? '<div class="note">Ya resuelto por la historia: cuenta como completado, sin efectos.</div>' : ''}
-    ${f.excl ? `<div class="note">Excluyente con: ${f.excl.map(x => FOCUS_BY_ID[x].name).join(', ')}.</div>` : ''}
+    ${f.excl ? `<div class="note warn-note">⇄ Camino excluyente: si eliges este foco no podrás hacer nunca «${f.excl.map(x => FOCUS_BY_ID[x].name).join('», «')}»${f.excl.length === 1 && FOCUS_BY_ID[f.excl[0]].desc ? ` (${FOCUS_BY_ID[f.excl[0]].desc.charAt(0).toLowerCase() + FOCUS_BY_ID[f.excl[0]].desc.slice(1).replace(/\.$/, '')})` : ''}.</div>` : ''}
+    ${f.req.length && st !== 'locked' ? `<div class="mut">Requiere: ${f.req.map(reqName).join(' y ')}.</div>` : ''}
     ${btn}`;
 }
 function empireHtml() {
@@ -7727,7 +8004,8 @@ function empireHtml() {
   const disp = Object.keys(state.regions).filter(id => state.regions[id].disputed);
   const stabMod = stabilityResistanceModifier(n.stability);
   const seg = `<div class="seg">${[['nation', 'Nación'], ['focus', 'Focos nacionales']].map(([k, l]) => `<button class="${(ui.empSec || 'nation') === k ? 'on' : ''}" data-act="empsec" data-v="${k}">${l}</button>`).join('')}</div>`;
-  if (ui.empSec === 'focus' && sheetKind !== 'empire') return `<h2>${countryDot(state.playerCountry)} ${c.name}</h2>${seg}${focusBannerHtml()}${focusTreeHtml()}`;
+  $('app')?.classList.toggle('focus-wide', ui.tab === 'empire' && ui.empSec === 'focus' && sheetKind !== 'empire');
+  if (ui.empSec === 'focus' && sheetKind !== 'empire') return `<div class="frow"><h2>${countryDot(state.playerCountry)} ${c.name}</h2>${seg}</div>${focusBannerHtml()}${focusTreeHtml()}`;
   return `
     <h2>${countryDot(state.playerCountry)} ${c.name}</h2>
     ${sheetKind !== 'empire' ? seg : ''}
@@ -7760,6 +8038,9 @@ function outlinerHtml() {
   return `
     <h2>Resumen</h2>
     <div class="sub">Alertas de tu imperio</div>
+    ${(state.missions || []).length ? `<div class="section">Misiones</div>${state.missions.map(m => `<div class="alert"><div class="txt">◎ ${m.name}<small>${m.mode === 'hold' ? 'conservar' : 'tomar'} ${m.regions.map(sName).join(', ')} · quedan ${Math.max(0, m.until - state.day)} días · premio: ${grantText(m.reward)}</small></div><button data-go="${m.regions[0]}">Ir</button></div>`).join('')}` : ''}
+    ${(state.tempFx || []).filter(x => x.c === state.playerCountry && state.day < x.until).length ? `<div class="section">Espíritus temporales</div>${state.tempFx.filter(x => x.c === state.playerCountry && state.day < x.until).map(x => `<div class="alert"><div class="txt">${x.name}<small>${x.k === 'atk' ? `+${Math.round(x.v * 100)}% ataque` : x.k === 'def' ? `+${Math.round(x.v * 100)}% defensa` : 'desgaste del invierno a la mitad'} · ${x.until - state.day} días más</small></div></div>`).join('')}` : ''}
+    ${activeThrusts(state).filter(x => isAtWar(state, state.playerCountry, x.actor) || x.target === state.playerCountry).map(x => `<div class="alert"><div class="txt">⚠ Ofensiva enemiga: ${x.name}<small>${countryName(x.actor)} ataca hacia ${x.regions.map(sName).join(', ')}</small></div><button data-go="${x.regions[0]}">Ir</button></div>`).join('')}
     <div class="section">Resistencia alta (≥ ${CONFIG.alertResistance})</div>
     ${a.highResistance.map(id => row(id, `Resistencia ${fmt1(state.regions[id].resistance)} · objetivo ${fmt1(resistanceTarget(state, id))}`)).join('') || '<div class="empty">Ninguna región</div>'}
     <div class="section">Guarniciones insuficientes</div>
@@ -8181,6 +8462,23 @@ function renderArmyLayer() {
       soldierMark(g, q.x, q.y, c, a, attacking.has(id + '|' + c) ? 'attack' : '', ui.planSel === id && c === P);
       if (c === P) armyPips(g, q.x, q.y, a.g ? grp(a) : null);   // v43
     });
+  }
+  // v44: ofensivas enemigas previstas (flecha roja) y misiones del jugador (diana dorada)
+  for (const x of activeThrusts(state)) {
+    if (!isAtWar(state, P, x.actor) && x.target !== P) continue;
+    for (const id of x.regions) {
+      if (state.regions[id].ownerCountry === x.actor) continue;
+      const seen = { [id]: 1 }, q = [id]; let src = null;
+      while (q.length && !src) { const r = q.shift(); for (const nb of REGION_BY_ID[r].neighbors) { if (seen[nb]) continue; seen[nb] = seen[r] + 1; if (state.regions[nb].ownerCountry === x.actor) { src = nb; break; } if (seen[nb] < 5) q.push(nb); } }
+      const b = REGION_BY_ID[id].labelAt;
+      if (src) { const a = REGION_BY_ID[src].labelAt; svgEl('path', { d: `M${a.x} ${a.y} Q${(a.x + b.x) / 2 + (b.y - a.y) * 0.15} ${(a.y + b.y) / 2 - (b.x - a.x) * 0.15} ${b.x} ${b.y}`, class: 'thrust', 'marker-end': 'url(#arrowhead)' }, g); }
+      svgEl('circle', { cx: b.x, cy: b.y, r: 16, class: 'thrust-ring' }, g);
+      const tx = svgEl('text', { x: b.x, y: b.y - 20, class: 'thrust-lbl' }, g); tx.textContent = '⚠ ' + x.name;
+    }
+  }
+  for (const m of state.missions || []) for (const id of m.regions) {
+    const b = REGION_BY_ID[id].labelAt; svgEl('circle', { cx: b.x, cy: b.y, r: 15, class: 'mission-ring' }, g); svgEl('circle', { cx: b.x, cy: b.y, r: 8, class: 'mission-ring' }, g);
+    const tx = svgEl('text', { x: b.x, y: b.y + 26, class: 'mission-lbl' }, g); tx.textContent = `◎ ${m.name} · ${Math.max(0, m.until - state.day)} d`;
   }
   // tropas en marcha: la figura camina por el mapa entre los dos estados
   for (const m of state.moves) {
@@ -9079,7 +9377,7 @@ function renderNav() {
 }
 function switchTab(tab) {
   ui.tab = tab; renderNav();
-  $('app').classList.toggle('panel-open', tab !== 'map');
+  $('app').classList.toggle('panel-open', tab !== 'map'); if (tab !== 'empire') $('app').classList.remove('focus-wide'); if (tab !== 'production') $('app').classList.remove('logi-wide');
   document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + tab));
   if (tab === 'empire') $('empire-view').innerHTML = empireHtml();
   if (tab === 'intel') $('intel-view').innerHTML = intelHtml();
