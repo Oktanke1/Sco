@@ -394,6 +394,7 @@
   .lg-card .kv { padding: 1px 0; font-size: 14px; } .lg-st { margin-top: 3px; font-size: 14px; color: #cfd8c0; } .lg-card.bad .lg-st { color: #ff8a80; } .lg-card.warn .lg-st { color: #f0c75a; }
   .tens { display: flex; align-items: center; gap: 8px; font-weight: 700; } .tens-bar { position: relative; flex: 1; height: 12px; border-radius: 6px; background: rgba(255,255,255,.08); overflow: hidden; }
   .tens-bar i { position: absolute; left: 0; top: 0; bottom: 0; } .tens-bar b { position: absolute; top: 0; bottom: 0; width: 2px; background: rgba(0,0,0,.6); }
+  .sheet .sub { padding-right: 52px; }
   .lb-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-right: 48px; } .lb-top h2 { margin: 0; }
   .lb-win { position: relative; display: flex; height: 16px; border-radius: 8px; overflow: hidden; margin: 6px 0; border: 1px solid #000; } .lb-win span { position: absolute; left: 50%; top: -1px; transform: translateX(-50%); font-size: 14px; font-weight: 800; text-shadow: 0 0 3px #000; }
   .lb-mid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 6px; } .lb-mid > div { display: flex; flex-direction: column; background: rgba(255,255,255,.04); border-radius: 8px; padding: 4px 8px; font-size: 14px; }
@@ -408,6 +409,8 @@
   .nb-board { background: #12324c; background-image: linear-gradient(rgba(255,255,255,.07) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.07) 1px, transparent 1px); background-size: 18px 18px; border: 2px solid #0a1d2c; border-radius: 6px; padding: 4px; }
   .nb-ship { display: flex; gap: 6px; align-items: flex-start; padding: 3px 2px; } .nb-ship + .nb-ship { border-top: 1px dashed rgba(255,255,255,.12); } .nb-info { flex: 1; min-width: 0; }
   .nb-piece { flex: none; margin-top: 2px; } .nb-piece.sunk { opacity: .55; } .nb-piece.out { opacity: .75; }
+  .nb-chart { width: 100%; height: 90px; background: rgba(255,255,255,.03); border-radius: 6px; } .nb-feed { font-size: 14px; max-height: 120px; overflow-y: auto; margin: 4px 0; }
+  .army-move.dest { stroke-dasharray: 2 4; opacity: .6; }
   .pos { color: var(--good); } .neg { color: var(--bad); } .res-ico { vertical-align: -3px; } .move-hit { fill: transparent; stroke: none; } .army-mark.walk.sel .sold-fig { filter: drop-shadow(0 0 2px #f0c75a); }
   .dp-facs { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px; } .dp-fac { border: 1px solid; border-left-width: 5px; border-radius: 10px; padding: 6px 8px; }
   .dp-mem { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; } .dp-act { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; } .dp-act button { min-height: 44px; font-size: 14px; padding: 0 8px; }
@@ -3848,6 +3851,12 @@ function battleHours(s, b, units, ev) {
       else if (u.obj.hp > 1e-9 && u.obj.org <= 1e-9 && !b.out[u.key] && !(u.key in b.retreat))
         b.retreat[u.key] = C.retreatHours / (1 + C.screenRetreatBonus * eff[u.side]);
     }
+    // v48: historial hora a hora (vida que queda en cada bando, impactos de la hora y hundimientos)
+    const hpOf = (sd) => { const us = units.filter(u => u.side === sd), mx = us.reduce((t, u) => t + u.maxHp, 0); return mx ? Math.round(us.reduce((t, u) => t + Math.max(0, u.obj.hp), 0) / mx * 1000) / 1000 : 0; };
+    const hh = { P: 0, E: 0 }; for (const x of shots) hh[x.side]++;
+    (b.hist ||= []).push([b.hours, hpOf('P'), hpOf('E'), hh.P, hh.E]);
+    for (const u of units) if (b.sunk[u.key] && !b.sunk[u.key].h) { b.sunk[u.key].h = b.hours; (b.feed ||= []).push({ h: b.hours, side: u.side, text: `${u.name} hundido` }); }
+    for (const k of Object.keys(b.retreat)) if (!(b.feedR ||= {})[k]) { b.feedR[k] = 1; const u = units.find(x => x.key === k); if (u) (b.feed ||= []).push({ h: b.hours, side: u.side, text: `${u.name} se retira` }); }
   }
 }
 // Saltos entre zonas (BFS) y días de viaje
@@ -4158,7 +4167,7 @@ function upsertBattleReport(s, b, units) {
     routes: s.routes.filter(r => b.flows[r.id] !== undefined && b.flows[r.id] !== routeFlow(r)).map(r => ({ name: r.name, own: r.owner === P, before: b.flows[r.id], after: routeFlow(r) })),
     units: units.map(u => ({ name: u.name, side: u.side, cls: u.cls, hp0: b.start[u.key].hp, org0: b.start[u.key].org, hp: Math.max(0, u.obj.hp), org: Math.max(0, u.obj.org),
       maxHp: u.maxHp, maxOrg: u.maxOrg, sunk: u.obj.hp <= 1e-9, out: !!b.out[u.key], retreating: u.key in (b.retreat || {}) })),
-    fatigue: !!b.fatigue
+    fatigue: !!b.fatigue, hist: (b.hist || []).slice(-120), feed: (b.feed || []).slice(-30)
   };
   const i = s.battleLog.findIndex(x => x.id === b.id);
   if (i >= 0) s.battleLog[i] = rep; else s.battleLog.unshift(rep);
@@ -4784,7 +4793,7 @@ function moveTargets(s, from, c) {
   for (const nb of REGION_BY_ID[from].neighbors) if (friendly(s, c, s.regions[nb].ownerCountry) && !isAtWar(s, c, s.regions[nb].ownerCountry)) out.push({ id: nb, days: a ? moveDaysFor(s, c, a, nb) : LAND.moveDays, sea: false });
   for (const z of REGION_BY_ID[from].seaZones) for (const id of SEA_BY_ID[z].coastalRegions) {
     if (id === from || out.some(o => o.id === id)) continue;
-    if (friendly(s, c, s.regions[id].ownerCountry) && !isAtWar(s, c, s.regions[id].ownerCountry)) out.push({ id, days: LAND.seaMoveDays, sea: true });
+    if (friendly(s, c, s.regions[id].ownerCountry) && !isAtWar(s, c, s.regions[id].ownerCountry)) out.push({ id, days: LAND.seaMoveDays, sea: true, risk: c === s.playerCountry ? seaThreat(s, c, from, id).p : 0 });
   }
   return out;
 }
@@ -4820,7 +4829,7 @@ function orderMove(s0, c, from, to, frac, pick, pref) {
   const pc = pick && pickN < st.n ? splitArmyPick(st, pick, pref) : splitArmy(st, n, pref);
   const gens = pc.n >= st.n && c !== s.playerCountry ? genListOf(s, c).filter(g => !g.marshal && g.at === from) : [];
   for (const g of gens) g.at = null;
-  s.moves.push({ id: s.nextId++, owner: c, from, to, ...pc, daysLeft: t.days, ...(gens.length ? { gens: gens.map(g => g.id) } : {}) });
+  s.moves.push({ id: s.nextId++, owner: c, from, to, ...pc, daysLeft: t.days, ...(t.sea ? { sea: true } : {}), ...(gens.length ? { gens: gens.map(g => g.id) } : {}) });
   if (st.n <= 0) removeArmy(s, from, c);
   if (c === s.playerCountry) addLog(s, `${divsText(n)} en marcha de ${REGION_BY_ID[from].name} a ${REGION_BY_ID[to].name}${t.sea ? ' por mar' : ''} (${t.days} días).`);
   return s;
@@ -4832,6 +4841,56 @@ function reverseMove(s0, id) {
   const s = clone(s0), m = s.moves.find(x => x.id === id), tot = m.sea ? LAND.seaMoveDays : moveDaysFor(s, P, m, m.from);
   [m.from, m.to] = [m.to, m.from]; m.daysLeft = Math.max(1, tot - m.daysLeft); delete UI_MOVE_TOTAL[m.id];
   addLog(s, `${divsText(m.n)} dan media vuelta hacia ${REGION_BY_ID[m.to].name} (${m.daysLeft} días).`);
+  return s;
+}
+// v48: transporte de tropas por mar. Si en la zona hay flotas enemigas en misión y no las cubren las tuyas, el convoy puede ser
+// interceptado: [DISEÑO] 25% por día sin escolta (menos con barcos propios o aliados en la zona); si lo interceptan pierde el 30% de las divisiones.
+const SEA_RISK = { perDay: 0.25, loss: 0.3, escortW: 1.5 };
+function seaZonesBetween(a, b) { const zb = new Set(REGION_BY_ID[b].seaZones || []); return (REGION_BY_ID[a].seaZones || []).filter(z => zb.has(z)); }
+function seaThreat(s, c, from, to) {
+  let best = null;
+  for (const z of seaZonesBetween(from, to)) {
+    const foe = s.fleets.filter(f => f.mission && f.zone === z && f.owner !== c && isAtWar(s, c, f.owner)).reduce((t, f) => t + fleetShips(s, f).length, 0);
+    const esc = s.fleets.filter(f => f.mission && f.zone === z && (f.ai ? f.owner !== c && friendly(s, c, f.owner) && !isAtWar(s, c, f.owner) : c === s.playerCountry) && !(f.path || []).length).reduce((t, f) => t + fleetShips(s, f).length, 0);
+    const p = foe ? SEA_RISK.perDay * foe / (foe + esc * SEA_RISK.escortW) : 0;
+    if (!best || p < best.p) best = { z, foe, esc, p };   // elige la zona más segura
+  }
+  return best || { z: null, foe: 0, esc: 0, p: 0 };
+}
+function seaTransportStep(s, ev, f) {
+  for (const m of s.moves) {
+    if (!m.sea || m.hit || m.owner !== s.playerCountry) continue;
+    const th = seaThreat(s, m.owner, m.from, m.to); if (!th.p || rnd(s) >= th.p * f) continue;
+    m.hit = true; const k = SEA_RISK.loss, lostN = Math.round(m.n * k * 10) / 10;
+    m.hp *= 1 - k; m.n = Math.max(0, m.n * (1 - k)); if (m.t) for (const x of Object.keys(m.t)) m.t[x] *= 1 - k; if (m.g) for (const g of Object.values(m.g)) for (const x of Object.keys(g)) g[x] *= 1 - k;
+    m.org = Math.min(m.org ?? 1, 0.3);
+    ev.push({ type: 'bad', important: true, region: m.to, text: `¡Flotas enemigas interceptan tu transporte en ${SEA_BY_ID[th.z].name}! Pierdes ${fmt1(lostN)} divisiones camino de ${REGION_BY_ID[m.to].name}.` });
+  }
+  s.moves = s.moves.filter(m => m.n > 0.05);
+}
+// v48: ruta por territorio propio o aliado (tierra = 1, mar entre costas = 3) para redirigir una marcha
+function friendlyPath(s, c, from, to) {
+  const ok = (id) => { const o = s.regions[id].ownerCountry; return o === c || (friendly(s, c, o) && !isAtWar(s, c, o)); };
+  if (!ok(to)) return null;
+  const dist = { [from]: 0 }, prev = {}, q = [from];
+  while (q.length) { q.sort((a, b) => dist[a] - dist[b]); const id = q.shift(); if (id === to) break;
+    const links = REGION_BY_ID[id].neighbors.filter(ok).map(nb => [nb, 1, false]);
+    for (const z of REGION_BY_ID[id].seaZones || []) for (const o of SEA_BY_ID[z].coastalRegions) if (o !== id && ok(o) && !links.some(l => l[0] === o)) links.push([o, 3, true]);
+    for (const [nb, w, sea] of links) if (dist[nb] == null || dist[nb] > dist[id] + w) { dist[nb] = dist[id] + w; prev[nb] = { id, sea }; q.push(nb); } }
+  if (dist[to] == null) return null;
+  const path = []; for (let x = to; x !== from; x = prev[x].id) path.unshift({ id: x, sea: prev[x].sea });
+  return { path, cost: dist[to] };
+}
+function redirectMove(s0, id, dest) {
+  const P = s0.playerCountry, m0 = s0.moves.find(x => x.id === id && x.owner === P); if (!m0 || dest === m0.to && !m0.dest) return s0;
+  const fwd = friendlyPath(s0, P, m0.to, dest), back = friendlyPath(s0, P, m0.from, dest);
+  if (!fwd && !back) return s0;
+  let s = s0;
+  if (back && (!fwd || back.cost + 1 < fwd.cost)) { s = reverseMove(s0, id); if (s === s0) s = clone(s0); }
+  else s = clone(s0);
+  const m = s.moves.find(x => x.id === id);
+  if (dest === m.to) delete m.dest; else m.dest = dest;
+  addLog(s, `${divsText(m.n)} cambian de destino: ${REGION_BY_ID[dest].name}.`);
   return s;
 }
 function orderAttack(s0, c, from, to, pick, pref) {
@@ -5764,12 +5823,20 @@ function landStep(s, ev, f) {
   if (!s.armies) return;
   for (const m of s.moves) m.daysLeft -= f;
   for (const m of s.moves.filter(m => m.daysLeft <= 1e-6)) {
+    if (m.passed) continue;
     const o = s.regions[m.to].ownerCountry;
     const dest = (o === m.owner || (friendly(s, m.owner, o) && !isAtWar(s, m.owner, o))) ? m.to : (s.regions[m.from].ownerCountry === m.owner ? m.from : capitalOf(s, m.owner));
+    if (dest && dest === m.to && m.dest && m.dest !== m.to) {   // v48: marcha redirigida: sigue hacia el destino final
+      const fp = friendlyPath(s, m.owner, m.to, m.dest), nx = fp?.path[0];
+      if (nx) { const nm = { ...m, id: s.nextId++, from: m.to, to: nx.id, hit: false }; if (nx.sea) nm.sea = true; else delete nm.sea;
+        nm.daysLeft = nx.sea ? LAND.seaMoveDays : moveDaysFor(s, m.owner, nm, nx.id); if (nx.id === m.dest) delete nm.dest;
+        if (ui.moveId === m.id) ui.moveId = nm.id; s.moves.push(nm); m.daysLeft = -1; m.passed = true; continue; }
+    }
     if (dest) addArmy(s, dest, m.owner, m.n, m.hp, m.org, m.t, m.g ?? m.gen);
     if (m.gens) for (const g of genListOf(s, m.owner)) if (m.gens.includes(g.id)) g.at = dest && !generalAt(s, m.owner, dest) ? dest : null;
   }
   s.moves = s.moves.filter(m => m.daysLeft > 1e-6);
+  seaTransportStep(s, ev, f);
   const done = new Set();
   for (const b of s.landBattles) {
     const r = landBattleDay(s, b, ev, f);
@@ -7196,6 +7263,9 @@ function setupGestures() {
     const target = document.elementFromPoint(e.clientX, e.clientY);
     let mvEl = null, md = 24;   // v47: la capa de ejércitos no recibe toques; se busca la figura en marcha más cercana al dedo
     for (const el of document.querySelectorAll('#layer-army [data-move]')) { const r = el.getBoundingClientRect(), d = Math.hypot(r.x + r.width / 2 - e.clientX, r.y + r.height / 2 - e.clientY); if (d < md) { md = d; mvEl = el; } }
+    if (ui.redirect != null && !mvEl) { const rid = ui.redirect; ui.redirect = null; const rgn = target && target.closest('[data-id]');
+      if (rgn) { const next = redirectMove(state, rid, rgn.dataset.id); if (next === state) toast('No hay camino por territorio propio o aliado hasta allí', 'warn'); else { toast(`Nuevo destino: ${REGION_BY_ID[rgn.dataset.id].name}`, 'good'); commit(next); } }
+      else toast('Cambio de destino cancelado'); return; }
     if (mvEl && ui.mode !== 'plans') { ui.moveId = +mvEl.dataset.move; buzz(8); openSheet('move', moveSheetHtml(ui.moveId)); renderArmyLayer(); return; }
     const regionEl = target && target.closest('[data-id]');
     const seaEl = target && target.closest('[data-sea]');
@@ -7728,6 +7798,7 @@ function battleSheetHtml() {
       ${row('Disparos / impactos', `${b.shots.P} / ${b.hits.P}`, `${b.shots.E} / ${b.hits.E}`)}${row('Críticos', b.crits.P, b.crits.E)}${row('Daño causado', fmt1(b.dmg.P), fmt1(b.dmg.E))}
       ${row('Eficiencia de pantalla', pct(b.screen.P), pct(b.screen.E))}${row('Pantalla de portaaviones', pct(b.carrierScreen.P), pct(b.carrierScreen.E))}${row('Convoyes hundidos', b.ownConvoysSunk, b.enemyConvoysSunk)}</table>
     ${b.routes.map(r => `<div class="kv"><span>Flujo «${r.name}»</span><span>${r.before} → <b>${r.after}</b> acero/semana</span></div>`).join('')}
+    ${navalTimeline(b)}
     <div class="lb-cols"><div class="lb-side att"><div class="lb-head" style="border-color:${armyColor(P)}">${countryDot(P)}<b>Tu flota</b></div>${navalBoard(b, 'P')}</div>
       <div class="lb-side def"><div class="lb-head" style="border-color:#8a3b34"><b>Enemigo</b></div>${navalBoard(b, 'E')}</div></div>
     <div class="note">Cada barco es una pieza del tablero: las clavijas rojas son el daño recibido y la cruz, un hundimiento. Barra amarilla: vida; verde: organización. 60% del daño va a la vida y el 100% a la organización × (1 − vida/vidaMáx) [SUPUESTO]. Con organización 0 un barco se retira [SUPUESTO]. Tope de 120 h [DISEÑO].</div>`;
@@ -7784,13 +7855,16 @@ function moveSheetHtml(id) {
   const m = state.moves.find(x => x.id === id), P = state.playerCountry;
   if (!m) return '<h2>Tropas en marcha</h2><div class="empty">Ya han llegado.</div>';
   const own = m.owner === P, g = m.g ? Object.keys(m.g).filter(k => k !== '_' && sumC(m.g[k]) > 0).map(genByKey).filter(Boolean) : [];
-  return `<h2>${countryDot(m.owner)} Tropas en marcha</h2><div class="sub">${REGION_BY_ID[m.from].name} → <b>${REGION_BY_ID[m.to].name}</b>${m.sea ? ' · por mar' : ''} · llegan en ${m.daysLeft} día${m.daysLeft === 1 ? '' : 's'}</div>
+  const th = m.sea && own ? seaThreat(state, m.owner, m.from, m.to) : null, dl = Math.ceil(m.daysLeft - 1e-6);
+  return `<h2>${countryDot(m.owner)} Tropas en marcha</h2><div class="sub">${REGION_BY_ID[m.from].name} → <b>${REGION_BY_ID[m.to].name}</b>${m.dest ? ` → destino final <b>${REGION_BY_ID[m.dest].name}</b>` : ''}${m.sea ? ' · por mar' : ''} · llegan en ${dl} día${dl === 1 ? '' : 's'}</div>
+    ${th && th.foe ? `<div class="tag bad" style="margin:4px 0">⚠ ${th.foe} barcos enemigos en ${SEA_BY_ID[th.z].name}${th.esc ? ` (te escoltan ${th.esc})` : ' y sin escolta'}: ${Math.round(th.p * 100)}% de ser interceptados cada día</div>` : m.sea && own ? '<div class="tag ok" style="margin:4px 0">Mar despejado</div>' : ''}
+    ${ui.redirect === m.id ? '<div class="tag gold" style="margin:4px 0">Toca en el mapa el nuevo destino (un estado tuyo o aliado)</div>' : ''}
     <div class="card"><div class="lb-ctrs">${stackCounters(state, m.owner, m, 40)}</div>
       <div class="mut">${compText(state, m.owner, m) || divsText(m.n)}</div>
       ${bar('Organización', clamp(m.org ?? 1, 0, 1) * 100, '#7fd36b')}${bar('Fuerza', clamp(m.hp / Math.max(1e-9, m.n), 0, 1) * 100, 'var(--good)')}
       ${g.length ? `<div class="mut">Ejército: ${g.map(x => `<span style="color:${genColor(x)}">★ ${x.name}</span>`).join(', ')}</div>` : ''}</div>
-    ${own ? `<div class="btns"><button class="gold" data-act="mvback" data-v="${m.id}">↩ Media vuelta</button><button data-act="mvgo" data-v="${m.id}">Ver el destino</button></div>
-      <div class="note">Al llegar quedan en ${REGION_BY_ID[m.to].name} y puedes darles otra orden. La media vuelta tarda lo mismo que lo ya recorrido.</div>` : ''}`;
+    ${own ? `<div class="btns"><button class="gold" data-act="mvredir" data-v="${m.id}">➜ Cambiar destino</button><button data-act="mvback" data-v="${m.id}">↩ Media vuelta</button><button data-act="mvgo" data-v="${m.id}">Ver el destino</button></div>
+      <div class="note">Cambiar destino: toca cualquier estado tuyo o aliado y la pila irá por el camino más corto (por mar si hace falta) al terminar el tramo actual, o dará media vuelta si así llega antes. La media vuelta tarda lo mismo que lo ya recorrido.</div>` : ''}`;
 }
 /* ---------- v47: panel de batalla naval con tableros al estilo del juego de mesa «batalla naval» ----------
    Cada barco es una pieza de casillas; las clavijas rojas marcan el daño recibido. Datos de combate como en HOI4. */
@@ -7805,6 +7879,20 @@ function shipPiece(u) {
       : `<rect x="${W / 2 - 6}" y="3.5" width="8" height="4" fill="#59646f"/><path d="M8 6h6" stroke="#3a424a" stroke-width="1.4"/>`);
   const pegs = Array.from({ length: L }, (_, i) => `<circle cx="${i * 18 + 9}" cy="11" r="3" fill="${i < dmg ? '#e03b2e' : '#1b2a38'}" stroke="${i < dmg ? '#ffb3a8' : '#8fa3b5'}" stroke-width=".8"/>`).join('');
   return `<svg class="nb-piece ${u.sunk ? 'sunk' : u.out ? 'out' : ''}" viewBox="0 0 ${W} 18" width="${W}" height="18">${hull}${pegs}${u.sunk ? `<path d="M2 2L${W - 2} 16M2 16L${W - 2} 2" stroke="#e03b2e" stroke-width="1.6"/>` : ''}</svg>`;
+}
+// v48: gráfico hora a hora: vida restante de cada bando (líneas) e impactos de cada hora (barras), y el diario de la batalla
+function navalTimeline(b) {
+  const H = b.hist || []; if (H.length < 2) return '';
+  const W = 600, Hh = 90, n = H.length, x = (i) => 30 + i * (W - 40) / Math.max(1, n - 1), y = (v) => 8 + (1 - v) * (Hh - 26);
+  const mxh = Math.max(1, ...H.map(r => Math.max(r[3], r[4])));
+  const bars = H.map((r, i) => `<rect x="${x(i) - 1.5}" y="${Hh - 4 - r[3] / mxh * 14}" width="1.5" height="${r[3] / mxh * 14}" fill="#5f9fc4"/><rect x="${x(i)}" y="${Hh - 4 - r[4] / mxh * 14}" width="1.5" height="${r[4] / mxh * 14}" fill="#c0564b"/>`).join('');
+  const line = (k, col) => `<polyline fill="none" stroke="${col}" stroke-width="2.2" points="${H.map((r, i) => `${x(i).toFixed(1)},${y(r[k]).toFixed(1)}`).join(' ')}"/>`;
+  const sinks = (b.feed || []).filter(f => /hundido/.test(f.text)).map(f => { const i = H.findIndex(r => r[0] === f.h); return i < 0 ? '' : `<text x="${x(i)}" y="${y(H[i][f.side === 'P' ? 1 : 2]) - 3}" font-size="11" text-anchor="middle">💥</text>`; }).join('');
+  return `<div class="lb-sub">Hora a hora (${H[0][0]}–${H[n - 1][0]} h)</div>
+    <svg class="nb-chart" viewBox="0 0 ${W} ${Hh}" preserveAspectRatio="none"><text x="2" y="14" font-size="10" fill="#9aa">100%</text><text x="2" y="${Hh - 18}" font-size="10" fill="#9aa">0%</text>
+      <line x1="30" x2="${W - 10}" y1="${y(0)}" y2="${y(0)}" stroke="rgba(255,255,255,.15)"/>${bars}${line(1, '#5f9fc4')}${line(2, '#c0564b')}${sinks}</svg>
+    <div class="mut" style="font-size:14px"><span style="color:#5f9fc4">━ tu flota</span> · <span style="color:#c0564b">━ enemigo</span> · barras: impactos por hora · 💥 hundimiento</div>
+    ${(b.feed || []).length ? `<div class="nb-feed">${b.feed.slice().reverse().slice(0, 8).map(f => `<div><b>${f.h} h</b> · <span class="${f.side === 'P' ? 'neg' : 'pos'}">${f.text}</span></div>`).join('')}</div>` : ''}`;
 }
 function navalBoard(b, sd) {
   const us = b.units.filter(u => u.side === sd);
@@ -8758,6 +8846,7 @@ function renderArmyLayer() {
     const tot = (UI_MOVE_TOTAL[m.id] = Math.max(UI_MOVE_TOTAL[m.id] || 0, m.daysLeft + 0.25)), k = clamp(1 - (m.daysLeft - ((ui.hour || 0) - (state.hour || 0)) / 24) / tot, 0.08, 0.95);   // v37: la marcha avanza hora a hora
     const a = REGION_BY_ID[m.from].labelAt, b = REGION_BY_ID[m.to].labelAt;
     arrow(m.from, m.to, 'army-move', armyColor(m.owner));
+    if (m.owner === P && m.dest) { const fp = friendlyPath(state, P, m.to, m.dest); let prv = m.to; for (const st of fp?.path || []) { arrow(prv, st.id, 'army-move dest', armyColor(m.owner)); prv = st.id; } }
     const mk = soldierMark(g, a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k + 8, m.owner, m, 'walk' + (b.x < a.x ? ' left' : '') + (ui.moveId === m.id && sheetKind === 'move' ? ' sel' : ''), false);
     mk.dataset.move = m.id; svgEl('circle', { cx: 0, cy: 2, r: 15, class: 'move-hit' }, mk);   // v47: se puede tocar en plena marcha
     if (m.owner === P && m.g) armyPips(g, a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k + 8, m.g);
@@ -9256,7 +9345,7 @@ function armyBlock(id) {
       const mt = moveTargets(state, id, P);
       if (mt.length) h += `<div class="section">Mover</div>
         <div class="seg" style="margin-bottom:6px">${[[1, 'Todas'], [0.5, 'La mitad']].map(([v, l]) => `<button data-act="movefrac" data-v="${v}" class="${(ui.moveFrac ?? 1) === v ? 'on' : ''}">${l}</button>`).join('')}</div>
-        <div class="btn-list">${mt.map(t => `<button data-act="landmove" data-from="${id}" data-to="${t.id}">${countryDot(state.regions[t.id].ownerCountry)}${REGION_BY_ID[t.id].name}${t.sea ? ' (por mar)' : ''} · ${t.days} d</button>`).join('')}</div>`;
+        <div class="btn-list">${mt.map(t => `<button data-act="landmove" data-from="${id}" data-to="${t.id}">${countryDot(state.regions[t.id].ownerCountry)}${REGION_BY_ID[t.id].name}${t.sea ? (t.risk ? ` (por mar <span class="neg">⚠ ${Math.round((1 - (1 - t.risk) ** t.days) * 100)}%</span>)` : ' (por mar)') : ''} · ${t.days} d</button>`).join('')}</div>`;
     }
   } else if (isAtWar(state, P, state.regions[id].ownerCountry)) {
     const from = REGION_BY_ID[id].neighbors.filter(nb => armyAt(state, nb, P) && !inBattleFrom(state, nb, P));
@@ -9853,6 +9942,7 @@ function onAct(el) {
     case 'openlb-region': return openRegion(v);
     case 'openlb': ui.lbTo = v; return openSheet('lbattle', landBattleSheetHtml(v));
     case 'mvback': { const next = reverseMove(state, +v); if (next === state) return; toast('Media vuelta', 'good'); commit(next); return openSheet('move', moveSheetHtml(+v)); }
+    case 'mvredir': ui.redirect = +v; closeSheet(); ui.redirect = +v; toast('Toca el nuevo destino en el mapa'); return refresh();
     case 'mvgo': { const m = state.moves.find(x => x.id === +v); if (m) centerOnRegion(m.to); return closeSheet(); }
     case 'openevent': ui.eventId = parseInt(id, 10); return openSheet('event', eventSheetHtml());
     case 'eventopt': {
